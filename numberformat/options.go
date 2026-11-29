@@ -31,6 +31,13 @@ type Options struct {
 	NumberingSystem          *string
 }
 
+// IsWellFormedCurrencyCode reports whether currency is three ASCII letters.
+// It accepts lowercase and unknown codes. Use it to validate a supplied code
+// before observing subsequent options in a JavaScript embedding.
+func IsWellFormedCurrencyCode(currency string) bool {
+	return ecma402.IsWellFormedCurrencyCode(currency)
+}
+
 type config struct {
 	style              string
 	currency           string
@@ -104,7 +111,7 @@ func (c config) validateBeforeDigits(locName string) error {
 	if err := ecma402.ValidateStringOptions(numberFormatOwner, locName, styleOption(c.style)); err != nil {
 		return err
 	}
-	if c.hasCurrency && !ecma402.IsWellFormedCurrencyCode(c.currency) {
+	if c.hasCurrency && !IsWellFormedCurrencyCode(c.currency) {
 		return ecma402.InvalidCurrencyCodeOptionError(numberFormatOwner, "currency", c.currency, locName)
 	}
 	if c.style == string(CurrencyStyle) && !c.hasCurrency {
