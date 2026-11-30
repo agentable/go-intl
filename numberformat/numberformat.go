@@ -38,10 +38,9 @@ func New(locales locale.List, opts Options) (*NumberFormat, error) {
 	if cfg.style == string(CurrencyStyle) {
 		cfg.currency = ecma402.CanonicalCurrencyCode(cfg.currency)
 	}
-	mnfdDefault, mxfdDefault := digitDefaults(cfg)
-	resolvedDigits, invalid, ok := ecma402nf.SetNumberFormatDigitOptions(cfg.digits, mnfdDefault, mxfdDefault, cfg.notation)
-	if ok {
-		return nil, ecma402nf.InvalidDigitOptionError(numberFormatOwner, invalid, validationLocaleName)
+	resolvedDigits, err := resolveDigitOptions(cfg, validationLocaleName)
+	if err != nil {
+		return nil, err
 	}
 	if err := ecma402.ValidateStringOptions(numberFormatOwner, validationLocaleName,
 		ecma402nf.CompactDisplayOption(cfg.compactDisplay),
@@ -146,6 +145,26 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) (loc
 		numberingSystem = cldrLoc.DefaultNumberingSystem()
 	}
 	return resolution.Locale, ecma402.ResolveDataLocaleTag(resolution), cldrLoc, unitLoc, numberingSystem
+}
+
+// ValidateDigitOptions checks NumberFormat digit options using the same
+// defaults as New. Embedders can call it with the options already read through
+// the digit phase before observing the remaining options.
+func ValidateDigitOptions(locales locale.List, opts Options) error {
+	cfg := defaultConfig()
+	applyOptions(&cfg, opts)
+	cfg.currency = ecma402.CanonicalCurrencyCode(cfg.currency)
+	_, err := resolveDigitOptions(cfg, ecma402.ValidationLocale(locales).String())
+	return err
+}
+
+func resolveDigitOptions(cfg config, validationLocaleName string) (ecma402nf.ResolvedDigitOptions, error) {
+	mnfdDefault, mxfdDefault := digitDefaults(cfg)
+	digits, invalid, failed := ecma402nf.SetNumberFormatDigitOptions(cfg.digits, mnfdDefault, mxfdDefault, cfg.notation)
+	if failed {
+		return digits, ecma402nf.InvalidDigitOptionError(numberFormatOwner, invalid, validationLocaleName)
+	}
+	return digits, nil
 }
 
 func digitDefaults(cfg config) (minimumFractionDigits, maximumFractionDigits int) {

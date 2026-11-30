@@ -6,6 +6,7 @@ import (
 
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
+	"github.com/agentable/go-intl/internal/intlerr"
 )
 
 // RoundingType names the ECMA-402 rounding branch selected for digit options.
@@ -212,6 +213,7 @@ type InvalidDigitOption struct {
 	Name     string
 	Value    string
 	Expected string
+	cause    error
 }
 
 // NotationOption returns the shared NumberFormat-family notation option rule.
@@ -240,7 +242,7 @@ func trailingZeroDisplayOption(value string) ecma402.StringOption {
 // InvalidDigitOptionError returns an invalid-option error for a failed shared
 // NumberFormat digit option.
 func InvalidDigitOptionError(owner string, invalid InvalidDigitOption, loc string) error {
-	return ecma402.InvalidOptionErrorExpected(owner, invalid.Name, invalid.Value, loc, invalid.Expected, nil)
+	return ecma402.InvalidOptionErrorExpected(owner, invalid.Name, invalid.Value, loc, invalid.Expected, invalid.cause)
 }
 
 // SetNumberFormatDigitOptions resolves ECMA-402 digit options for NumberFormat
@@ -357,11 +359,16 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 	}
 
 	if in.RoundingIncrement != 1 {
-		if out.RoundingType != RoundingTypeFractionDigits || out.MaximumFractionDigits != out.MinimumFractionDigits {
+		if out.RoundingType != RoundingTypeFractionDigits {
+			invalid := invalidDigitOption("roundingIncrement", strconv.Itoa(in.RoundingIncrement), "roundingIncrement 1 when not using fraction digit rounding")
+			invalid.cause = intlerr.ErrRoundingIncrementRequiresFractionDigits
+			return ResolvedDigitOptions{}, invalid, true
+		}
+		if out.MaximumFractionDigits != out.MinimumFractionDigits {
 			return ResolvedDigitOptions{}, invalidDigitOption(
 				"roundingIncrement",
 				strconv.Itoa(in.RoundingIncrement),
-				"roundingIncrement 1 unless fraction digit rounding uses equal minimumFractionDigits and maximumFractionDigits",
+				"equal minimumFractionDigits and maximumFractionDigits when roundingIncrement is not 1",
 			), true
 		}
 	}

@@ -128,9 +128,12 @@ Pipeline:
 4. Resolve locale against the DurationFormat supported set with relevant extension key `nu`.
 5. Read `style`, default `short`, allowed `long | short | narrow | digital`; `nil` means omitted and `gointl.String("")` is invalid.
 6. Resolve unit options for years through nanoseconds using ECMA-402 `GetDurationUnitOptions`; each unit style and unit display option is a presence-aware `*string`, where `nil` means omitted/default and `gointl.String("")` is invalid.
+
 7. Read `fractionalDigits`, allowed integer 0 through 9, default omitted.
 8. Load the locale's numeric time separator from CLDR number symbols, falling back to `":"` if the payload is empty.
 9. Materialize the embedded `NumberFormat` and `ListFormat` instances implied by the resolved options. Numeric seconds use fractional options; each text unit selects ordinary or fractional options from its resolved child-unit style before construction. Store only the selected formatter and its sign-hidden variant. Cached formatting reuses these instances without repeating locale negotiation, option validation, or CLDR data lookup; value-dependent rollup, display and sign decisions remain in formatting.
+
+`durationformat.ResolveUnitStyle` lets an embedder validate a unit after reading its style and display. Pass the returned style to the next time unit so the same rules apply to defaults and explicit options.
 
 MUST rules:
 

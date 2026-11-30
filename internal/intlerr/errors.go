@@ -21,6 +21,9 @@ const (
 var (
 	// ErrInvalidOption classifies ECMA-402 RangeError-equivalent option failures.
 	ErrInvalidOption = sentinelOf(InvalidOption)
+	// ErrRoundingIncrementRequiresFractionDigits identifies the digit-option
+	// failure that ECMA-402 reports as TypeError.
+	ErrRoundingIncrementRequiresFractionDigits = errors.New("intl: rounding increments other than 1 require fraction digit rounding")
 	// ErrUnsupportedOption classifies valid options not backed by the active implementation.
 	ErrUnsupportedOption = sentinelOf(UnsupportedOption)
 	// ErrInvalidValue classifies malformed or non-finite runtime values.

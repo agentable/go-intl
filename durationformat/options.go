@@ -172,6 +172,25 @@ func resolveUnitOptions(cfg config, locName string) ([unitCount]resolvedUnitConf
 	return out, nil
 }
 
+// ResolveUnitStyle validates a single DurationFormat unit's options at their
+// observation point and returns the resolved style to pass to the next time
+// unit. Pass an empty previous style before hours and an empty base style for
+// the default ShortStyle. Empty style and display values are omitted options.
+// The unit uses its plural option name, such as "minutes".
+func ResolveUnitStyle(base Style, unit string, style UnitStyle, display Display, previous UnitStyle) (UnitStyle, error) {
+	if base == "" {
+		base = ShortStyle
+	}
+	for _, spec := range &durationUnitSpecs {
+		if spec.unit == unit {
+			cfg := unitConfig{style: string(style), hasStyle: style != "", display: string(display), hasDisplay: display != ""}
+			resolved, err := getDurationUnitOptions(spec, cfg, base, previous, "")
+			return resolved.style, err
+		}
+	}
+	return "", invalidDurationUnitOption(unit, unit, "a DurationFormat unit option", "")
+}
+
 func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle Style, prevStyle UnitStyle, loc string) (resolvedUnitConfig, error) {
 	style := UnitStyle(unit.style)
 	displayDefault := AlwaysDisplay

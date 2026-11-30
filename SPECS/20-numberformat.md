@@ -172,6 +172,8 @@ Compact and scientific/engineering are adjusted in SetNumberFormatDigitOptions
 
 `numberformat.IsWellFormedUnitIdentifier` is the Go typed bridge for validating an explicit `unit` before observing `unitDisplay`. It uses the constructor's sanctioned simple and compound unit grammar.
 
+`numberformat.ValidateDigitOptions` checks already-read digit options using the constructor's style, currency, and notation defaults before an embedder reads `compactDisplay`. NumberFormat and PluralRules return `ErrRoundingIncrementRequiresFractionDigits` when a non-default increment selects another rounding type. This reason also matches `ErrInvalidOption`. An unequal resolved fraction digit range matches `ErrInvalidOption` and maps to JavaScript `RangeError`.
+
 **MUST** Rules:
 
 1. Currency style requires a currency code. Every supplied code must contain exactly three ASCII letters. A malformed code returns `ErrInvalidOption` and preserves the supplied value and locale in the error. Currency style uppercases a valid code before using it for formatting.

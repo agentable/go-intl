@@ -1305,7 +1305,13 @@ func TestNumberFormatRoundingIncrementRequiresFixedFractionDigits(t *testing.T) 
 		t.Fatalf("New() error = %v, want intlerr.ErrInvalidOption", err)
 	} else {
 		testcontract.AssertOptionError(t, err, "numberformat", intlerr.InvalidOption, "roundingIncrement", "5", "en")
-		testcontract.AssertOptionExpected(t, err, "roundingIncrement 1 unless fraction digit rounding uses equal minimumFractionDigits and maximumFractionDigits")
+		testcontract.AssertOptionExpected(t, err, "roundingIncrement 1 when not using fraction digit rounding")
+		if !errors.Is(err, intlerr.ErrRoundingIncrementRequiresFractionDigits) {
+			t.Fatalf("New() error = %v, want ErrRoundingIncrementRequiresFractionDigits", err)
+		}
+	}
+	if err := ValidateDigitOptions(locale.List{intltest.Locale(t, "en")}, Options{MaximumFractionDigits: intPtr(2), RoundingIncrement: intPtr(5)}); !errors.Is(err, intlerr.ErrInvalidOption) || errors.Is(err, intlerr.ErrRoundingIncrementRequiresFractionDigits) {
+		t.Fatalf("ValidateDigitOptions() error = %v, want unequal fraction digit range", err)
 	}
 }
 

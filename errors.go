@@ -44,6 +44,10 @@ var (
 	//
 	// Suggested mapping: invalid caller input, such as HTTP 400 or CLI usage exit.
 	ErrInvalidOption = intlerr.ErrInvalidOption
+	// ErrRoundingIncrementRequiresFractionDigits matches when NumberFormat or
+	// PluralRules selects another rounding mode with a rounding increment other
+	// than 1. Such errors also match ErrInvalidOption.
+	ErrRoundingIncrementRequiresFractionDigits = intlerr.ErrRoundingIncrementRequiresFractionDigits
 	// ErrUnsupportedOption classifies valid ECMA-402 options not backed by the
 	// active implementation. It is a standalone category sentinel and also
 	// matches errors.ErrUnsupported.

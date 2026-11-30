@@ -224,7 +224,7 @@ func TestSetNumberFormatDigitOptionsRejectsInvalidInput(t *testing.T) {
 				in.RoundingPriority = "morePrecision"
 			}),
 			wantName:     "roundingIncrement",
-			wantExpected: "roundingIncrement 1 unless fraction digit rounding uses equal minimumFractionDigits and maximumFractionDigits",
+			wantExpected: "roundingIncrement 1 when not using fraction digit rounding",
 		},
 		{
 			name: "invalid rounding mode",
