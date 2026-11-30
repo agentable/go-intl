@@ -159,7 +159,8 @@ func resolveTimeZone(locName string, cfg config) (string, *time.Location, error)
 	if err != nil {
 		return "", nil, err
 	}
-	return location.String(), location, nil
+	timeZone := location.String()
+	return timeZone, location, nil
 }
 
 // CanonicalTimeZone resolves an explicit DateTimeFormat time-zone option to
