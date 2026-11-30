@@ -137,8 +137,10 @@ The Go packages follow the ownership of the native JavaScript `Intl` API:
 | `Intl.supportedValuesOf("unit")` | `gointl.SupportedUnits()` |
 | `new Intl.Locale(tag, options)` | `locale.Parse(tag)`, `locale.New(tag, options)`, or `locale.FromTag(tag, options)` |
 | `new Intl.NumberFormat(locales, options)` | `numberformat.New(locales, options)` |
+| Validate a supplied `NumberFormat` unit before reading `unitDisplay` | `numberformat.IsWellFormedUnitIdentifier(unit)` |
 | `Intl.NumberFormat.supportedLocalesOf(locales, options)` | `numberformat.SupportedLocalesOf(locales, options)` |
 | `new Intl.DateTimeFormat(locales, options)` | `datetimeformat.New(locales, options)` |
+| Resolve a supplied `DateTimeFormat` time zone before reading format fields | `datetimeformat.CanonicalTimeZone(timeZone)` |
 | `Intl.DateTimeFormat.supportedLocalesOf(locales, options)` | `datetimeformat.SupportedLocalesOf(locales, options)` |
 | `new Intl.PluralRules(locales, options)` | `pluralrules.New(locales, options)` |
 | `Intl.PluralRules.supportedLocalesOf(locales, options)` | `pluralrules.SupportedLocalesOf(locales, options)` |

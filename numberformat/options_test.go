@@ -19,6 +19,20 @@ func stringPtr[T ~string](v T) *string {
 	return &value
 }
 
+func TestIsWellFormedUnitIdentifier(t *testing.T) {
+	t.Parallel()
+	for _, unit := range []string{"meter", "meter-per-second"} {
+		if !IsWellFormedUnitIdentifier(unit) {
+			t.Errorf("IsWellFormedUnitIdentifier(%q) = false, want true", unit)
+		}
+	}
+	for _, unit := range []string{"", "METER", "mile-per-second-per-second"} {
+		if IsWellFormedUnitIdentifier(unit) {
+			t.Errorf("IsWellFormedUnitIdentifier(%q) = true, want false", unit)
+		}
+	}
+}
+
 func TestOptionsPointerValuesCopiedDuringConstruction(t *testing.T) {
 	t.Parallel()
 

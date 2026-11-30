@@ -38,6 +38,12 @@ func IsWellFormedCurrencyCode(currency string) bool {
 	return ecma402.IsWellFormedCurrencyCode(currency)
 }
 
+// IsWellFormedUnitIdentifier reports whether unit is a sanctioned simple
+// unit or a compound of two sanctioned units separated by "-per-".
+func IsWellFormedUnitIdentifier(unit string) bool {
+	return ecma402.IsWellFormedUnitIdentifier(unit)
+}
+
 type config struct {
 	style              string
 	currency           string
@@ -122,7 +128,7 @@ func (c config) validateBeforeDigits(locName string) error {
 	); err != nil {
 		return err
 	}
-	if c.hasUnit && !ecma402.IsWellFormedUnitIdentifier(c.unit) {
+	if c.hasUnit && !IsWellFormedUnitIdentifier(c.unit) {
 		return ecma402.InvalidUnitIdentifierOptionError(numberFormatOwner, "unit", c.unit, locName)
 	}
 	if c.style == string(UnitStyle) && !c.hasUnit {

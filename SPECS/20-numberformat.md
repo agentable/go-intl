@@ -170,6 +170,8 @@ Compact and scientific/engineering are adjusted in SetNumberFormatDigitOptions
 
 ### 2.1 SetNumberFormatUnitOptions
 
+`numberformat.IsWellFormedUnitIdentifier` is the Go typed bridge for validating an explicit `unit` before observing `unitDisplay`. It uses the constructor's sanctioned simple and compound unit grammar.
+
 **MUST** Rules:
 
 1. Currency style requires a currency code. Every supplied code must contain exactly three ASCII letters. A malformed code returns `ErrInvalidOption` and preserves the supplied value and locale in the error. Currency style uppercases a valid code before using it for formatting.

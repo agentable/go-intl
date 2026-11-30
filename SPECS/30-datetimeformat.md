@@ -357,6 +357,8 @@ Active generated pattern data currently covers Gregorian/ISO-8601 observable beh
 
 ### 4.1 TimeZone option analysis
 
+`datetimeformat.CanonicalTimeZone` is the Go typed bridge for the constructor's explicit `timeZone` option. It returns the primary IANA name or canonical offset using the same resolver as `New`. Embedders use it before observing format fields. An unsupported input returns the same structured option error as `New`, with no locale context.
+
 **MUST** Rules:
 
 1. `Options.TimeZone` input parameter **MUST** accept three forms:

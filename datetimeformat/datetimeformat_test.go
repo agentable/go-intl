@@ -523,6 +523,9 @@ func TestDateTimeFormatCanonicalizesTimeZoneLink(t *testing.T) {
 			if got := format.ResolvedOptions().TimeZone; got != tc.want {
 				t.Fatalf("ResolvedOptions().TimeZone = %q, want %q", got, tc.want)
 			}
+			if got, err := CanonicalTimeZone(tc.in); err != nil || got != tc.want {
+				t.Fatalf("CanonicalTimeZone(%q) = %q, %v, want %q, nil", tc.in, got, err, tc.want)
+			}
 		})
 	}
 }
@@ -549,6 +552,9 @@ func TestDateTimeFormatPreservesFixedOffsetTimeZone(t *testing.T) {
 			if got := format.ResolvedOptions().TimeZone; got != tc.want {
 				t.Fatalf("ResolvedOptions().TimeZone = %q, want %q", got, tc.want)
 			}
+			if got, err := CanonicalTimeZone(tc.in); err != nil || got != tc.want {
+				t.Fatalf("CanonicalTimeZone(%q) = %q, %v, want %q, nil", tc.in, got, err, tc.want)
+			}
 		})
 	}
 }
@@ -570,6 +576,8 @@ func TestDateTimeFormatRejectsUnsupportedTimeZone(t *testing.T) {
 			}
 			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.UnsupportedOption, "timeZone", timeZone, loc.String())
 			testcontract.AssertOptionExpected(t, err, timeZoneExpected)
+			_, err = CanonicalTimeZone(timeZone)
+			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.UnsupportedOption, "timeZone", timeZone, "")
 		})
 	}
 }

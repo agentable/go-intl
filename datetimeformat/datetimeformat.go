@@ -155,15 +155,33 @@ func resolveTimeZone(locName string, cfg config) (string, *time.Location, error)
 		}
 		return timeZone, location, nil
 	}
-	if cfg.timeZone == "" {
-		return "", nil, unsupportedTimeZone(cfg.timeZone, locName, nil)
-	}
-	location, err := tz.Resolve(cfg.timeZone)
+	location, err := resolveExplicitTimeZone(cfg.timeZone, locName)
 	if err != nil {
-		return "", nil, unsupportedTimeZone(cfg.timeZone, locName, err)
+		return "", nil, err
 	}
-	timeZone := location.String()
-	return timeZone, location, nil
+	return location.String(), location, nil
+}
+
+// CanonicalTimeZone resolves an explicit DateTimeFormat time-zone option to
+// its primary IANA identifier or canonical UTC offset. It allows embedders
+// to validate the option before reading date and time components.
+func CanonicalTimeZone(value string) (string, error) {
+	location, err := resolveExplicitTimeZone(value, "")
+	if err != nil {
+		return "", err
+	}
+	return location.String(), nil
+}
+
+func resolveExplicitTimeZone(value, locName string) (*time.Location, error) {
+	if value == "" {
+		return nil, unsupportedTimeZone(value, locName, nil)
+	}
+	location, err := tz.Resolve(value)
+	if err != nil {
+		return nil, unsupportedTimeZone(value, locName, err)
+	}
+	return location, nil
 }
 
 func unsupportedTimeZone(value, locName string, err error) error {
