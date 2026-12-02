@@ -43,7 +43,7 @@ func (f *DateTimeFormat) formatRangeParts(r normalizedRange) []RangePart {
 		if pattern.kind == patternDateTime {
 			dateParts := rangeParts(pattern.dateProgram.parts(f, r.startLocal), SourceShared)
 			timeParts := program.parts(f, r.startLocal, r.endLocal)
-			return interpolateDateTimeRangeParts(pattern.dateTimeProgram, dateParts, timeParts)
+			return interpolateRangeParts(pattern.dateTimeProgram, dateParts, timeParts)
 		}
 		return program.parts(f, r.startLocal, r.endLocal)
 	}

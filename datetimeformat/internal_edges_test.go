@@ -253,7 +253,7 @@ func TestEscapedQuotesInPrograms(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.pattern, got, tc.want)
 		}
 	}
-	if got := normalizeDateTimeConnectorLiteral(" '' at 'it''s' "); got != " ' at it's " {
+	if got := normalizeConnectorLiteral(" '' at 'it''s' "); got != " ' at it's " {
 		t.Errorf("connector = %q", got)
 	}
 	f := DateTimeFormat{resolved: ResolvedOptions{NumberingSystem: "latn"}}

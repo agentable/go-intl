@@ -90,7 +90,7 @@ func (p *selectedPattern) parts(f *DateTimeFormat, t localTime) []Part {
 	case patternDateTime:
 		dateParts := p.dateProgram.parts(f, t)
 		timeParts := p.timeProgram.parts(f, t)
-		return interpolateDateTimeParts(p.dateTimeProgram, dateParts, timeParts)
+		return interpolateParts(p.dateTimeProgram, dateParts, timeParts)
 	case patternNone:
 	}
 	return nil

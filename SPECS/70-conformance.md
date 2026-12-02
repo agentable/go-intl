@@ -121,7 +121,7 @@ Locale and PluralRules validate their dispatched feature before constructor
 or observation early returns. Locale weekInfo consumes only its JSON observation;
 canonicalize/maximize/minimize consume only text. PluralRules rejects success
 categories on errors, but retains resolved snapshots on selectRange errors.
-Evidence: `locale/conformance_unified_test.go` and
+Evidence: `locale/conformance_test.go` and
 `pluralrules/conformance_observations_test.go`.
 
 ### 1.3 Manifest
@@ -418,16 +418,16 @@ governance rules that cannot be proven by a Go test.
 | Contract | Evidence |
 |----------|----------|
 | Conformance fixture files are JSON arrays matching §1.1, with globally unique IDs and source-directory consistency. | `tools/conformance/fixtures.go`; `tools/conformance/skip_test.go`; `tools/check-conformance/main.go`; `task conformance:verify` |
-| Error fixtures live in `errors.json` lanes and assert sentinel behavior through package runners. | `*/testdata/conformance/node-v26/errors.json`; package `conformance_unified_test.go` files |
-| NumberFormat independently executes single/range text, parts, and resolved observations, including empty expected arrays; deliberately incorrect observations fail the actual callback. | `numberformat/conformance_observations_test.go`; `numberformat/conformance_unified_test.go` |
+| Error fixtures live in `errors.json` lanes and assert sentinel behavior through package runners. | `*/testdata/conformance/node-v26/errors.json`; package `conformance_test.go` files |
+| NumberFormat independently executes single/range text, parts, and resolved observations, including empty expected arrays; deliberately incorrect observations fail the actual callback. | `numberformat/conformance_observations_test.go`; `numberformat/conformance_test.go` |
 | PluralRules `selectRange` runtime `invalid_value` executes SelectRange; NaN fails, Infinity remains legal, and Select has no error lane. | `pluralrules/conformance_observations_test.go` |
 | PluralRules executes complete resolved JSON without a select input, including mixed category/snapshot records; parts observations fail explicitly. | `pluralrules/conformance_observations_test.go` |
 | ListFormat independently observes complete resolved JSON without decoding list input; unsupported range observations fail. | `listformat/conformance_observations_test.go` |
 | RelativeTimeFormat executes complete resolved/text/parts independently; runtime error feature selects `format` or `formatToParts`, with unsupported observations rejected. | `relativetimeformat/conformance_observations_test.go` |
-| DateTimeFormat, ListFormat, and RelativeTimeFormat execute parts observations without a text prerequisite and assert empty expected arrays. | Package `conformance_observations_test.go` and `conformance_unified_test.go` files |
+| DateTimeFormat, ListFormat, and RelativeTimeFormat execute parts observations without a text prerequisite and assert empty expected arrays. | Package `conformance_observations_test.go` and `conformance_test.go` files |
 | DurationFormat supportedLocalesOf fixtures call the static method directly, compare the complete locale list, and ignore formatting options. | `durationformat/conformance_observations_test.go` |
 | DurationFormat runtime `invalid_value` lanes execute the method named by `feature` (`format` by default, or `formatToParts`); constructor `invalid_option` stays in New. | `durationformat/conformance_observations_test.go` |
-| DurationFormat uses the shared validated suite, executes text/parts/resolved observations independently, and rejects malformed or expired ledgers before its callback. | `durationformat/conformance_observations_test.go`; `durationformat/conformance_unified_test.go` |
+| DurationFormat uses the shared validated suite, executes text/parts/resolved observations independently, and rejects malformed or expired ledgers before its callback. | `durationformat/conformance_observations_test.go`; `durationformat/conformance_test.go` |
 | DisplayNames compares complete resolved-options JSON snapshots, including omitted languageDisplay; the shared comparator preserves scalar types and zero values. | `displaynames/conformance_snapshots_test.go`; `internal/testcontract/resolved_json_test.go` |
 | NumberFormat compares complete snapshots, including Boolean false grouping and absent fraction properties for significant-digit rounding. | `numberformat/conformance_snapshots_test.go`; `numberformat/testdata/conformance/manual/resolved-options.json` |
 | DateTimeFormat compares complete snapshots, including hour-cycle and style properties and the absence of automatic dayPeriod. | `datetimeformat/conformance_snapshots_test.go`; existing Node resolved-options fixtures |
@@ -454,7 +454,7 @@ governance rules that cannot be proven by a Go test.
 | `task verify` runs the conformance gate with the other correctness/security checks. | `Taskfile.yml` `verify` and `conformance:verify` tasks |
 | PR/main CI runs conformance as a blocking correctness gate. | `.github/workflows/ci.yml` |
 | Performance telemetry is non-blocking and separated from conformance correctness. | `SPECS/71-benchmark.md`; `Taskfile.yml` benchmark tasks |
-| Generated fixtures must pass in their package runner except known divergence/XFAIL records. | Package `conformance_unified_test.go` files; `tools/conformance/RunFixtures` |
+| Generated fixtures must pass in their package runner except known divergence/XFAIL records. | Package `conformance_test.go` files; `tools/conformance/RunFixtures` |
 | Public API, option, resolved-option, part, and range-source changes must first locate the ECMA-402 owner or a narrow Go typed bridge. | `Agents.md`; `SPECS/72-operation-ledger.md`; relevant surface specs |
 | Mechanically extractable reference cases enter fixtures; non-extractable sources enter `.skip-list.json`; failing generated fixtures are handled only by implementation repair, divergence records, or XFAIL. | `tools/conformance/coverage.go`; `.skip-list.json`; package fixture runners |
 

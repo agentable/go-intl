@@ -40,7 +40,7 @@ Normalize once before timezone projection. Comparing `UnixMilli` after its floor
 conversion would admit some just-outside negative/positive inputs; `UnixNano`
 can overflow on otherwise valid centuries. The changed call sites are root
 `example_test.go`, `intl_test.go`, `README.md`, datetimeformat tests,
-`datetimeformat/conformance_unified_test.go`, `datetimeformat/benchmark_test.go`,
+`datetimeformat/conformance_test.go`, `datetimeformat/benchmark_test.go`,
 and the package examples. No parallel Checked/v2 method is retained.
 
 ## 1. Public API
@@ -518,7 +518,7 @@ Benchmark numbers guide profiling and prioritization; they do not override ECMA-
 
 ## 10. Acceptance Criteria
 
-- `formatjs/packages/intl-datetimeformat/tests/format.test.ts` All fixtures in `datetimeformat/conformance_unified_test.go` pass (byte-equality).
+- `formatjs/packages/intl-datetimeformat/tests/format.test.ts` All fixtures in `datetimeformat/conformance_test.go` pass (byte-equality).
 - `formatjs/packages/intl-datetimeformat/tests/format-range.test.ts` All fixtures passed.
 - `formatjs/packages/intl-datetimeformat/tests/offset-timezone.test.ts` All fixtures pass (`+05:30` / `-08:00` and other inputs).
 - `go test -race ./datetimeformat/...` passed (including `TestDateTimeFormat_TimezoneContextPreservation`: the same `time.Time` has different output under different options `TimeZone`).

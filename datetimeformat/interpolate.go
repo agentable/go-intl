@@ -14,15 +14,15 @@ func compileDateTimeProgram(text string) ecma402.Pattern {
 	}
 	for i := range patternParts {
 		if patternParts[i].Type == ecma402.PatternPartLiteral {
-			patternParts[i].Value = normalizeDateTimeConnectorLiteral(patternParts[i].Value)
+			patternParts[i].Value = normalizeConnectorLiteral(patternParts[i].Value)
 		}
 	}
 	return patternParts
 }
 
-func interpolateDateTimeParts(patternParts ecma402.Pattern, dateParts, timeParts []Part) []Part {
-	parts := make([]Part, 0, len(dateParts)+len(timeParts)+len(patternParts))
-	for _, part := range patternParts {
+func interpolateParts(pattern ecma402.Pattern, dateParts, timeParts []Part) []Part {
+	parts := make([]Part, 0, len(dateParts)+len(timeParts)+len(pattern))
+	for _, part := range pattern {
 		switch part.Type {
 		case ecma402.PatternPartPlaceholder0:
 			parts = append(parts, timeParts...)
@@ -37,9 +37,9 @@ func interpolateDateTimeParts(patternParts ecma402.Pattern, dateParts, timeParts
 	return parts
 }
 
-func interpolateDateTimeRangeParts(patternParts ecma402.Pattern, dateParts, timeParts []RangePart) []RangePart {
-	parts := make([]RangePart, 0, len(dateParts)+len(timeParts)+len(patternParts))
-	for _, part := range patternParts {
+func interpolateRangeParts(pattern ecma402.Pattern, dateParts, timeParts []RangePart) []RangePart {
+	parts := make([]RangePart, 0, len(dateParts)+len(timeParts)+len(pattern))
+	for _, part := range pattern {
 		switch part.Type {
 		case ecma402.PatternPartPlaceholder0:
 			parts = append(parts, timeParts...)
@@ -54,7 +54,7 @@ func interpolateDateTimeRangeParts(patternParts ecma402.Pattern, dateParts, time
 	return parts
 }
 
-func normalizeDateTimeConnectorLiteral(pattern string) string {
+func normalizeConnectorLiteral(pattern string) string {
 	var literal strings.Builder
 	for pattern != "" {
 		if pattern[0] == '\'' {
