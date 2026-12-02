@@ -1,0 +1,63 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# IntelliJ files
+.idea/
+
+# Coverage files
+cover.out
+cover.html
+.cov.*
+
+# Local binary folder
+bin/
+
+# Local build folder for storing build artifacts
+build/
+.codegraph/
+.tmp/
+.task/
+tools/gen-cldr/.cldr-json/node_modules/
+tools/gen-cldr/.tzdata/
+tools/gen-fixtures-from-formatjs/gen-fixtures-from-formatjs
+.plans/
+improve*.md
+improves/
+refactor*.md
+
+# Mac OS files
+**/.DS_Store
+
+# todo
+.todo
+TODO.md
+TODO.yaml
+IMPROVE.md
+REFACTOR.md
+
+# vscode
+.vscode/
+
+# Local agent integrations
+.claude/
+
+# .ralphy
+.ralphy/*.json
+
+# Local planning and tooling state
+analytics.md
+task.md
+.plan/*.md

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "datetimeformat-manual-invalid-year",
+    "source": "manual",
+    "locale": "en-US",
+    "options": {
+      "year": "invalid"
+    },
+    "input": "2026-05-08T12:00:00Z",
+    "errorCode": "invalid_option"
+  },
+  {
+    "id": "datetimeformat-manual-empty-calendar",
+    "source": "manual",
+    "locale": "en-US",
+    "options": {
+      "calendar": ""
+    },
+    "input": "2026-05-08T12:00:00Z",
+    "errorCode": "invalid_option"
+  },
+  {
+    "id": "datetimeformat-manual-empty-numbering-system",
+    "source": "manual",
+    "locale": "en-US",
+    "options": {
+      "numberingSystem": ""
+    },
+    "input": "2026-05-08T12:00:00Z",
+    "errorCode": "invalid_option"
+  },
+  {
+    "id": "datetimeformat-manual-unsupported-iana-time-zone",
+    "source": "manual",
+    "locale": "en-US",
+    "options": {
+      "timeZone": "Mars/Olympus"
+    },
+    "input": "2026-05-08T12:00:00Z",
+    "errorCode": "unsupported_option"
+  },
+  {
+    "id": "datetimeformat-manual-empty-time-zone",
+    "source": "manual",
+    "locale": "en-US",
+    "options": {
+      "timeZone": ""
+    },
+    "input": "2026-05-08T12:00:00Z",
+    "errorCode": "unsupported_option"
+  },
+  {
+    "id": "datetimeformat-manual-unsupported-offset-time-zone",
+    "source": "manual",
+    "locale": "en-US",
+    "options": {
+      "timeZone": "+24:00"
+    },
+    "input": "2026-05-08T12:00:00Z",
+    "errorCode": "unsupported_option"
+  }
+]
