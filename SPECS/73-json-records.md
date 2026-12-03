@@ -1,43 +1,8 @@
-# SPEC 73 — JSON Record Field Names
+# JSON records
 
-> **Priority:** Medium (host-boundary stability for resolved options, parts, duration records, and locale info records)
-> **Authority:** ECMA-402 resolvedOptions objects, part records, duration records, and locale info records define observable JSON field names. Go struct fields are typed bridges only.
+The JSON projection uses ECMA-402 property names. Always include required fields. An absent property is omitted. Preserve a present zero, false or empty value when legal. Pointer fields distinguish optional values from the Go zero value. Keep internal bridge fields private to Go. A locale marshals as its canonical text. A date formatter's fractionalSecondDigits option produces a part named fractionalSecond.
 
----
-
-## 1. JSON Shape Policy
-
-Go record types that mirror ECMA-402 objects use `encoding/json/v2` tags as the host-boundary contract. Field presence follows ECMA-402, not Go zero values:
-
-1. A property that ECMA-402 always reports has no `omitempty`.
-2. A branch-only property whose zero value is meaningful uses `*T` plus `omitempty`; `nil` means the JavaScript property is absent.
-3. A branch-only string or enum property may use value type plus `omitempty` only when the empty string is not a legal ECMA-402 value.
-4. Internal bridge fields use `json:"-"`; they must never appear in JSON output.
-5. `locale.Locale` marshals as the canonical BCP 47 string through `encoding.TextMarshaler`.
-
-`record_json_test.go` is the project-wide guard for this policy. Formatter-specific conformance tests remain responsible for comparing values against Generated reference / native fixtures.
-
-Resolved-options conformance snapshots compare the complete marshaled record,
-including its property set and JSON value types. Omission is represented by an
-absent property, never by null; explicit zero, false, and empty strings remain
-values. The shared comparison entry is
-`internal/testcontract.AssertResolvedOptionsJSON`.
-
-The guard must exercise host-boundary records through real constructors or public accessors wherever possible, not only by marshaling hand-built structs. It must cover every record family branch whose JSON presence can change without a Go type change:
-
-- NumberFormat and PluralRules fraction-digit, significant-digit, and precision branches.
-- DateTimeFormat style shortcuts versus granular date/time fields.
-- DurationFormat duration records and `fractionalDigits` option presence.
-- DisplayNames language-only `languageDisplay`.
-- Locale info records, including week information and text direction.
-
-Adding a public record field or changing `omitempty` behavior without updating this guard is a SPEC violation.
-
-Part records keep ECMA-402 method vocabulary distinct from option vocabulary. In particular, DateTimeFormat's `fractionalSecondDigits` option and resolved property produce `Part` / `RangePart` records with JSON `"type":"fractionalSecond"`; `"fractionalSecondDigits"` is never a part type.
-
----
-
-## 2. ResolvedOptions Field Names
+## Resolved options
 
 ### Intl.NumberFormat
 
@@ -137,7 +102,7 @@ property reports the width of a selected flexible day-period field.
 
 ---
 
-## 3. Part and Locale Info Records
+## Parts and locale information
 
 | Go type | Go field | ECMA-402 / JSON field | Presence |
 |---------|----------|------------------------|----------|
@@ -153,5 +118,4 @@ property reports the width of a selected flexible day-period field.
 Locale options include `Variants *string`: nil preserves the source variants;
 an explicit empty string is invalid. Locale JSON remains the full canonical
 string, including grammatical unknown subtags. x/text bridge failure does not
-restrict text or JSON serialization. See SPEC 10 and
-`locale/language_identity_test.go` for round-trip evidence.
+restrict text or JSON serialization.

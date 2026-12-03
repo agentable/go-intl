@@ -4,7 +4,7 @@ Format numbers, dates, lists, durations, and names with Go APIs that follow ECMA
 
 ## Install
 
-Requires Go 1.27.4.
+Use the Go toolchain specified in the [module manifest](go.mod).
 
 ```sh
 go get github.com/agentable/go-intl
@@ -83,9 +83,9 @@ Use `numberformat.ParseValue` for exact base-10 text and `FormatToParts` when th
 
 Import a constructor package directly when your application uses one formatter. The root package exposes the Intl namespace helpers, constructor aliases, and common error categories. [Go API documentation](https://pkg.go.dev/github.com/agentable/go-intl)
 
-Use `errors.Is` to handle root categories such as `ErrInvalidOption`. Constructors return option and locale errors. Methods that validate runtime inputs, such as a duration or range endpoints, may also return an error. [Public surface contract](SPECS/72-operation-ledger.md)
+Use `errors.Is` to handle root categories such as `ErrInvalidOption`. Constructors return option and locale errors. Methods that validate runtime inputs, such as a duration or range endpoints, may also return an error. [Options and errors](SPECS/12-abstract-operations.md)
 
-The experimental resource matcher selects an available application locale from a request list. [Resource matching API](x/README.md)
+To select a translated resource from the locales your application actually ships, construct the experimental matcher from those available locales. A false match result lets the application apply its own fallback. [Resource matching API](x/README.md)
 
 ## Development
 
