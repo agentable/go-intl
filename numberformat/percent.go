@@ -10,7 +10,7 @@ type percentPatternSet struct {
 	unsigned, negative, positive numberAffixPattern
 }
 
-func percentPatternsForNumberFormat(loc cldrnumber.Locale, opts ResolvedOptions, symbols cldrnumber.NumberSymbols) percentPatternSet {
+func percentPatterns(loc cldrnumber.Locale, opts ResolvedOptions, symbols cldrnumber.NumberSymbols) percentPatternSet {
 	if opts.Style != PercentStyle {
 		return percentPatternSet{}
 	}

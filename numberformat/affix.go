@@ -19,7 +19,7 @@ func applyCurrencyPatternForPlural(parts []Part, plural pluralop.Category, resol
 		return parts
 	}
 	if ecma402.ResolvedScalarValue(resolved.CurrencyDisplay) == CurrencyDisplayName {
-		name := currencyDisplayForNumberFormat(currencyLoc, resolved, plural.String())
+		name := currencyDisplayValue(currencyLoc, resolved, plural.String())
 		return currency.name.pattern(plural).append(parts, name)
 	}
 	sign, unsigned := splitLeadingSign(parts)
@@ -35,7 +35,7 @@ func applyUnitPatternForPlural(parts []Part, plural pluralop.Category, unit unit
 	return unit.pattern(plural).append(parts)
 }
 
-func currencyDisplayForNumberFormat(loc cldrcurrency.Locale, opts ResolvedOptions, plural string) string {
+func currencyDisplayValue(loc cldrcurrency.Locale, opts ResolvedOptions, plural string) string {
 	code := ecma402.ResolvedScalarValue(opts.Currency)
 	switch ecma402.ResolvedScalarValue(opts.CurrencyDisplay) {
 	case CurrencyDisplayCode:
@@ -111,7 +111,7 @@ type currencyPatternSet struct {
 	spacing     cldrnumber.CurrencySpacing
 }
 
-func currencyPatternsForNumberFormat(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) currencyPatternSet {
+func currencyPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) currencyPatternSet {
 	if opts.Style != CurrencyStyle {
 		return currencyPatternSet{}
 	}
@@ -134,7 +134,7 @@ func currencyPatternsForNumberFormat(loc cldrnumber.Locale, currencyLoc cldrcurr
 		}
 	}
 	positive, negative, hasNegative := strings.Cut(pattern, ";")
-	affix := Part{Type: PartCurrency, Value: currencyDisplayForNumberFormat(currencyLoc, opts, "other")}
+	affix := Part{Type: PartCurrency, Value: currencyDisplayValue(currencyLoc, opts, "other")}
 	set := currencyPatternSet{positive: compileNumberAffixPattern(positive, affix)}
 	set.spacing = loc.CurrencySpacing(opts.NumberingSystem)
 	first, _ := utf8.DecodeRuneInString(affix.Value)
@@ -304,7 +304,7 @@ func compileCurrencyLiteralParts(s string, affix Part) []Part {
 
 type unitPatternSet [numberPluralCategoryCount]simpleUnitPattern
 
-func unitPatternsForNumberFormat(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRule pluralRuleFunc, localeName string) (unitPatternSet, error) {
+func resolveUnitPatterns(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRule pluralRuleFunc, localeName string) (unitPatternSet, error) {
 	if opts.Style != UnitStyle {
 		return unitPatternSet{}, nil
 	}
@@ -312,7 +312,7 @@ func unitPatternsForNumberFormat(loc cldrlocale.Locale, opts ResolvedOptions, ca
 	width := string(ecma402.ResolvedScalarValue(opts.UnitDisplay))
 	numerator, denominator, compound := strings.Cut(unit, "-per-")
 	if !compound {
-		return simpleUnitPatternsForNumberFormat(loc, unit, width), nil
+		return simpleUnitPatterns(loc, unit, width), nil
 	}
 	if directPatterns, ok := generatedUnitPatterns(loc, unit, width); ok {
 		return compileCompoundUnitPatternSet(directPatterns), nil
@@ -349,7 +349,7 @@ func unitPatternsForNumberFormat(loc cldrlocale.Locale, opts ResolvedOptions, ca
 	return out, nil
 }
 
-func simpleUnitPatternsForNumberFormat(loc cldrlocale.Locale, unit, width string) unitPatternSet {
+func simpleUnitPatterns(loc cldrlocale.Locale, unit, width string) unitPatternSet {
 	other := cldrunit.UnitPattern(loc, unit, width, "other")
 	if other == "" {
 		other = defaultUnitPattern(unit)

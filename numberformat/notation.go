@@ -81,14 +81,14 @@ type compactPatternEntry struct {
 	patterns            [numberPluralCategoryCount]compactAffixPattern
 }
 
-func compactPatternsForNumberFormat(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) (compactPatternSet, error) {
+func compactPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) (compactPatternSet, error) {
 	if opts.Notation != CompactNotation {
 		return compactPatternSet{}, nil
 	}
 	display := string(ecma402.ResolvedScalarValue(opts.CompactDisplay))
 	var currency Part
 	if opts.Style == CurrencyStyle && ecma402.ResolvedScalarValue(opts.CurrencyDisplay) != CurrencyDisplayName {
-		currency = Part{Type: PartCurrency, Value: currencyDisplayForNumberFormat(currencyLoc, opts, "other")}
+		currency = Part{Type: PartCurrency, Value: currencyDisplayValue(currencyLoc, opts, "other")}
 	}
 	for _, candidateDisplay := range []string{display, string(ShortCompactDisplay)} {
 		for _, numberingSystem := range []string{opts.NumberingSystem, "latn"} {

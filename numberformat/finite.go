@@ -13,7 +13,7 @@ type digitGrouping struct {
 	minimum   int
 }
 
-func groupingForNumberFormat(loc cldrnumber.Locale, opts ResolvedOptions) digitGrouping {
+func resolveGrouping(loc cldrnumber.Locale, opts ResolvedOptions) digitGrouping {
 	pattern := loc.DecimalPattern(opts.NumberingSystem)
 	switch opts.Style {
 	case CurrencyStyle:

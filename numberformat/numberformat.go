@@ -98,16 +98,16 @@ func New(locales locale.List, opts Options) (*NumberFormat, error) {
 			}
 		}
 	}
-	grouping := groupingForNumberFormat(cldrLoc, resolved)
+	grouping := resolveGrouping(cldrLoc, resolved)
 	cardinalRule, err := plural.Rule(dataLocale, "cardinal")
 	if err != nil {
 		return nil, err
 	}
-	unitPatterns, err := unitPatternsForNumberFormat(unitLoc, resolved, cardinalRule, resolvedLocale.String())
+	unitPatterns, err := resolveUnitPatterns(unitLoc, resolved, cardinalRule, resolvedLocale.String())
 	if err != nil {
 		return nil, err
 	}
-	compact, err := compactPatternsForNumberFormat(cldrLoc, unitLoc, resolved)
+	compact, err := compactPatterns(cldrLoc, unitLoc, resolved)
 	if err != nil {
 		return nil, err
 	}
@@ -120,10 +120,10 @@ func New(locales locale.List, opts Options) (*NumberFormat, error) {
 			digitOptions: resolvedDigits,
 			cardinalRule: cardinalRule,
 			currencyLoc:  unitLoc,
-			currency:     currencyPatternsForNumberFormat(cldrLoc, unitLoc, resolved),
+			currency:     currencyPatterns(cldrLoc, unitLoc, resolved),
 			unit:         unitPatterns,
 			compact:      compact,
-			percent:      percentPatternsForNumberFormat(cldrLoc, resolved, symbols),
+			percent:      percentPatterns(cldrLoc, resolved, symbols),
 		},
 	}, nil
 }
