@@ -15,7 +15,7 @@ type DurationFormat struct {
 	resolved       ResolvedOptions
 	unitOptions    [unitCount]resolvedUnitConfig
 	listFormatter  *listformat.ListFormat
-	unitFormatters [unitCount]durationNumberFormatters
+	unitFormatters [unitCount]numberFormatters
 	separator      string
 }
 
@@ -48,7 +48,7 @@ func New(locales locale.List, opts Options) (*DurationFormat, error) {
 	}); err != nil {
 		return nil, err
 	}
-	resolved := resolvedOptionsForDurationFormat(resolvedLocale, numberingSystem, cfg, unitOptions)
+	resolved := newResolvedOptions(resolvedLocale, numberingSystem, cfg, unitOptions)
 	symbols := cldrLoc.NumberSymbols(numberingSystem)
 	separator := symbols.TimeSeparator
 	format := &DurationFormat{
@@ -56,7 +56,7 @@ func New(locales locale.List, opts Options) (*DurationFormat, error) {
 		unitOptions: unitOptions,
 		separator:   separator,
 	}
-	if err := buildDurationFormatters(format); err != nil {
+	if err := format.buildFormatters(); err != nil {
 		return nil, err
 	}
 	return format, nil

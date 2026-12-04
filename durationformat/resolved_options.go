@@ -95,7 +95,7 @@ func (f *DurationFormat) ResolvedOptions() ResolvedOptions {
 	return resolved
 }
 
-func resolvedOptionsForDurationFormat(loc locale.Locale, numberingSystem string, cfg config, unitOptions [unitCount]resolvedUnitConfig) ResolvedOptions {
+func newResolvedOptions(loc locale.Locale, numberingSystem string, cfg config, unitOptions [unitCount]resolvedUnitConfig) ResolvedOptions {
 	resolved := ResolvedOptions{
 		Locale:          loc,
 		NumberingSystem: numberingSystem,

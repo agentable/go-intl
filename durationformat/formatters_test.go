@@ -22,7 +22,7 @@ func TestDurationFractionalNumberOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := durationFractionalNumberOptions(numberformat.Options{}, tc.resolved)
+			got := withFractionalOptions(numberformat.Options{}, tc.resolved)
 			requireIntOption(t, "MinimumFractionDigits", got.MinimumFractionDigits, tc.wantMin)
 			requireIntOption(t, "MaximumFractionDigits", got.MaximumFractionDigits, tc.wantMax)
 			if got.RoundingMode == nil || *got.RoundingMode != string(numberformat.TruncRoundingMode) {
