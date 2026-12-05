@@ -28,11 +28,11 @@ func TestRelativeTimeConstructorRejectsIncompleteData(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			raw := cldrrelative.RelativeTimeFields{}
-			for _, unit := range relativeTimeUnits {
+			for _, unit := range units {
 				raw[string(unit)] = map[string]cldrrelative.RelativeTimeField{string(LongStyle): valid}
 			}
 			tc.mutate(raw)
-			_, err := compileRelativeTimeFields(raw, LongStyle)
+			_, err := compileFields(raw, LongStyle)
 			if err == nil || !strings.Contains(err.Error(), "day") && !strings.Contains(err.Error(), "year") {
 				t.Fatalf("compile error = %v", err)
 			}
@@ -44,7 +44,7 @@ func TestRelativeTimeConstructorRejectsIncompleteData(t *testing.T) {
 			t.Fatalf("%s cannot resolve", tag)
 		}
 		for _, style := range []Style{LongStyle, ShortStyle, NarrowStyle} {
-			if _, err := compileRelativeTimeFields(cldrrelative.FieldsFor(loc), style); err != nil {
+			if _, err := compileFields(cldrrelative.FieldsFor(loc), style); err != nil {
 				t.Fatalf("%s %s: %v", tag, style, err)
 			}
 		}

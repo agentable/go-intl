@@ -201,47 +201,47 @@ func TestRelativeTimeFormatNumberingSystemOptionLocalizesDigits(t *testing.T) {
 	}
 }
 
-func TestCompileRelativeTimeFieldsFallsBackToLongStyleData(t *testing.T) {
+func TestCompileFieldsFallsBackToLongStyle(t *testing.T) {
 	t.Parallel()
 
 	raw := cldrrelativetime.RelativeTimeFields{}
-	for _, unit := range relativeTimeUnits {
+	for _, unit := range units {
 		raw[string(unit)] = map[string]cldrrelativetime.RelativeTimeField{
 			string(LongStyle): {Future: map[string]string{"one": "in {0} day", "other": "in {0} days"}, Past: map[string]string{"one": "{0} day ago", "other": "{0} days ago"}},
 		}
 	}
-	fields, err := compileRelativeTimeFields(raw, ShortStyle)
+	fields, err := compileFields(raw, ShortStyle)
 	if err != nil {
 		t.Fatalf("compile relative time fields: %v", err)
 	}
 	field, ok := fields[Day]
 	if !ok {
-		t.Fatal("compileRelativeTimeFields(short) omitted day field with long fallback data")
+		t.Fatal("compileFields(short) omitted day field with long fallback data")
 	}
-	parts := relativeTimePatternParts(field.future.pattern(pluralrules.One), Day, []numberformat.Part{
+	parts := patternParts(field.future.pattern(pluralrules.One), Day, []numberformat.Part{
 		{Type: numberformat.PartInteger, Value: "1"},
 	})
-	if got := relativePartsText(parts); got != "in 1 day" {
+	if got := partsText(parts); got != "in 1 day" {
 		t.Fatalf("compiled long fallback pattern = %q, want in 1 day", got)
 	}
 }
 
-func TestCompileRelativeTimePatternSetFillsMissingCategoriesFromOther(t *testing.T) {
+func TestCompilePatternSetFallsBackToOther(t *testing.T) {
 	t.Parallel()
 
-	patterns, err := compileRelativeTimePatternSet(map[string]string{
+	patterns, err := compilePatternSet(map[string]string{
 		"other": "in {0} days",
 	})
 	if err != nil {
 		t.Fatalf("compile relative time pattern set: %v", err)
 	}
 	if len(patterns[pluralrules.One]) == 0 {
-		t.Fatal("compileRelativeTimePatternSet left missing one category empty; want constructor-time other fallback")
+		t.Fatal("compilePatternSet left missing one category empty; want constructor-time other fallback")
 	}
-	parts := relativeTimePatternParts(patterns.pattern(pluralrules.One), Day, []numberformat.Part{
+	parts := patternParts(patterns.pattern(pluralrules.One), Day, []numberformat.Part{
 		{Type: numberformat.PartInteger, Value: "1"},
 	})
-	if got := relativePartsText(parts); got != "in 1 days" {
+	if got := partsText(parts); got != "in 1 days" {
 		t.Fatalf("fallback pattern text = %q, want in 1 days", got)
 	}
 }
@@ -402,7 +402,7 @@ func TestRelativeTimeFormatFormatUnsignedToParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FormatToParts(2, Week) error = %v", err)
 	}
-	if got := relativePartsText(parts); got != "in 2 weeks" {
+	if got := partsText(parts); got != "in 2 weeks" {
 		t.Fatalf("FormatToParts(2, Week) text = %q, want %q", got, "in 2 weeks")
 	}
 	if len(parts) != 3 || parts[1].Type != PartInteger || parts[1].Unit != Week {
@@ -413,7 +413,7 @@ func TestRelativeTimeFormatFormatUnsignedToParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FormatToParts(max, Year) error = %v", err)
 	}
-	if got := relativePartsText(maxParts); got != "in 18,446,744,073,709,552,000 years" {
+	if got := partsText(maxParts); got != "in 18,446,744,073,709,552,000 years" {
 		t.Fatalf("FormatToParts(max, Year) text = %q, want ECMAScript Number rounding", got)
 	}
 }
@@ -454,7 +454,7 @@ func TestRelativeTimeFormatFormatValueToPartsNegativeZero(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FormatToParts(-0, Day) error = %v", err)
 	}
-	if got := relativePartsText(parts); got != "0 days ago" {
+	if got := partsText(parts); got != "0 days ago" {
 		t.Fatalf("FormatToParts(-0, Day) text = %q, want %q", got, "0 days ago")
 	}
 	if len(parts) < 1 || parts[0].Type != PartInteger || parts[0].Unit != Day {
@@ -542,14 +542,14 @@ func TestRelativeTimeFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parts error = %v", err)
 			}
-			if text := relativePartsText(parts); text != got {
+			if text := partsText(parts); text != got {
 				t.Fatalf("joined parts = %q, want format output %q; parts=%#v", text, got, parts)
 			}
 		})
 	}
 }
 
-func relativePartsText(parts []Part) string {
+func partsText(parts []Part) string {
 	var b strings.Builder
 	for _, part := range parts {
 		b.WriteString(part.Value)

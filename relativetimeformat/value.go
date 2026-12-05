@@ -48,10 +48,10 @@ func (v Value) isPast() bool {
 	return math.Signbit(v.number)
 }
 
-func (v Value) numberFormatValue() numberformat.Value {
+func (v Value) magnitude() numberformat.Value {
 	return numberformat.Float(math.Abs(v.number))
 }
 
-func (v Value) pluralRulesValue() pluralrules.Value {
+func (v Value) pluralValue() pluralrules.Value {
 	return pluralrules.Float(v.number)
 }

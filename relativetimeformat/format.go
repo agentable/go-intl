@@ -38,40 +38,40 @@ func (f *RelativeTimeFormat) Format(value Value, unit Unit) (string, error) {
 
 func (f *RelativeTimeFormat) FormatToParts(value Value, unit Unit) ([]Part, error) {
 	if value.invalidErr != nil {
-		return nil, invalidRelativeTimeValue(value.errValue, f.resolved.Locale.String(), value.invalidErr)
+		return nil, invalidNumber(value.errValue, f.resolved.Locale.String(), value.invalidErr)
 	}
 	resolvedUnit, ok := singularUnit(unit)
 	if !ok {
-		return nil, invalidRelativeTimeUnit(unit, f.resolved.Locale.String())
+		return nil, invalidUnit(unit, f.resolved.Locale.String())
 	}
 	field, ok := f.fields[resolvedUnit]
 	if !ok {
-		return nil, invalidRelativeTimeUnit(unit, f.resolved.Locale.String())
+		return nil, invalidUnit(unit, f.resolved.Locale.String())
 	}
 	if f.resolved.Numeric == NumericAuto {
-		if literal := field.relative[value.literalKey()]; literal != "" {
+		if literal := field.literals[value.literalKey()]; literal != "" {
 			return []Part{{Type: PartLiteral, Value: literal}}, nil
 		}
 	}
-	category := f.plural.Select(value.pluralRulesValue())
+	category := f.plural.Select(value.pluralValue())
 	patterns := field.future
 	if value.isPast() {
 		patterns = field.past
 	}
-	return relativeTimePatternParts(patterns.pattern(category), resolvedUnit, f.number.FormatToParts(value.numberFormatValue())), nil
+	return patternParts(patterns.pattern(category), resolvedUnit, f.number.FormatToParts(value.magnitude())), nil
 }
 
-type relativeTimeField struct {
-	future   relativeTimePatternSet
-	past     relativeTimePatternSet
-	relative map[string]string
+type compiledField struct {
+	future   patternSet
+	past     patternSet
+	literals map[string]string
 }
 
-const relativeTimePatternCategoryCount = int(pluralrules.Other) + 1
+const patternCategoryCount = int(pluralrules.Other) + 1
 
-type relativeTimePatternSet [relativeTimePatternCategoryCount]ecma402.Pattern
+type patternSet [patternCategoryCount]ecma402.Pattern
 
-var relativeTimeFallbackCategories = [...]pluralrules.Category{
+var fallbackCategories = [...]pluralrules.Category{
 	pluralrules.Zero,
 	pluralrules.One,
 	pluralrules.Two,
@@ -79,14 +79,14 @@ var relativeTimeFallbackCategories = [...]pluralrules.Category{
 	pluralrules.Many,
 }
 
-func compileRelativeTimeFields(raw cldrrelativetime.RelativeTimeFields, style Style) (map[Unit]relativeTimeField, error) {
-	out := make(map[Unit]relativeTimeField, len(relativeTimeUnits))
-	for _, unit := range relativeTimeUnits {
-		field, ok := selectRelativeTimeField(raw, unit, style)
+func compileFields(raw cldrrelativetime.RelativeTimeFields, style Style) (map[Unit]compiledField, error) {
+	out := make(map[Unit]compiledField, len(units))
+	for _, unit := range units {
+		field, ok := selectField(raw, unit, style)
 		if !ok {
 			return nil, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s missing after long fallback", unit, style)
 		}
-		compiled, err := compileRelativeTimeField(field)
+		compiled, err := compileField(field)
 		if err != nil {
 			return nil, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s: %w", unit, style, err)
 		}
@@ -95,11 +95,11 @@ func compileRelativeTimeFields(raw cldrrelativetime.RelativeTimeFields, style St
 	return out, nil
 }
 
-var relativeTimeUnits = [...]Unit{Second, Minute, Hour, Day, Week, Month, Quarter, Year}
+var units = [...]Unit{Second, Minute, Hour, Day, Week, Month, Quarter, Year}
 
-const expectedRelativeTimeUnit = `one of "second", "minute", "hour", "day", "week", "month", "quarter", "year", or their plural forms`
+const expectedUnit = `one of "second", "minute", "hour", "day", "week", "month", "quarter", "year", or their plural forms`
 
-func selectRelativeTimeField(fields cldrrelativetime.RelativeTimeFields, unit Unit, style Style) (cldrrelativetime.RelativeTimeField, bool) {
+func selectField(fields cldrrelativetime.RelativeTimeFields, unit Unit, style Style) (cldrrelativetime.RelativeTimeField, bool) {
 	styles := fields[string(unit)]
 	if field, ok := styles[string(style)]; ok {
 		return field, true
@@ -108,49 +108,49 @@ func selectRelativeTimeField(fields cldrrelativetime.RelativeTimeFields, unit Un
 	return field, ok
 }
 
-func compileRelativeTimeField(field cldrrelativetime.RelativeTimeField) (relativeTimeField, error) {
-	future, err := compileRelativeTimePatternSet(field.Future)
+func compileField(field cldrrelativetime.RelativeTimeField) (compiledField, error) {
+	future, err := compilePatternSet(field.Future)
 	if err != nil {
-		return relativeTimeField{}, fmt.Errorf("future: %w", err)
+		return compiledField{}, fmt.Errorf("future: %w", err)
 	}
-	past, err := compileRelativeTimePatternSet(field.Past)
+	past, err := compilePatternSet(field.Past)
 	if err != nil {
-		return relativeTimeField{}, fmt.Errorf("past: %w", err)
+		return compiledField{}, fmt.Errorf("past: %w", err)
 	}
-	return relativeTimeField{
+	return compiledField{
 		future:   future,
 		past:     past,
-		relative: field.Relative,
+		literals: field.Relative,
 	}, nil
 }
 
-func compileRelativeTimePatternSet(patterns map[string]string) (relativeTimePatternSet, error) {
+func compilePatternSet(patterns map[string]string) (patternSet, error) {
 	text := patterns[pluralrules.Other.String()]
 	if text == "" {
-		return relativeTimePatternSet{}, fmt.Errorf("missing CLDR other pattern")
+		return patternSet{}, fmt.Errorf("missing CLDR other pattern")
 	}
-	other, err := compileRelativeTimePattern(text)
+	other, err := compilePattern(text)
 	if err != nil {
-		return relativeTimePatternSet{}, err
+		return patternSet{}, err
 	}
-	var out relativeTimePatternSet
+	var out patternSet
 	out[pluralrules.Other] = other
-	for _, category := range relativeTimeFallbackCategories {
+	for _, category := range fallbackCategories {
 		text := patterns[category.String()]
 		if text == "" {
 			out[category] = other
 			continue
 		}
-		pattern, err := compileRelativeTimePattern(text)
+		pattern, err := compilePattern(text)
 		if err != nil {
-			return relativeTimePatternSet{}, err
+			return patternSet{}, err
 		}
 		out[category] = pattern
 	}
 	return out, nil
 }
 
-func compileRelativeTimePattern(pattern string) (ecma402.Pattern, error) {
+func compilePattern(pattern string) (ecma402.Pattern, error) {
 	parts, err := ecma402.PartitionPattern(pattern)
 	if err != nil {
 		return nil, fmt.Errorf("relativetimeformat: malformed CLDR pattern: %w", err)
@@ -158,13 +158,13 @@ func compileRelativeTimePattern(pattern string) (ecma402.Pattern, error) {
 	return parts, nil
 }
 
-func (p relativeTimePatternSet) pattern(category pluralrules.Category) ecma402.Pattern {
+func (p patternSet) pattern(category pluralrules.Category) ecma402.Pattern {
 	// category is always in 0..Other and the set is sized Other+1, so the index
 	// is always valid.
 	return p[category]
 }
 
-func relativeTimePatternParts(pattern ecma402.Pattern, unit Unit, numberParts []numberformat.Part) []Part {
+func patternParts(pattern ecma402.Pattern, unit Unit, numberParts []numberformat.Part) []Part {
 	partCount := 0
 	for _, part := range pattern {
 		switch part.Type {
@@ -175,20 +175,20 @@ func relativeTimePatternParts(pattern ecma402.Pattern, unit Unit, numberParts []
 		}
 	}
 	out := make([]Part, partCount)
-	outIndex := 0
+	index := 0
 	for _, part := range pattern {
 		switch part.Type {
 		case ecma402.PatternPartLiteral:
-			out[outIndex] = Part{Type: PartLiteral, Value: part.Value}
-			outIndex++
+			out[index] = Part{Type: PartLiteral, Value: part.Value}
+			index++
 		case ecma402.PatternPartPlaceholder0:
 			for _, numberPart := range numberParts {
-				out[outIndex] = Part{
+				out[index] = Part{
 					Type:  PartType(numberPart.Type),
 					Value: numberPart.Value,
 					Unit:  unit,
 				}
-				outIndex++
+				index++
 			}
 		}
 	}
@@ -217,14 +217,14 @@ func singularUnit(unit Unit) (Unit, bool) {
 	return "", false
 }
 
-func invalidRelativeTimeUnit(unit Unit, loc string) error {
-	return invalidValue("unit", string(unit), expectedRelativeTimeUnit, loc)
+func invalidUnit(unit Unit, loc string) error {
+	return invalidValue("unit", string(unit), expectedUnit, loc)
 }
 
-func invalidRelativeTimeValue(value, loc string, err error) error {
-	return ecma402.InvalidFiniteNumericValueError(relativeTimeFormatOwner, "value", value, loc, err)
+func invalidNumber(value, loc string, err error) error {
+	return ecma402.InvalidFiniteNumericValueError(owner, "value", value, loc, err)
 }
 
 func invalidValue(name, value, expected, loc string) error {
-	return ecma402.InvalidValueErrorExpected(relativeTimeFormatOwner, name, value, loc, expected, nil)
+	return ecma402.InvalidValueErrorExpected(owner, name, value, loc, expected, nil)
 }

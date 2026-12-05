@@ -4,15 +4,15 @@ import (
 	"github.com/agentable/go-intl/internal/ecma402"
 )
 
-const relativeTimeFormatOwner = "relativetimeformat"
+const owner = "relativetimeformat"
 
 var (
-	relativeTimeStyleValues = [...]string{
+	styleValues = [...]string{
 		string(LongStyle),
 		string(ShortStyle),
 		string(NarrowStyle),
 	}
-	relativeTimeNumericValues = [...]string{
+	numericValues = [...]string{
 		string(NumericAlways),
 		string(NumericAuto),
 	}
@@ -49,21 +49,21 @@ func applyOptions(cfg *config, opts Options) {
 	ecma402.ApplyOption(&cfg.numeric, opts.Numeric)
 }
 
-func (cfg config) validateLocaleOptions(locName string) error {
+func (cfg config) validateLocaleOptions(loc string) error {
 	if err := ecma402.ValidateStringOptions(
-		relativeTimeFormatOwner,
-		locName,
+		owner,
+		loc,
 		ecma402.LocaleMatcherOptionInput(cfg.localeMatcher, cfg.hasLocaleMatcher),
 	); err != nil {
 		return err
 	}
-	return ecma402.ValidateUnicodeTypeOptionInput(relativeTimeFormatOwner, "numberingSystem", cfg.numberingSystem, locName, cfg.hasNumberingSystem)
+	return ecma402.ValidateUnicodeTypeOptionInput(owner, "numberingSystem", cfg.numberingSystem, loc, cfg.hasNumberingSystem)
 }
 
-func relativeTimeStyleOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("style", value, relativeTimeStyleValues[:]...)
+func styleOption(value string) ecma402.StringOption {
+	return ecma402.RequiredStringOption("style", value, styleValues[:]...)
 }
 
-func relativeTimeNumericOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("numeric", value, relativeTimeNumericValues[:]...)
+func numericOption(value string) ecma402.StringOption {
+	return ecma402.RequiredStringOption("numeric", value, numericValues[:]...)
 }
