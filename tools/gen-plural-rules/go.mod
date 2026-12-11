@@ -1,5 +1,5 @@
 module github.com/agentable/go-intl/tools/gen-plural-rules
 
-go 1.27.4
+go 1.27.5
 
-require github.com/agentable/go-intl v0.5.8
+require github.com/agentable/go-intl v0.5.9
