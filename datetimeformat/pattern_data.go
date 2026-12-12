@@ -10,7 +10,9 @@ import (
 	ecma402dtf "github.com/agentable/go-intl/internal/ecma402/datetimeformat"
 )
 
+// The calendar and its derived patterns are read-only once cached by locale.
 type patternData struct {
+	gregorian                *cldrdate.Gregorian
 	combinedCandidates       []ecma402dtf.Formats
 	dateCandidates           []ecma402dtf.Formats
 	timeCandidates           []ecma402dtf.Formats
@@ -24,35 +26,23 @@ type stylePatternData struct {
 }
 
 var patternDataCache sync.Map
-var gregorianDataCache sync.Map
 
-func gregorianDataFor(loc cldrdate.Locale) cldrdate.Gregorian {
+func patternDataFor(loc cldrdate.Locale) *patternData {
 	if loc == cldrdate.Undefined {
-		return cldrdate.Gregorian{}
-	}
-	if data, ok := gregorianDataCache.Load(loc); ok {
-		return data.(cldrdate.Gregorian)
-	}
-	data := cldrdate.GregorianFor(loc)
-	actual, _ := gregorianDataCache.LoadOrStore(loc, data)
-	return actual.(cldrdate.Gregorian)
-}
-
-func patternDataFor(loc cldrdate.Locale, gregorian cldrdate.Gregorian) *patternData {
-	if loc == cldrdate.Undefined {
-		return buildPatternData(gregorian)
+		return buildPatternData(&cldrdate.Gregorian{})
 	}
 	if data, ok := patternDataCache.Load(loc); ok {
 		return data.(*patternData)
 	}
-	data := buildPatternData(gregorian)
+	data := buildPatternData(new(cldrdate.GregorianFor(loc)))
 	actual, _ := patternDataCache.LoadOrStore(loc, data)
 	return actual.(*patternData)
 }
 
-func buildPatternData(gregorian cldrdate.Gregorian) *patternData {
+func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
 	formats := availableFormatCandidates(gregorian)
 	data := &patternData{
+		gregorian:          gregorian,
 		combinedCandidates: filterFormats(formats, func(f ecma402dtf.Formats) bool { return hasDateFormatFields(f) && hasTimeFormatFields(f) }),
 		dateCandidates:     filterFormats(formats, hasDateFormatOnly),
 		timeCandidates:     filterFormats(formats, hasTimeFormatOnly),
@@ -69,7 +59,7 @@ func buildPatternData(gregorian cldrdate.Gregorian) *patternData {
 	return data
 }
 
-func availableFormatCandidates(gregorian cldrdate.Gregorian) []ecma402dtf.Formats {
+func availableFormatCandidates(gregorian *cldrdate.Gregorian) []ecma402dtf.Formats {
 	keys := slices.Sorted(maps.Keys(gregorian.AvailableFormats))
 
 	formats := make([]ecma402dtf.Formats, len(keys), len(keys)+11)

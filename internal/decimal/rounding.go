@@ -79,61 +79,14 @@ func UnsignedRoundingMode(mode RoundingMode, isNegative bool) RoundingMode {
 	return RoundHalfEven
 }
 
-func ApplyUnsignedRoundingMode(x, r1, r2 Decimal, mode RoundingMode) Decimal {
-	if x.Cmp(r1) == 0 || r1.Cmp(r2) == 0 {
-		return r1
+// roundUp implements ApplyUnsignedRoundingMode for a nonzero remainder.
+// In units of the divisor, the adjacent multiples are count and count+1.
+func roundUp(mode RoundingMode, count, remainder, divisor *big.Int) bool {
+	if mode == RoundTrunc || mode == RoundExpand {
+		return mode == RoundExpand
 	}
-	if x.Cmp(r2) == 0 {
-		return r2
+	if cmp := remainder.Lsh(remainder, 1).Cmp(divisor); cmp != 0 {
+		return cmp > 0
 	}
-	switch mode {
-	case RoundTrunc:
-		return r1
-	case RoundExpand:
-		return r2
-	case RoundCeil, RoundFloor, RoundHalfCeil, RoundHalfFloor, RoundHalfExpand, RoundHalfTrunc, RoundHalfEven:
-	}
-	switch compareRoundingDistances(x, r1, r2) {
-	case -1:
-		return r1
-	case 1:
-		return r2
-	}
-	switch mode {
-	case RoundHalfTrunc:
-		return r1
-	case RoundHalfExpand:
-		return r2
-	case RoundCeil, RoundFloor, RoundExpand, RoundTrunc, RoundHalfCeil, RoundHalfFloor, RoundHalfEven:
-	}
-	if halfEvenLower(r1, r2) {
-		return r1
-	}
-	return r2
-}
-
-func compareRoundingDistances(x, r1, r2 Decimal) int {
-	return MulInt(x, 2).Cmp(addRoundingBoundaries(r1, r2))
-}
-
-func halfEvenLower(r1, r2 Decimal) bool {
-	lower := r1.inner.Coeff.MathBigInt()
-	step := r2.inner.Coeff.MathBigInt()
-	step.Sub(step, lower)
-	if step.Sign() == 0 {
-		return true
-	}
-	cardinality := new(big.Int)
-	remainder := new(big.Int)
-	cardinality.QuoRem(lower, step, remainder)
-	return remainder.Sign() == 0 && cardinality.Bit(0) == 0
-}
-
-// addRoundingBoundaries relies on the ApplyUnsignedRoundingMode contract: r1
-// and r2 are adjacent non-negative multiples of one rounding increment and
-// therefore share an exponent.
-func addRoundingBoundaries(r1, r2 Decimal) Decimal {
-	coeff := r1.inner.Coeff.MathBigInt()
-	coeff.Add(coeff, r2.inner.Coeff.MathBigInt())
-	return New(false, coeff, r1.inner.Exponent)
+	return mode == RoundHalfExpand || mode == RoundHalfEven && count.Bit(0) != 0
 }

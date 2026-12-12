@@ -70,17 +70,13 @@ func SupportedCodes() []string {
 	return supported.Get()
 }
 
-// localeNames resolves the names record for a (locale, code) pair, gating the
-// names blob decode. A missing locale or code yields the zero record.
+// localeNames decodes only the requested locale. Missing entries yield the zero record.
 func localeNames(loc Locale, code string) currencyNames {
-	namesOnce.Do(loadNames)
-	codes := byLocale[loc]
-	if codes == nil {
+	namesOnce.Do(loadNamesIndex)
+	record := byLocale[loc]
+	if record == nil {
 		return currencyNames{}
 	}
-	names, ok := codes[code]
-	if !ok {
-		return currencyNames{}
-	}
-	return names
+	record.once.Do(record.decode)
+	return record.codes[code]
 }

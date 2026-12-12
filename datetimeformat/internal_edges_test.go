@@ -73,7 +73,7 @@ func TestDateTimeFormatPatternLiteralEdges(t *testing.T) {
 func TestDateTimeStylePatternFallsBackToStandardPattern(t *testing.T) {
 	t.Parallel()
 
-	gregorian := cldrdate.Gregorian{
+	gregorian := &cldrdate.Gregorian{
 		DateTimeAtFormats: [4]string{"at-full"},
 		DateTimeFormats:   [4]string{"standard-full", "standard-long", "standard-medium", "standard-short"},
 	}
@@ -160,7 +160,7 @@ func TestDateTimeFormatIntervalAndTimeZoneHelpers(t *testing.T) {
 func TestDateTimeFormatSmallFormattingHelpers(t *testing.T) {
 	t.Parallel()
 
-	gregorian := cldrdate.Gregorian{
+	gregorian := &cldrdate.Gregorian{
 		DateFormats:     [4]string{"date-full", "date-long", "date-medium", "date-short"},
 		TimeFormats:     [4]string{"time-full", "time-long", "time-medium", "time-short"},
 		DateTimeFormats: [4]string{"both-full", "both-long", "both-medium", "both-short"},
@@ -182,28 +182,28 @@ func TestDateTimeFormatSmallFormattingHelpers(t *testing.T) {
 	}
 
 	format := DateTimeFormat{
-		resolved: ResolvedOptions{NumberingSystem: "latn"},
+		resolved:  ResolvedOptions{NumberingSystem: "latn"},
+		gregorian: gregorian,
 	}
 	format.gregorian.DayPeriods.AM.Abbr = "AM"
 	morning := gregoryLocalTime(time.Date(2026, time.May, 8, 9, 0, 0, 0, time.UTC))
 	afternoon := gregoryLocalTime(time.Date(2026, time.May, 8, 13, 0, 0, 0, time.UTC))
-	gregorianData := &format.gregorian
-	if got := dayPeriodPatternName(gregorianData, 5, morning); got != "AM" {
+	if got := dayPeriodPatternName(gregorian, 5, morning); got != "AM" {
 		t.Fatalf("dayPeriodPatternName(narrow fallback) = %q, want AM", got)
 	}
-	if got := dayPeriodPatternName(gregorianData, 4, afternoon); got != "PM" {
+	if got := dayPeriodPatternName(gregorian, 4, afternoon); got != "PM" {
 		t.Fatalf("dayPeriodPatternName(pm default fallback) = %q, want PM", got)
 	}
-	if got := flexibleDayPeriodPatternName(format.flexibleDayPeriodValue(morning), gregorianData, 4, morning); got != "AM" {
+	if got := flexibleDayPeriodPatternName(format.flexibleDayPeriodValue(morning), gregorian, 4, morning); got != "AM" {
 		t.Fatalf("flexibleDayPeriodPatternName(fallback) = %q, want AM", got)
 	}
 
 	numberingSystem := format.resolved.NumberingSystem
-	datePart := datePatternPart('Q', 2, morning, gregorianData, numberingSystem)
+	datePart := datePatternPart('Q', 2, morning, gregorian, numberingSystem)
 	if datePart.Type != PartLiteral || datePart.Value != "QQ" {
 		t.Fatalf("datePatternPart(unknown) = %#v, want literal QQ", datePart)
 	}
-	timePart, ok := format.timePatternPart('?', 2, morning, numberingSystem, format.uses24Hour, gregorianData)
+	timePart, ok := format.timePatternPart('?', 2, morning)
 	if !ok || timePart.Type != PartLiteral || timePart.Value != "??" {
 		t.Fatalf("timePatternPart(unknown) = %#v, %v; want literal ??", timePart, ok)
 	}

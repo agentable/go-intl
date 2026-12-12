@@ -2,9 +2,11 @@ package relativetimeformat
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
+	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/numberformat"
 	"github.com/agentable/go-intl/pluralrules"
@@ -17,48 +19,74 @@ type Part struct {
 }
 
 func (f *RelativeTimeFormat) Format(value Value, unit Unit) (string, error) {
-	parts, err := f.FormatToParts(value, unit)
-	if err != nil {
-		return "", err
+	selected, err := f.selectPattern(value, unit)
+	if err != nil || selected.literal != "" {
+		return selected.literal, err
 	}
-	if len(parts) == 1 {
-		return parts[0].Value, nil
-	}
+	number := f.number.Format(value.magnitude())
 	size := 0
-	for _, part := range parts {
+	for _, part := range selected.pattern {
 		size += len(part.Value)
+		if part.Type == ecma402.PatternPartPlaceholder0 {
+			size += len(number)
+		}
 	}
 	var text strings.Builder
 	text.Grow(size)
-	for _, part := range parts {
+	for _, part := range selected.pattern {
+		if part.Type == ecma402.PatternPartPlaceholder0 {
+			part.Value = number
+		}
 		text.WriteString(part.Value)
 	}
 	return text.String(), nil
 }
 
 func (f *RelativeTimeFormat) FormatToParts(value Value, unit Unit) ([]Part, error) {
-	if value.invalidErr != nil {
-		return nil, invalidNumber(value.errValue, f.resolved.Locale.String(), value.invalidErr)
+	selected, err := f.selectPattern(value, unit)
+	if err != nil {
+		return nil, err
+	}
+	if selected.literal != "" {
+		return []Part{{Type: PartLiteral, Value: selected.literal}}, nil
+	}
+	return patternParts(selected.pattern, selected.unit, f.number.FormatToParts(value.magnitude())), nil
+}
+
+type selectedPattern struct {
+	pattern ecma402.Pattern
+	unit    Unit
+	literal string
+}
+
+func (f *RelativeTimeFormat) selectPattern(value Value, unit Unit) (selectedPattern, error) {
+	if math.IsNaN(value.number) || math.IsInf(value.number, 0) {
+		return selectedPattern{}, ecma402.InvalidFiniteNumericValueError(
+			owner, "value", fmt.Sprint(value.number), f.resolved.Locale.String(), decimal.ErrInvalidDecimal,
+		)
 	}
 	resolvedUnit, ok := singularUnit(unit)
 	if !ok {
-		return nil, invalidUnit(unit, f.resolved.Locale.String())
+		return selectedPattern{}, invalidUnit(unit, f.resolved.Locale.String())
 	}
 	field, ok := f.fields[resolvedUnit]
 	if !ok {
-		return nil, invalidUnit(unit, f.resolved.Locale.String())
+		return selectedPattern{}, invalidUnit(unit, f.resolved.Locale.String())
 	}
 	if f.resolved.Numeric == NumericAuto {
-		if literal := field.literals[value.literalKey()]; literal != "" {
-			return []Part{{Type: PartLiteral, Value: literal}}, nil
+		if literal := value.literal(field.literals); literal != "" {
+			return selectedPattern{literal: literal}, nil
 		}
 	}
 	category := f.plural.Select(value.pluralValue())
-	patterns := field.future
-	if value.isPast() {
-		patterns = field.past
+	pattern := field.future[category]
+	if value.sign < 0 {
+		pattern = field.past[category]
 	}
-	return patternParts(patterns.pattern(category), resolvedUnit, f.number.FormatToParts(value.magnitude())), nil
+	if len(pattern) == 1 && pattern[0].Type == ecma402.PatternPartLiteral {
+		return selectedPattern{literal: pattern[0].Value}, nil
+	}
+	return selectedPattern{pattern: pattern, unit: resolvedUnit}, nil
 }
 
 type compiledField struct {
@@ -158,12 +186,6 @@ func compilePattern(pattern string) (ecma402.Pattern, error) {
 	return parts, nil
 }
 
-func (p patternSet) pattern(category pluralrules.Category) ecma402.Pattern {
-	// category is always in 0..Other and the set is sized Other+1, so the index
-	// is always valid.
-	return p[category]
-}
-
 func patternParts(pattern ecma402.Pattern, unit Unit, numberParts []numberformat.Part) []Part {
 	partCount := 0
 	for _, part := range pattern {
@@ -219,10 +241,6 @@ func singularUnit(unit Unit) (Unit, bool) {
 
 func invalidUnit(unit Unit, loc string) error {
 	return invalidValue("unit", string(unit), expectedUnit, loc)
-}
-
-func invalidNumber(value, loc string, err error) error {
-	return ecma402.InvalidFiniteNumericValueError(owner, "value", value, loc, err)
 }
 
 func invalidValue(name, value, expected, loc string) error {

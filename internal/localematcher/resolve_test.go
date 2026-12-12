@@ -64,6 +64,31 @@ func TestResolveLocale(t *testing.T) {
 			extension: map[string]string{"ca": "gregory", "nu": "latn", "hc": "h23"},
 		},
 		{
+			name: "bare keyword and multi-part type from the matched request",
+			opts: ResolveOptions{
+				Algorithm:             AlgorithmBestFit,
+				Supported:             []string{"en"},
+				Requested:             []string{"ban-u-ca-gregory", "en-u-kn-ca-islamic-civil"},
+				RelevantExtensionKeys: []string{"kn", "ca"},
+				LocaleData:            testLocaleData{"en": {"kn": {"false", "true"}, "ca": {"gregory", "islamic-civil"}}},
+			},
+			locale:    "en-u-ca-islamic-civil-kn",
+			data:      "en",
+			extension: map[string]string{"kn": "true", "ca": "islamic-civil"},
+		},
+		{
+			name: "malformed extension keeps locale defaults",
+			opts: ResolveOptions{
+				Supported:             []string{"en"},
+				Requested:             []string{"en-u-ca-buddhist-nu-invalid_type"},
+				RelevantExtensionKeys: []string{"ca", "nu"},
+				LocaleData:            testLocaleData{"en": {"ca": {"gregory", "buddhist"}, "nu": {"latn", "arab"}}},
+			},
+			locale:    "en",
+			data:      "en",
+			extension: map[string]string{"ca": "gregory", "nu": "latn"},
+		},
+		{
 			name: "options override unicode extension without mutating other keys",
 			opts: ResolveOptions{
 				Algorithm:             AlgorithmLookup,

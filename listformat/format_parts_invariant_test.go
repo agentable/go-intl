@@ -7,9 +7,7 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-// TestFormatEqualsConcatOfParts locks the ECMA-402 invariant that Format is the
-// concatenation of FormatToParts' values. Format now derives from the parts walk,
-// so this can never drift; the cases span the 0/1/2/n list-size branches.
+// TestFormatEqualsConcatOfParts compares both projections across list lengths.
 func TestFormatEqualsConcatOfParts(t *testing.T) {
 	t.Parallel()
 

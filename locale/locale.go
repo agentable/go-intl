@@ -30,10 +30,8 @@ func Parse(s string) (Locale, error) {
 	if err != nil {
 		return Locale{}, invalidLocaleValue("languageTag", s, err)
 	}
-	tag := localeid.Tag(base)
-	loc := Locale{tag: tag}
+	loc := Locale{tag: localeid.Tag(base), canonical: canonical.String()}
 	loc.readExtensions(unicodeExtension)
-	loc.freeze()
 	return loc, nil
 }
 

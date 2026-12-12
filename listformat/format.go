@@ -15,9 +15,18 @@ type Part struct {
 
 type listTemplates struct {
 	pair   contextualListTemplate
-	start  ecma402.Pattern
-	middle ecma402.Pattern
+	start  listTemplate
+	middle listTemplate
 	end    contextualListTemplate
+}
+
+type listTemplate struct {
+	before, after ecma402.Pattern
+	literalBytes  int
+}
+
+func (t *listTemplate) partCount() int {
+	return len(t.before) + len(t.after)
 }
 
 func compileListTemplates(pattern cldrlist.ListPattern, dataLocale string) listTemplates {
@@ -34,82 +43,95 @@ func compileListTemplates(pattern cldrlist.ListPattern, dataLocale string) listT
 // validateListPattern), so a parse failure means the embedded data is corrupt —
 // a broken invariant we fail loudly on (Must* idiom) rather than silently
 // degrading to empty output.
-func compileListTemplate(text string) ecma402.Pattern {
+func compileListTemplate(text string) listTemplate {
 	parts, err := ecma402.PartitionPattern(text)
 	if err != nil {
 		panic(fmt.Errorf("listformat: malformed embedded CLDR list pattern: %w", err))
 	}
-	return parts
+	var template listTemplate
+	for i, part := range parts {
+		if part.Type == ecma402.PatternPartPlaceholder1 {
+			template.before, template.after = parts[:i], parts[i+1:]
+		}
+		template.literalBytes += len(part.Value)
+	}
+	return template
 }
 
 // Format concatenates the values from the same partition as FormatToParts.
 func (f *ListFormat) Format(list []string) string {
-	var scratch [16]Part
-	parts := f.formatParts(list, scratch[:0])
-	size := 0
-	for _, p := range parts {
-		size += len(p.Value)
+	switch len(list) {
+	case 0:
+		return ""
+	case 1:
+		return list[0]
 	}
-	var b strings.Builder
-	b.Grow(size)
-	for _, p := range parts {
-		b.WriteString(p.Value)
-	}
-	return b.String()
+	var text strings.Builder
+	f.templates.render(list, &text)
+	return text.String()
 }
 
 func (f *ListFormat) FormatToParts(list []string) []Part {
-	// A non-nil empty result marshals to "[]", matching native.
-	return f.formatParts(list, []Part{})
-}
-
-func (f *ListFormat) formatParts(list []string, out []Part) []Part {
 	switch len(list) {
 	case 0:
-		return out
+		return []Part{}
 	case 1:
-		return append(out, Part{Type: PartElement, Value: list[0]})
+		return []Part{{Type: PartElement, Value: list[0]}}
 	}
+	return f.templates.render(list, nil)
+}
 
-	templates := f.templates
+func (t *listTemplates) render(list []string, text *strings.Builder) []Part {
 	last := list[len(list)-1]
-	var pattern, end ecma402.Pattern
-	var count int
+	var start, end *listTemplate
+	var middle []string
 	if len(list) == 2 {
-		pattern = templates.pair.forElement(last)
-		count = len(pattern)
+		start = &listTemplate{}
+		end = t.pair.forElement(last)
 	} else {
-		pattern = templates.start
-		end = templates.end.forElement(last)
-		count = len(pattern) + (len(list)-3)*(len(templates.middle)-1) + len(end) - 1
+		start = &t.start
+		middle = list[1 : len(list)-2]
+		end = t.end.forElement(last)
 	}
-	if count > cap(out) {
-		out = make([]Part, count)
-	} else {
-		out = out[:count]
-	}
-	left, right := 0, len(out)-1
-	// Each fold wraps the remaining suffix at {1}. Fill the wrapper from both
-	// ends, leaving its suffix in place instead of copying it at every level.
-	for i, first := range list[:len(list)-1] {
-		for j, part := range pattern {
-			if part.Type == ecma402.PatternPartPlaceholder1 {
-				for k := len(pattern) - 1; k > j; k-- {
-					out[right] = listPatternPart(pattern[k], first)
-					right--
-				}
-				break
-			}
-			out[left] = listPatternPart(part, first)
-			left++
+	var parts []Part
+	if text != nil {
+		size := start.literalBytes + len(middle)*t.middle.literalBytes + end.literalBytes
+		for _, element := range list {
+			size += len(element)
 		}
-		pattern = templates.middle
-		if i == len(list)-3 {
-			pattern = end
+		text.Grow(size)
+	} else {
+		count := start.partCount() + len(middle)*t.middle.partCount() + end.partCount() + 1
+		parts = make([]Part, 0, count)
+	}
+	emit := func(part Part) {
+		if text != nil {
+			text.WriteString(part.Value)
+		} else {
+			parts = append(parts, part)
 		}
 	}
-	out[left] = Part{Type: PartElement, Value: last}
-	return out
+	write := func(pattern ecma402.Pattern, first string) {
+		for _, part := range pattern {
+			emit(listPatternPart(part, first))
+		}
+	}
+	// Each {1} wraps the remaining list. Emit the prefixes from the outside in,
+	// then the suffixes from the inside out, preserving order within each side.
+	write(start.before, list[0])
+	for _, element := range middle {
+		write(t.middle.before, element)
+	}
+	write(end.before, list[len(list)-2])
+	emit(Part{Type: PartElement, Value: last})
+	write(end.after, list[len(list)-2])
+	if len(t.middle.after) != 0 {
+		for i := len(middle) - 1; i >= 0; i-- {
+			write(t.middle.after, middle[i])
+		}
+	}
+	write(start.after, list[0])
+	return parts
 }
 
 func listPatternPart(part ecma402.Part, first string) Part {

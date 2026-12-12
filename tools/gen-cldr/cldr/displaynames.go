@@ -10,7 +10,7 @@ import (
 )
 
 type DisplayNames struct {
-	Languages       LanguageDisplay
+	Languages       StyledNames
 	Territories     StyledNames
 	Scripts         StyledNames
 	Calendars       StyledNames
@@ -18,11 +18,6 @@ type DisplayNames struct {
 	LocalePattern   string
 	LocaleSeparator string
 	Variants        StyledNames
-}
-
-type LanguageDisplay struct {
-	Dialect  StyledNames
-	Standard StyledNames
 }
 
 type StyledNames struct {
@@ -77,10 +72,7 @@ func readDisplayNamesLocale(root, locale string) (DisplayNames, bool, error) {
 		return DisplayNames{}, false, nil
 	}
 	data := DisplayNames{
-		Languages: LanguageDisplay{
-			Dialect:  splitStyleData(languages),
-			Standard: buildStandardLanguageNames(languages),
-		},
+		Languages:       splitStyleData(languages),
 		Territories:     splitStyleData(territories),
 		Scripts:         splitStyleData(scripts),
 		Calendars:       splitStyleData(calendars),
@@ -253,8 +245,10 @@ func splitStyleData(raw map[string]string) StyledNames {
 		if value == "" {
 			continue
 		}
-		name, style, _, ok := displayNameStyleKey(key)
-		if !ok {
+		name, style, hasAlt := strings.Cut(key, "-alt-")
+		if !hasAlt {
+			style = displayNameStyleLong
+		} else if !isDisplayNameAltStyle(style) {
 			continue
 		}
 		putStyledName(out, style, name, value)
@@ -293,17 +287,6 @@ func dateTimeFieldLookupCode(code string) string {
 	}
 }
 
-func buildStandardLanguageNames(languages map[string]string) StyledNames {
-	out := newStyledNames()
-	for key, value := range languages {
-		base, style, _, ok := displayNameStyleKey(key)
-		if ok && value != "" && !strings.Contains(base, "-") {
-			putStyledName(out, style, base, value)
-		}
-	}
-	return compactStyledNames(out)
-}
-
 const (
 	displayNameStyleLong   = "long"
 	displayNameStyleShort  = "short"
@@ -312,19 +295,6 @@ const (
 
 func isDisplayNameAltStyle(style string) bool {
 	return style == displayNameStyleShort || style == displayNameStyleNarrow
-}
-
-func displayNameStyleKey(key string) (base, style, altSuffix string, ok bool) {
-	base = key
-	style = displayNameStyleLong
-	altBase, alt, isAlt := strings.Cut(key, "-alt-")
-	if !isAlt {
-		return base, style, "", true
-	}
-	if !isDisplayNameAltStyle(alt) {
-		return "", "", "", false
-	}
-	return altBase, alt, "-alt-" + alt, true
 }
 
 func putStyledName(out StyledNames, style, key, value string) {

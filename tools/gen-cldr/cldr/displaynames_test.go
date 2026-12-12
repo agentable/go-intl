@@ -30,24 +30,18 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 	}
 
 	en := DisplayNames{
-		Languages: LanguageDisplay{
-			Dialect: StyledNames{
-				Long: map[string]string{
-					"en":    "English",
-					"en-US": "American English",
-					"fr":    "French",
-				},
-				Short: map[string]string{
-					"en-US": "US English",
-					"fr":    "Fr.",
-				},
-				Narrow: map[string]string{
-					"en-US": "US Eng.",
-				},
+		Languages: StyledNames{
+			Long: map[string]string{
+				"en":    "English",
+				"en-US": "American English",
+				"fr":    "French",
 			},
-			Standard: StyledNames{
-				Long:  map[string]string{"en": "English", "fr": "French"},
-				Short: map[string]string{"fr": "Fr."},
+			Short: map[string]string{
+				"en-US": "US English",
+				"fr":    "Fr.",
+			},
+			Narrow: map[string]string{
+				"en-US": "US Eng.",
 			},
 		},
 		Territories: StyledNames{
@@ -657,17 +651,12 @@ func assertDisplayNamesByLocale(t *testing.T, name string, got, want map[string]
 }
 
 func displayNamesEqual(got, want DisplayNames) bool {
-	return languageDisplayEqual(got.Languages, want.Languages) &&
+	return styledNamesEqual(got.Languages, want.Languages) &&
 		styledNamesEqual(got.Territories, want.Territories) &&
 		styledNamesEqual(got.Scripts, want.Scripts) &&
 		styledNamesEqual(got.Calendars, want.Calendars) &&
 		styledNamesEqual(got.DateTimeFields, want.DateTimeFields) &&
 		got.LocalePattern == want.LocalePattern && got.LocaleSeparator == want.LocaleSeparator && styledNamesEqual(got.Variants, want.Variants)
-}
-
-func languageDisplayEqual(got, want LanguageDisplay) bool {
-	return styledNamesEqual(got.Dialect, want.Dialect) &&
-		styledNamesEqual(got.Standard, want.Standard)
 }
 
 func styledNamesEqual(got, want StyledNames) bool {

@@ -51,7 +51,7 @@ func ParseDecimalInput(value string) (decimal.Decimal, error) {
 			digits := value[2:]
 			if digits[0] != '+' && digits[0] != '-' && !strings.ContainsRune(digits, '_') {
 				if n, ok := new(big.Int).SetString(digits, base); ok {
-					return normalizeStringValue(decimal.FromBigInt(n)), nil
+					return checkStringOverflow(decimal.FromBigInt(n)), nil
 				}
 			}
 			return decimal.Decimal{}, decimal.ErrInvalidDecimal

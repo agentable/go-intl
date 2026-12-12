@@ -51,6 +51,10 @@ func TestQuantizeToIncrement(t *testing.T) {
 		{name: "rounds down", x: "1.22", increment: 5, exp: -2, mode: RoundHalfExpand, want: "1.20"},
 		{name: "half even lower", x: "1.225", increment: 5, exp: -2, mode: RoundHalfEven, want: "1.20"},
 		{name: "half even upper", x: "1.275", increment: 5, exp: -2, mode: RoundHalfEven, want: "1.30"},
+		{name: "exact finer scale", x: "1.2500", increment: 5, exp: -2, mode: RoundExpand, want: "1.25"},
+		{name: "exact coarser scale", x: "1.2", increment: 5, exp: -2, mode: RoundExpand, want: "1.2"},
+		{name: "fraction below one", x: "0.5", increment: 1, exp: 0, mode: RoundHalfExpand, want: "1"},
+		{name: "coefficient needs scaling", x: "1.2", increment: 25, exp: -2, mode: RoundHalfEven, want: "1.25"},
 		{name: "infinity unchanged", x: "Infinity", increment: 5, exp: -2, mode: RoundHalfExpand, want: "Infinity"},
 	}
 	for _, tc := range tests {
@@ -106,8 +110,10 @@ func TestQuantizeToIncrementBoundsWorkForExtremeExponents(t *testing.T) {
 	t.Parallel()
 
 	huge := New(false, big.NewInt(1), 1_000_000_000)
-	if got := QuantizeToIncrement(huge, 5000, -3, RoundHalfEven); got.Cmp(huge) != 0 {
-		t.Fatalf("exact huge exponent changed: got exponent %d", got.inner.Exponent)
+	for _, increment := range RoundingIncrements() {
+		if got := QuantizeToIncrement(huge, increment, -3, RoundHalfEven); got.Cmp(huge) != 0 {
+			t.Fatalf("exact huge exponent changed for increment %d: got exponent %d", increment, got.inner.Exponent)
+		}
 	}
 
 	tiny := New(false, big.NewInt(1), -1_000_000_000)

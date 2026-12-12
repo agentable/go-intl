@@ -33,14 +33,14 @@ type selectedPattern struct {
 	rangeRecord     rangePatternRecord
 }
 
-func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool, gregorian cldrdate.Gregorian) selectedPattern {
-	appendItems := gregorian.AppendItems
+func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool) selectedPattern {
+	gregorian := patterns.gregorian
 	dateStyle := ecma402.ResolvedScalarValue(resolved.DateStyle)
 	timeStyle := ecma402.ResolvedScalarValue(resolved.TimeStyle)
 	if dateStyle != "" && timeStyle != "" {
 		datePattern := dateStylePattern(gregorian, dateStyle)
-		timePattern, timeFormat := resolvedTimeStyle(patterns, gregorian, timeStyle, formatMatcher, ecma402dtf.HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle)))
-		dateFormat := styleDateIntervalFormat(patterns, dateStyle, formatMatcher, appendItems)
+		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, ecma402dtf.HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle)))
+		dateFormat := styleDateIntervalFormat(patterns, dateStyle, formatMatcher)
 		return selectedPattern{
 			kind:       patternDateTime,
 			date:       datePattern,
@@ -52,7 +52,7 @@ func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved 
 	}
 	if dateStyle != "" {
 		datePattern := dateStylePattern(gregorian, dateStyle)
-		dateFormat := styleDateIntervalFormat(patterns, dateStyle, formatMatcher, appendItems)
+		dateFormat := styleDateIntervalFormat(patterns, dateStyle, formatMatcher)
 		return selectedPattern{
 			kind:       patternDate,
 			date:       datePattern,
@@ -60,55 +60,56 @@ func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved 
 		}
 	}
 	if timeStyle != "" {
-		timePattern, timeFormat := resolvedTimeStyle(patterns, gregorian, timeStyle, formatMatcher, ecma402dtf.HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle)))
+		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, ecma402dtf.HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle)))
 		return selectedPattern{
 			kind:       patternTime,
 			time:       timePattern,
 			timeFormat: timeFormat,
 		}
 	}
-	if pattern, ok := componentPattern(patterns, formatMatcher, resolved, uses24Hour, gregorian, appendItems); ok {
+	if pattern, ok := componentPattern(patterns, formatMatcher, resolved, uses24Hour); ok {
 		return pattern
 	}
 	return selectedPattern{}
 }
 
-func dateStylePattern(g cldrdate.Gregorian, style Style) string {
+func dateStylePattern(g *cldrdate.Gregorian, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.DateFormats[idx]
 	}
 	return ""
 }
 
-func timeStylePattern(g cldrdate.Gregorian, style Style) string {
+func timeStylePattern(g *cldrdate.Gregorian, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.TimeFormats[idx]
 	}
 	return ""
 }
 
-func dateTimeStylePattern(g cldrdate.Gregorian, style Style) string {
+func dateTimeStylePattern(g *cldrdate.Gregorian, style Style) string {
 	if pattern := dateTimeAtStylePattern(g, style); pattern != "" {
 		return pattern
 	}
 	return dateTimeStandardStylePattern(g, style)
 }
 
-func dateTimeAtStylePattern(g cldrdate.Gregorian, style Style) string {
+func dateTimeAtStylePattern(g *cldrdate.Gregorian, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.DateTimeAtFormats[idx]
 	}
 	return ""
 }
 
-func dateTimeStandardStylePattern(g cldrdate.Gregorian, style Style) string {
+func dateTimeStandardStylePattern(g *cldrdate.Gregorian, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.DateTimeFormats[idx]
 	}
 	return ""
 }
 
-func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool, gregorian cldrdate.Gregorian, appendItems map[string]string) (selectedPattern, bool) {
+func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool) (selectedPattern, bool) {
+	appendItems := patterns.gregorian.AppendItems
 	opts := matcherOptions(resolved, uses24Hour)
 	hasDate := hasDateMatcherOptions(opts)
 	hasTime := hasTimeMatcherOptions(opts)
@@ -125,7 +126,7 @@ func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolv
 			kind:       patternDateTime,
 			date:       dateFormat.Pattern,
 			time:       timeFormat.Pattern,
-			dateTime:   componentDateTimePattern(gregorian, opts, dateFormat),
+			dateTime:   componentDateTimePattern(patterns.gregorian, opts, dateFormat),
 			dateFormat: dateFormat,
 			timeFormat: timeFormat,
 		}
@@ -234,7 +235,7 @@ func splitCombinedPattern(format ecma402dtf.Formats) (selectedPattern, bool) {
 	}, true
 }
 
-func componentDateTimePattern(gregorian cldrdate.Gregorian, opts ecma402dtf.Options, dateFormat ecma402dtf.Formats) string {
+func componentDateTimePattern(gregorian *cldrdate.Gregorian, opts ecma402dtf.Options, dateFormat ecma402dtf.Formats) string {
 	style := MediumStyle
 	switch {
 	case dateFormat.Month == ecma402dtf.FieldLong && dateFormat.Weekday == ecma402dtf.FieldLong:
@@ -247,13 +248,14 @@ func componentDateTimePattern(gregorian cldrdate.Gregorian, opts ecma402dtf.Opti
 	return dateTimeStandardStylePattern(gregorian, style)
 }
 
-func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher FormatMatcher, appendItems map[string]string) ecma402dtf.Formats {
+func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher FormatMatcher) ecma402dtf.Formats {
 	opts := patterns.style(style).dateOptions
-	format, _ := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, appendItems)
+	format, _ := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, patterns.gregorian.AppendItems)
 	return format
 }
 
-func resolvedTimeStyle(patterns *patternData, gregorian cldrdate.Gregorian, style Style, matcher FormatMatcher, cycle ecma402dtf.HourCycle) (string, ecma402dtf.Formats) {
+func resolvedTimeStyle(patterns *patternData, style Style, matcher FormatMatcher, cycle ecma402dtf.HourCycle) (string, ecma402dtf.Formats) {
+	gregorian := patterns.gregorian
 	raw := timeStylePattern(gregorian, style)
 	opts := patterns.style(style).timeOptions
 	sameFamily := opts.Hour12 != nil && *opts.Hour12 == *hourCycleImpliesHour12(HourCycle(cycle))

@@ -49,6 +49,11 @@ func TestCurrencyRoundTrip(t *testing.T) {
 					t.Errorf("DisplayName(%q, %q, %q) = %q, want %q", localeTag, code, plural, got, want)
 				}
 			}
+			if names.Canonical != "" {
+				if got := currency.CanonicalName(loc, code); got != names.Canonical {
+					t.Errorf("CanonicalName(%q, %q) = %q, want %q", localeTag, code, got, names.Canonical)
+				}
+			}
 			if names.Symbol != "" {
 				if got := currency.Symbol(loc, code); got != names.Symbol {
 					t.Errorf("Symbol(%q, %q) = %q, want %q", localeTag, code, got, names.Symbol)

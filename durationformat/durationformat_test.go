@@ -337,6 +337,38 @@ func TestDurationFormatFormatToPartsDigital(t *testing.T) {
 	}
 }
 
+func TestDurationFormatDigitalSignAfterTextUnit(t *testing.T) {
+	t.Parallel()
+
+	format, err := New(intltest.LocaleList(t, "ar-EG"), Options{Style: new("digital"), NumberingSystem: new("arab")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	duration := Duration{Days: -3, Minutes: -2, Seconds: -3, Milliseconds: -678}
+	got, err := format.FormatToParts(duration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Part{
+		{Type: PartLiteral, Value: "\u061c", Unit: Day},
+		{Type: PartMinusSign, Value: "-", Unit: Day},
+		{Type: PartInteger, Value: "٣", Unit: Day},
+		{Type: PartLiteral, Value: " ", Unit: Day},
+		{Type: PartUnit, Value: "أيام", Unit: Day},
+		{Type: PartLiteral, Value: " و"},
+		{Type: PartInteger, Value: "٠", Unit: Hour},
+		{Type: PartLiteral, Value: ":"},
+		{Type: PartInteger, Value: "٠٢", Unit: Minute},
+		{Type: PartLiteral, Value: ":"},
+		{Type: PartInteger, Value: "٠٣", Unit: Second},
+		{Type: PartDecimal, Value: "٫", Unit: Second},
+		{Type: PartFraction, Value: "٦٧٨", Unit: Second},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("FormatToParts() = %#v, want %#v", got, want)
+	}
+}
+
 func TestDurationFormatUsesNumberingSystemForEmbeddedNumberFormat(t *testing.T) {
 	t.Parallel()
 

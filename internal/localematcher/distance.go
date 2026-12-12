@@ -27,20 +27,25 @@ type compiledLanguageMatchRule struct {
 }
 
 type compiledLanguageMatchingProfile struct {
-	paradigms map[string]bool
+	paradigms map[languageScriptRegion]bool
 	variables map[string]map[string]bool
 	rules     []compiledLanguageMatchRule
 }
 
 func compileLanguageMatchingProfile(profile languageMatchingProfile, maximizer Maximizer) compiledLanguageMatchingProfile {
 	compiled := compiledLanguageMatchingProfile{
-		paradigms: make(map[string]bool, len(profile.paradigmLocales)*2),
+		paradigms: make(map[languageScriptRegion]bool, len(profile.paradigmLocales)*2),
 		variables: make(map[string]map[string]bool, len(profile.matchVariables)),
 		rules:     make([]compiledLanguageMatchRule, len(profile.rules)),
 	}
 	for _, locale := range profile.paradigmLocales {
-		compiled.paradigms[locale] = true
-		compiled.paradigms[maximizer(locale)] = true
+		for _, tag := range [...]string{locale, maximizer(locale)} {
+			key := parseLanguageScriptRegion(tag)
+			// A maximizer can include variants that the distance key omits.
+			if key.String() == tag {
+				compiled.paradigms[key] = true
+			}
+		}
 	}
 	for _, variable := range profile.matchVariables {
 		regions := make(map[string]bool, len(variable.expandedRegions))
@@ -60,9 +65,7 @@ func compileLanguageMatchingProfile(profile languageMatchingProfile, maximizer M
 	return compiled
 }
 
-func (p compiledLanguageMatchingProfile) distance(maximizedDesired, maximizedSupported string) int {
-	desired := parseLanguageScriptRegion(maximizedDesired)
-	supported := parseLanguageScriptRegion(maximizedSupported)
+func (p compiledLanguageMatchingProfile) distance(desired, supported languageScriptRegion) int {
 	if desired == supported {
 		return 0
 	}
@@ -95,7 +98,7 @@ func (p compiledLanguageMatchingProfile) componentDistance(desired, supported la
 			continue
 		}
 		distance := rule.distance
-		if p.paradigms[desired.String()] != p.paradigms[supported.String()] {
+		if p.paradigms[desired] != p.paradigms[supported] {
 			distance--
 		}
 		return distance
@@ -140,12 +143,9 @@ func parseLanguageMatchPattern(pattern string) languageMatchPattern {
 }
 
 func parseLanguageScriptRegion(locale string) languageScriptRegion {
-	parts := strings.Split(locale, "-")
-	if len(parts) == 0 {
-		return languageScriptRegion{}
-	}
-	out := languageScriptRegion{language: parts[0]}
-	for _, part := range parts[1:] {
+	language, rest, _ := strings.Cut(locale, "-")
+	out := languageScriptRegion{language: language}
+	for part := range strings.SplitSeq(rest, "-") {
 		switch {
 		case len(part) == 4:
 			out.script = part

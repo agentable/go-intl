@@ -45,11 +45,14 @@ func benchmarkListFormat(b *testing.B, opts Options) *ListFormat {
 }
 
 func BenchmarkListFormat_Format_Scale(b *testing.B) {
-	for _, size := range []int{10, 100, 1000} {
+	for _, size := range []int{1, 10, 100, 1000} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			format := benchmarkListFormat(b, Options{})
 			list := strings.Split(strings.Repeat("Alpha,", size-1)+"Alpha", ",")
-			want := strings.Repeat("Alpha, ", size-1) + "and Alpha"
+			want := "Alpha"
+			if size > 1 {
+				want = strings.Repeat("Alpha, ", size-1) + "and Alpha"
+			}
 			var got string
 			b.ReportAllocs()
 			for b.Loop() {

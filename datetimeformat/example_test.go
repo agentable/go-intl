@@ -86,11 +86,9 @@ func ExampleDateTimeFormat_FormatToParts() {
 	// year="2020"
 }
 
-// ExampleDateTimeFormat_FormatRange demonstrates direct DateTimeFormat range results.
+// A day-only range adds the month when its endpoints span different months.
 func ExampleDateTimeFormat_FormatRange() {
 	format, err := datetimeformat.New(mustLocaleList("en-US"), datetimeformat.Options{
-		Year:     gointl.String(string(datetimeformat.NumericFieldStyle)),
-		Month:    gointl.String(string(datetimeformat.ShortMonthStyle)),
 		Day:      gointl.String(string(datetimeformat.NumericFieldStyle)),
 		TimeZone: gointl.String("UTC"),
 	})
@@ -98,13 +96,14 @@ func ExampleDateTimeFormat_FormatRange() {
 		panic(err)
 	}
 
-	date := time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)
-	out, err := format.FormatRange(date, date)
+	start := time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 1, 0)
+	out, err := format.FormatRange(start, end)
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(out)
-	parts, err := format.FormatRangeToParts(date, date)
+	parts, err := format.FormatRangeToParts(start, end)
 	if err != nil {
 		panic(err)
 	}
@@ -114,8 +113,8 @@ func ExampleDateTimeFormat_FormatRange() {
 	fmt.Println()
 
 	// Output:
-	// May 8, 2026
-	// May 8, 2026
+	// 5/8 – 6/8
+	// 5/8 – 6/8
 }
 
 func mustLocaleList(tags ...string) locale.List {

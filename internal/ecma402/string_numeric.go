@@ -51,16 +51,21 @@ func parseFiniteIntlDecimal(value string) (decimal.Decimal, error) {
 	coefficient, _ := new(big.Int).SetString(digits, 10)
 	bounded := exponent.Int64()                             // checked against int32 limits above
 	d := decimal.New(negative, coefficient, int32(bounded)) // #nosec G115 -- bounded above
-	return normalizeStringValue(d), nil
+	// Only the two boundary decades straddle a RoundMVResult midpoint.
+	switch magnitude.Int64() {
+	case 308:
+		return checkStringOverflow(d), nil
+	case -324:
+		if decimal.Abs(d).Cmp(stringUnderflow) <= 0 {
+			return decimal.WithSign(decimal.Zero, negative), nil
+		}
+	}
+	return d, nil
 }
 
-func normalizeStringValue(value decimal.Decimal) decimal.Decimal {
-	magnitude := decimal.Abs(value)
-	if magnitude.Cmp(stringOverflow) >= 0 {
+func checkStringOverflow(value decimal.Decimal) decimal.Decimal {
+	if decimal.Abs(value).Cmp(stringOverflow) >= 0 {
 		return decimal.WithSign(decimal.PosInfinity, value.Negative())
-	}
-	if magnitude.Cmp(stringUnderflow) <= 0 {
-		return decimal.WithSign(decimal.Zero, value.Negative())
 	}
 	return value
 }

@@ -163,11 +163,10 @@ func appendDateTimeProgram(dst []byte, program ecma402.Pattern, date, time []byt
 }
 
 func (f *DateTimeFormat) patternTokenPart(token patternToken, t localTime) (Part, bool) {
-	numberingSystem := f.resolved.NumberingSystem
 	if isDatePatternField(token.field) {
-		return datePatternPart(token.field, token.width, t, &f.gregorian, numberingSystem), true
+		return datePatternPart(token.field, token.width, t, f.gregorian, f.resolved.NumberingSystem), true
 	}
-	return f.timePatternPart(token.field, token.width, t, numberingSystem, f.uses24Hour, &f.gregorian)
+	return f.timePatternPart(token.field, token.width, t)
 }
 
 func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gregorian, numberingSystem string) Part {
@@ -186,13 +185,14 @@ func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gre
 	return Part{Type: PartLiteral, Value: strings.Repeat(string(field), width)}
 }
 
-func (f *DateTimeFormat) timePatternPart(field rune, width int, t localTime, numberingSystem string, uses24Hour bool, gregorian *cldrdate.Gregorian) (Part, bool) {
+func (f *DateTimeFormat) timePatternPart(field rune, width int, t localTime) (Part, bool) {
+	numberingSystem := f.resolved.NumberingSystem
 	switch field {
 	case 'h', 'H', 'K', 'k':
-		if uses24Hour && (field == 'h' || field == 'K') && width < 2 {
+		if f.uses24Hour && (field == 'h' || field == 'K') && width < 2 {
 			width = 2
 		}
-		return Part{Type: PartHour, Value: localizedNumericField(hourPatternValue(field, t, uses24Hour), width, numberingSystem)}, true
+		return Part{Type: PartHour, Value: localizedNumericField(hourPatternValue(field, t, f.uses24Hour), width, numberingSystem)}, true
 	case 'm':
 		return Part{Type: PartMinute, Value: localizedNumericField(t.Minute, width, numberingSystem)}, true
 	case 's':
@@ -201,12 +201,12 @@ func (f *DateTimeFormat) timePatternPart(field rune, width int, t localTime, num
 		value := fractionalSecondValue(t.Nanosecond, width)
 		return Part{Type: PartFractionalSecond, Value: ecma402.LocalizeDigits(value, numberingSystem)}, true
 	case 'a':
-		if uses24Hour {
+		if f.uses24Hour {
 			return Part{}, false
 		}
-		return Part{Type: PartDayPeriod, Value: dayPeriodPatternName(gregorian, width, t)}, true
+		return Part{Type: PartDayPeriod, Value: dayPeriodPatternName(f.gregorian, width, t)}, true
 	case 'B', 'b':
-		return Part{Type: PartDayPeriod, Value: flexibleDayPeriodPatternName(f.flexibleDayPeriodValue(t), gregorian, width, t)}, true
+		return Part{Type: PartDayPeriod, Value: flexibleDayPeriodPatternName(f.flexibleDayPeriodValue(t), f.gregorian, width, t)}, true
 	case 'z':
 		return Part{Type: PartTimeZoneName, Value: f.timeZonePatternName(width, t.Time)}, true
 	case 'v':

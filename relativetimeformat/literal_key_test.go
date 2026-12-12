@@ -24,6 +24,7 @@ func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 	}{
 		{name: "float negative zero", value: Float(negZero), want: "today"},
 		{name: "float positive zero", value: Float(0), want: "today"},
+		{name: "rounds to zero only for display", value: Float(0.0003), want: "in 0 days"},
 		{name: "float one", value: Float(1), want: "tomorrow"},
 		{name: "float negative one", value: Float(-1), want: "yesterday"},
 		{name: "int zero", value: Int(0), want: "today"},
@@ -59,7 +60,11 @@ func TestNumericAlwaysNegativeZeroTense(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := format.Format(Float(math.Copysign(0, -1)), Day)
+	negativeZero := Float(math.Copysign(0, -1))
+	if negativeZero == Float(0) || (Value{}) == Float(0) || (Value{}) == negativeZero {
+		t.Fatal("the zero value and explicitly signed zeros must remain distinct map keys")
+	}
+	got, err := format.Format(negativeZero, Day)
 	if err != nil {
 		t.Fatal(err)
 	}

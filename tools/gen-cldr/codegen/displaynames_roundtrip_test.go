@@ -1,6 +1,8 @@
 package codegen
 
 import (
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/agentable/go-intl/internal/cldr/displaynames"
@@ -32,9 +34,20 @@ func TestDisplayNamesRoundTrip(t *testing.T) {
 	data := extract.ExtractDisplayNames(input.source.DisplayNames, input.profile)
 
 	for locale, d := range data {
-		// Language names, dialect and standard, exercised over the language blob.
-		checkStyled(t, locale, "language", "dialect", d.Languages.Dialect)
-		checkStyled(t, locale, "language", "standard", d.Languages.Standard)
+		// Each narrower width inherits names missing from its own table.
+		names := make(map[string]string)
+		for _, width := range []struct {
+			style string
+			data  map[string]string
+		}{
+			{"long", d.Languages.Long},
+			{"short", d.Languages.Short},
+			{"narrow", d.Languages.Narrow},
+		} {
+			maps.Copy(names, width.data)
+			checkStyleMap(t, locale, "language", width.style, "dialect", names)
+			checkStyleMap(t, locale, "language", width.style, "standard", names)
+		}
 		// Region, script, calendar, and date-time-field names, each over its own
 		// blob.
 		checkStyled(t, locale, "region", "", d.Territories)
@@ -56,7 +69,7 @@ func TestDisplayNamesCompositionRoundTrip(t *testing.T) {
 	for _, tag := range []string{"en", "zh"} {
 		d := data[tag]
 		components := pattern.FormatIndexed(d.LocaleSeparator, d.Scripts.Long["Cyrl"], d.Territories.Long["US"])
-		want := pattern.FormatIndexed(d.LocalePattern, d.Languages.Standard.Long["en"], components)
+		want := pattern.FormatIndexed(d.LocalePattern, d.Languages.Long["en"], components)
 		got, ok := displaynames.Of(tag, "language", "long", "standard", "en-Cyrl-US", true)
 		if !ok || got != want {
 			t.Errorf("%s composition = %q, %t, source expects %q", tag, got, ok, want)
@@ -81,6 +94,9 @@ func checkStyled(t *testing.T, locale, kind, languageDisplay string, s cldr.Styl
 func checkStyleMap(t *testing.T, locale, kind, style, languageDisplay string, m map[string]string) {
 	t.Helper()
 	for code, want := range m {
+		if languageDisplay == "standard" && strings.Contains(code, "-") {
+			continue // Compound names use the locale pattern in standard mode.
+		}
 		if displayNamesAliasMasks(kind, code) {
 			continue
 		}

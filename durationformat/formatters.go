@@ -8,11 +8,6 @@ import (
 	"github.com/agentable/go-intl/numberformat"
 )
 
-type numberFormatters struct {
-	signVisible *numberformat.NumberFormat
-	signHidden  *numberformat.NumberFormat
-}
-
 func (f *DurationFormat) buildFormatters() error {
 	locales := locale.List{f.resolved.Locale}
 
@@ -48,11 +43,11 @@ func (f *DurationFormat) buildFormatters() error {
 		default:
 			continue
 		}
-		pair, err := newNumberFormatters(locales, options, name)
+		formatter, err := numberformat.New(locales, options)
 		if err != nil {
-			return err
+			return fmt.Errorf("durationformat: construct number formatter for %s: %w", name, err)
 		}
-		f.unitFormatters[spec.index] = pair
+		f.unitFormatters[spec.index] = formatter
 	}
 	return nil
 }
@@ -76,21 +71,6 @@ func numericNumberOptions(resolved ResolvedOptions, opt resolvedUnitConfig) numb
 		options.MinimumIntegerDigits = &minimumIntegerDigits
 	}
 	return options
-}
-
-func newNumberFormatters(locales locale.List, options numberformat.Options, name string) (numberFormatters, error) {
-	signVisible, err := numberformat.New(locales, options)
-	if err != nil {
-		return numberFormatters{}, fmt.Errorf("durationformat: construct number formatter for %s: %w", name, err)
-	}
-
-	signHiddenOptions := options
-	signHiddenOptions.SignDisplay = optionString(numberformat.NeverSignDisplay)
-	signHidden, err := numberformat.New(locales, signHiddenOptions)
-	if err != nil {
-		return numberFormatters{}, fmt.Errorf("durationformat: construct sign-hidden number formatter for %s: %w", name, err)
-	}
-	return numberFormatters{signVisible: signVisible, signHidden: signHidden}, nil
 }
 
 func withFractionalOptions(options numberformat.Options, resolved ResolvedOptions) numberformat.Options {

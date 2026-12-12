@@ -22,21 +22,12 @@ func formatCompactAppend(parts []Part, d decimal.Decimal, state *decimalFormatSt
 	digitOptions := state.digitOptions
 	cardinalRule := state.cardinalRule
 	compact := state.compact
-	scaled, entry := resolveCompactPattern(d, digitOptions, compact)
-	result := ecma402nf.FormatNumericToString(scaled, digitOptions)
-	pattern := compactPatternForFormatted(entry, result.Formatted, cardinalRule)
-	parts = appendDecimalParts(parts, result.Formatted, grouping, symbols)
-	parts = applySignDisplay(parts, d.Negative(), signDisplay, symbols)
-	return pattern.append(parts), stylePluralOperand{formatted: result.Formatted, exponent: entry.exponent, finite: true}
-}
-
-func resolveCompactPattern(d decimal.Decimal, digitOptions ecma402nf.ResolvedDigitOptions, compact compactPatternSet) (decimal.Decimal, compactPatternEntry) {
-	scaled, magnitude, _, ok := ecma402nf.ResolveCompactMagnitude(d, digitOptions, compact.exponentForMagnitude)
-	if !ok {
-		return d, compactPatternEntry{}
-	}
+	formatted, magnitude := ecma402nf.FormatCompact(d, digitOptions, compact.exponentForMagnitude)
 	entry, _ := compact.patternForMagnitude(magnitude)
-	return scaled, entry
+	pattern := compactPatternForFormatted(entry, formatted, cardinalRule)
+	parts = appendDecimalParts(parts, formatted, grouping, symbols)
+	parts = applySignDisplay(parts, d.Negative(), signDisplay, symbols)
+	return pattern.append(parts), stylePluralOperand{formatted: formatted, exponent: entry.exponent, finite: true}
 }
 
 func compactPatternForFormatted(entry compactPatternEntry, formatted string, cardinalRule pluralRuleFunc) compactAffixPattern {
@@ -53,13 +44,11 @@ func formatScientificAppend(parts []Part, d decimal.Decimal, notation Notation, 
 	signDisplay := resolved.SignDisplay
 	grouping := state.grouping
 	digitOptions := state.digitOptions
-	exponent, ok := ecma402nf.ScientificExponent(d, digitOptions, notation == EngineeringNotation)
+	formatted, exponent, ok := ecma402nf.FormatScientific(d, digitOptions, notation == EngineeringNotation)
 	if !ok {
 		return append(parts, Part{Type: PartNaN, Value: symbols.NaN}), stylePluralOperand{}
 	}
-	scaled := decimal.Scale10(d, -int32(exponent)) // #nosec G115 -- exponent came from decimal.Log10Floor int32.
-	result := ecma402nf.FormatNumericToString(scaled, digitOptions)
-	parts = appendDecimalParts(parts, result.Formatted, grouping, symbols)
+	parts = appendDecimalParts(parts, formatted, grouping, symbols)
 	parts = applySignDisplay(parts, d.Negative(), signDisplay, symbols)
 	parts = append(parts, Part{Type: PartExponentSeparator, Value: symbols.Exponential})
 	pluralExponent := exponent
@@ -69,7 +58,7 @@ func formatScientificAppend(parts []Part, d decimal.Decimal, notation Notation, 
 	}
 	exponentInteger := strconv.Itoa(exponent)
 	parts = append(parts, Part{Type: PartExponentInteger, Value: exponentInteger})
-	return parts, stylePluralOperand{formatted: result.Formatted, exponent: pluralExponent, finite: true}
+	return parts, stylePluralOperand{formatted: formatted, exponent: pluralExponent, finite: true}
 }
 
 type compactPatternSet struct {

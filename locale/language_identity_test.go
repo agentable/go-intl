@@ -227,7 +227,11 @@ func TestCanonicalIdentityGrammarAndAliases(t *testing.T) {
 		"en-t-IW-b1-FOO-a0-BAR-a0-BAZ":          "en-t-he-a0-bar-b1-foo",
 		"hy-SU":                                 "hy-AM", "und-Armn-SU": "und-Armn-AM", "en-BU": "en-MM", "en-UK": "en-GB",
 		"ja-Latn-hepburn-heploc": "ja-Latn-alalc97", "sh": "sr-Latn", "twi": "ak", "sgn-US": "ase",
-		"en-foobar-1996": "en-1996-foobar",
+		"en-foobar-1996":              "en-1996-foobar",
+		"hy-arevmda-u-kn-true-x-test": "hyw-u-kn-x-test",
+		"qaa-arevmda":                 "qaa",
+		"iw-hepburn-heploc":           "he-alalc97",
+		"sgn-US-aaland":               "ase-AX",
 	} {
 		loc, err := Parse(input)
 		if err != nil || loc.String() != want {

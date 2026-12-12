@@ -10,7 +10,7 @@ import (
 
 func TestAvailableFormatCandidatesPreserveLocalizedTies(t *testing.T) {
 	t.Parallel()
-	g := cldrdate.Gregorian{AvailableFormats: map[string]string{"y": "y 'localized'", "Hms": "HH:mm:ss"}}
+	g := &cldrdate.Gregorian{AvailableFormats: map[string]string{"y": "y 'localized'", "Hms": "HH:mm:ss"}}
 	candidates := availableFormatCandidates(g)
 	selected := ecma402dtf.Match(ecma402dtf.Options{Year: ecma402dtf.NumericNumeric}, candidates)
 	if selected.Pattern != "y 'localized'" {

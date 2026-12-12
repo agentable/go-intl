@@ -21,14 +21,9 @@ import (
 // styledNames holds long/short/narrow code maps for one display-name kind.
 type styledNames struct{ long, short, narrow map[string]string }
 
-// languageDisplay holds the dialect and standard styled-name pair for language
-// names.
-type languageDisplay struct{ dialect, standard styledNames }
-
-// languageRecord couples one locale's language display names with its locale
-// pattern, the two pieces the language accessor needs together.
+// Both display modes use the same names for bare languages.
 type languageRecord struct {
-	display         languageDisplay
+	display         styledNames
 	localePattern   string
 	localeSeparator string
 }
@@ -81,14 +76,10 @@ func loadLanguage() {
 }
 
 func decodeLanguageRecord(r *codec.Reader) languageRecord {
-	dialect := decodeStyledNames(r)
-	standard := decodeStyledNames(r)
-	pattern := r.StringRef(_data)
-	separator := r.StringRef(_data)
 	return languageRecord{
-		display:         languageDisplay{dialect: dialect, standard: standard},
-		localePattern:   pattern,
-		localeSeparator: separator,
+		display:         decodeStyledNames(r),
+		localePattern:   r.StringRef(_data),
+		localeSeparator: r.StringRef(_data),
 	}
 }
 

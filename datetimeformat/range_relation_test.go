@@ -357,6 +357,52 @@ func TestDateTimeFormatRangeSelectsStandardPeriodBeforeHour(t *testing.T) {
 	}
 }
 
+func TestDateTimeFormatRangeDayOnly(t *testing.T) {
+	t.Parallel()
+
+	format, err := New(intltest.LocaleList(t, "en-US"), Options{Day: new("numeric"), TimeZone: new("UTC")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)
+	beforeEra := time.Date(0, time.May, 8, 0, 0, 0, 0, time.UTC)
+	day := []PartType{PartDay}
+	withEra := []PartType{PartMonth, PartLiteral, PartDay, PartLiteral, PartYear, PartLiteral, PartEra}
+	monthDay, monthDayYear := withEra[:3], withEra[:5]
+	separator := RangePart{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared}
+	for _, tc := range []struct {
+		start  time.Time
+		end    time.Time
+		want   string
+		fields []PartType
+	}{
+		{start, start.AddDate(0, 0, 1), "8\u2009–\u20099", day},
+		{start, start.AddDate(0, 1, 0), "5/8\u2009–\u20096/8", monthDay},
+		{start, start.AddDate(1, 0, 0), "5/8/2026\u2009–\u20095/8/2027", monthDayYear},
+		{start, start.AddDate(-1, 0, 0), "5/8/2026\u2009–\u20095/8/2025", monthDayYear},
+		{beforeEra, beforeEra.AddDate(1, 0, 0), "5/8/1 BC\u2009–\u20095/8/1 AD", withEra},
+	} {
+		if got := mustFormatRange(t, format, tc.start, tc.end); got != tc.want {
+			t.Errorf("FormatRange ending %v = %q, want %q", tc.end, got, tc.want)
+		}
+		parts := mustFormatRangeToParts(t, format, tc.start, tc.end)
+		if got := joinRangePartValues(parts); got != tc.want {
+			t.Errorf("joined parts ending %v = %q, want %q", tc.end, got, tc.want)
+		}
+		n := len(tc.fields)
+		if len(parts) != 2*n+1 || parts[n] != separator {
+			t.Errorf("FormatRangeToParts ending %v = %#v, want %q with a shared separator", tc.end, parts, tc.want)
+			continue
+		}
+		for i, field := range tc.fields {
+			first, last := parts[i], parts[n+1+i]
+			if first.Type != field || first.Source != SourceStartRange || last.Type != field || last.Source != SourceEndRange {
+				t.Errorf("want %s at both endpoints, got %#v and %#v", field, first, last)
+			}
+		}
+	}
+}
+
 func TestDateTimeFormatRangeFallbackAddsOmittedDifferingDateFields(t *testing.T) {
 	t.Parallel()
 

@@ -129,8 +129,14 @@ func TestCurrencyKindDoesNotCrossLocales(t *testing.T) {
 func TestLookupWalksParentLocales(t *testing.T) {
 	t.Parallel()
 
-	got, ok := Of("en-Latn-US", "calendar", "long", "", "gregory", false)
-	if !ok || got != "Gregorian Calendar" {
-		t.Fatalf(`Of("en-Latn-US", "calendar", "gregory") = %q (ok=%v), want "Gregorian Calendar" from parent locale`, got, ok)
+	for _, tc := range []struct{ kind, mode, code, want string }{
+		{"calendar", "", "gregory", "Gregorian Calendar"},
+		{"language", "dialect", "en-CA", "Canadian English"},
+		{"language", "standard", "en-CA", "English (Canada)"},
+	} {
+		got, ok := Of("en-Latn-US", tc.kind, "long", tc.mode, tc.code, false)
+		if !ok || got != tc.want {
+			t.Errorf(`Of("en-Latn-US", %q, "long", %q, %q, false) = %q (ok=%v), want %q from parent locale`, tc.kind, tc.mode, tc.code, got, ok, tc.want)
+		}
 	}
 }

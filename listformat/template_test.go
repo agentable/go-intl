@@ -35,7 +35,7 @@ func TestCompileListTemplatePanicsOnMalformed(t *testing.T) {
 func TestCompileListTemplateAcceptsWellFormed(t *testing.T) {
 	t.Parallel()
 
-	if got := compileListTemplate("{0} and {1}"); len(got) == 0 {
+	if got := compileListTemplate("{0} and {1}"); got.partCount() == 0 {
 		t.Fatal("compileListTemplate returned empty pattern for valid input")
 	}
 }
@@ -56,8 +56,11 @@ func TestListFormatPreservesTemplateOrderAndParts(t *testing.T) {
 		{[]string{"A", "B", "東京"}, "SA<E東京+Be>s", []Part{
 			{PartLiteral, "S"}, {PartElement, "A"}, {PartLiteral, "<"}, {PartLiteral, "E"}, {PartElement, "東京"}, {PartLiteral, "+"}, {PartElement, "B"}, {PartLiteral, "e"}, {PartLiteral, ">s"},
 		}},
-		{[]string{"A", "B", "C", "東京"}, "SA<ME東京+Ce|Bm>s", []Part{
-			{PartLiteral, "S"}, {PartElement, "A"}, {PartLiteral, "<"}, {PartLiteral, "M"}, {PartLiteral, "E"}, {PartElement, "東京"}, {PartLiteral, "+"}, {PartElement, "C"}, {PartLiteral, "e"}, {PartLiteral, "|"}, {PartElement, "B"}, {PartLiteral, "m"}, {PartLiteral, ">s"},
+		{[]string{"A", "B", "C", "D", "東京"}, "SA<MME東京+De|Cm|Bm>s", []Part{
+			{PartLiteral, "S"}, {PartElement, "A"}, {PartLiteral, "<"}, {PartLiteral, "M"}, {PartLiteral, "M"},
+			{PartLiteral, "E"}, {PartElement, "東京"}, {PartLiteral, "+"}, {PartElement, "D"}, {PartLiteral, "e"},
+			{PartLiteral, "|"}, {PartElement, "C"}, {PartLiteral, "m"},
+			{PartLiteral, "|"}, {PartElement, "B"}, {PartLiteral, "m"}, {PartLiteral, ">s"},
 		}},
 	} {
 		if got := format.Format(tc.list); got != tc.text {

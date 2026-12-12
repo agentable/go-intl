@@ -11,17 +11,14 @@ const (
 
 type CompactExponentLookup func(magnitude int) (exponent int, ok bool)
 
-// ResolveCompactMagnitude scales d into its compact mantissa via the shared
-// computeExponent engine (which owns the post-rounding carry recheck) and returns
-// the scaled value, its magnitude, the compact exponent, and whether compact
-// notation applies. Rounding can promote a value below MinCompactMagnitude
-// into the first available compact magnitude.
-func ResolveCompactMagnitude(d decimal.Decimal, digitOptions ResolvedDigitOptions, lookup CompactExponentLookup) (decimal.Decimal, int, int, bool) {
-	exponent, magnitude, ok := computeExponent(d, digitOptions, compactExponentForMagnitude(lookup))
+// FormatCompact returns the formatted mantissa and the pattern magnitude after
+// rounding. Magnitude zero selects the ordinary decimal fallback.
+func FormatCompact(d decimal.Decimal, options ResolvedDigitOptions, lookup CompactExponentLookup) (string, int) {
+	result, ok := computeExponent(d, options, compactExponentForMagnitude(lookup))
 	if !ok {
-		return d, 0, 0, false
+		result.magnitude = 0
 	}
-	return decimal.Scale10(d, -int32(exponent)), magnitude, exponent, true // #nosec G115 -- compact exponents are small generated data keys.
+	return result.mantissa(d, options), result.magnitude
 }
 
 func compactExponentForMagnitude(lookup CompactExponentLookup) exponentForMagnitude {

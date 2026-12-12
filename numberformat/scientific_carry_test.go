@@ -1,6 +1,7 @@
 package numberformat_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/agentable/go-intl/internal/intltest"
@@ -46,5 +47,39 @@ func TestScientificExponentRoundingCarry(t *testing.T) {
 				t.Errorf("Format(%v) [%s maxFrac=%d] = %q, want %q", tc.value, tc.notation, tc.maxFrac, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNotationDirectedRounding(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		notation string
+		value    float64
+		ceil     string
+		floor    string
+	}{
+		{"scientific", -9.9, "-9E0", "-1E1"},
+		{"scientific", math.Copysign(0, -1), "-0E0", "-0E0"},
+		{"engineering", -999.9, "-999E0", "-1E3"},
+		{"engineering", -9999.9, "-9E3", "-10E3"},
+		{"compact", -999.9, "-999", "-1K"},
+		{"compact", -9999.9, "-9K", "-10K"},
+		{"compact", -999999.9, "-999K", "-1M"},
+		{"compact", math.Copysign(0, -1), "-0", "-0"},
+	} {
+		for mode, want := range map[string]string{"ceil": tc.ceil, "floor": tc.floor} {
+			nf, err := numberformat.New(intltest.LocaleList(t, "en"), numberformat.Options{
+				Notation:              &tc.notation,
+				MaximumFractionDigits: new(0),
+				RoundingMode:          &mode,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := nf.Format(numberformat.Float(tc.value)); got != want {
+				t.Errorf("%s %s(%v) = %q, want %q", tc.notation, mode, tc.value, got, want)
+			}
+		}
 	}
 }

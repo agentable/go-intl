@@ -1,16 +1,3 @@
-// Hand-written decode layer for the currency domain. It expands domain-private
-// const blobs from data.go into the maps consumed by accessors.go, behind
-// per-blob sync.Once gates.
-//
-// Locale handle ownership: the names blob packs the locale index assigned by the
-// cldr/locale kernel. Borrowing that handle keeps currency data, supported
-// indexes, and formatter locale resolution on one stable index space while the
-// dependency stays one-way (currency -> cldr/locale).
-//
-// currency is the one sanctioned shared owner: both numberformat and
-// displaynames read these accessors. That sharing is import-graph data, not a
-// cycle — neither numberformat nor displaynames is imported here.
-
 package currency
 
 import (
@@ -20,7 +7,7 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-// Locale is the borrowed locale handle (see file header).
+// Locale is the shared CLDR locale handle used by the currency index.
 type Locale = cldrlocale.Locale
 
 // Data holds the fraction-digit metadata for one currency code.
@@ -37,6 +24,12 @@ type currencyNames struct {
 	canonical, symbol, narrow string
 }
 
+type namesRecord struct {
+	once  sync.Once
+	blob  string
+	codes map[string]currencyNames
+}
+
 var (
 	// The fraction table and the per-locale names map decode independently: a
 	// CurrencyDigits call must not force the much larger names decode, and a
@@ -45,7 +38,7 @@ var (
 	fractions    map[string]Data
 
 	namesOnce sync.Once
-	byLocale  map[Locale]map[string]currencyNames
+	byLocale  map[Locale]*namesRecord
 
 	formatsOnce sync.Once
 	formats     map[Locale]map[string]Format
@@ -62,13 +55,16 @@ func decodeCurrencyFractionData(r *codec.Reader) Data {
 	}
 }
 
-func loadNames() {
-	r := codec.NewReader(_currencyNamesBlob)
-	byLocale = codec.Uint16DeltaMap[Locale, map[string]currencyNames](&r, decodeLocaleNames)
+func loadNamesIndex() {
+	r := codec.NewReader(_currencyNamesIndexBlob)
+	byLocale = codec.Uint16DeltaMap[Locale, *namesRecord](&r, func(r *codec.Reader) *namesRecord {
+		return &namesRecord{blob: r.StringRef(_currencyNamesBlob)}
+	})
 }
 
-func decodeLocaleNames(r *codec.Reader) map[string]currencyNames {
-	return codec.StringRefKeyMap[currencyNames](r, _data, decodeCurrencyNames)
+func (record *namesRecord) decode() {
+	r := codec.NewReader(record.blob)
+	record.codes = codec.StringRefKeyMap[currencyNames](&r, _data, decodeCurrencyNames)
 }
 
 func decodeCurrencyNames(r *codec.Reader) currencyNames {

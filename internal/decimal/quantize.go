@@ -15,45 +15,44 @@ func IsValidRoundingIncrement(inc int) bool {
 	return slices.Contains(roundingIncrements[:], inc)
 }
 
+// QuantizeToIncrement rounds an unsigned value to a multiple of increment × 10^exp.
 func QuantizeToIncrement(x Decimal, increment int, exp int32, mode RoundingMode) Decimal {
 	if !x.IsFinite() || !IsValidRoundingIncrement(increment) {
 		return x
 	}
-	stepCoeff := big.NewInt(int64(increment))
-	lowerCount, exact := lowerIncrementCount(x, stepCoeff, exp)
-	if exact {
+	shift := int64(x.inner.Exponent) - int64(exp)
+	// Every supported increment divides 10^4. Larger shifts are exact, even
+	// for exponents too large to materialize as a power of ten.
+	if shift >= 4 || shift >= 0 && increment == 1 {
 		return x
 	}
-	r1 := New(false, new(big.Int).Mul(lowerCount, stepCoeff), exp)
-	upperCount := new(big.Int).Add(lowerCount, big.NewInt(1))
-	r2 := New(false, new(big.Int).Mul(upperCount, stepCoeff), exp)
-	return ApplyUnsignedRoundingMode(x, r1, r2, mode)
-}
-
-func lowerIncrementCount(x Decimal, stepCoeff *big.Int, stepExp int32) (count *big.Int, exact bool) {
-	dividend := x.inner.Coeff.MathBigInt()
-	divisor := stepCoeff
-	shift := int64(x.inner.Exponent) - int64(stepExp)
-	if shift >= 0 {
-		// Test divisibility with modular exponentiation first. A short input such
-		// as 1e1000000000 must not allocate a billion-digit 10^shift merely to
-		// discover that it already lies on the rounding increment.
-		factor := new(big.Int).Exp(big.NewInt(10), big.NewInt(shift), divisor)
-		remainder := new(big.Int).Mod(dividend, divisor)
-		remainder.Mul(remainder, factor).Mod(remainder, divisor)
-		if remainder.Sign() == 0 {
-			return nil, true
+	step := big.NewInt(int64(increment))
+	count := x.inner.Coeff.MathBigInt()
+	divisor := step
+	switch {
+	case shift > 0:
+		count.Mul(count, powerOfTen(shift))
+	case shift < 0:
+		// Below one tenth of a step only expansion can reach the first multiple.
+		if -shift > x.inner.NumDigits() {
+			if mode == RoundExpand && !x.IsZero() {
+				return New(false, step, exp)
+			}
+			return New(false, nil, exp)
 		}
-		dividend.Mul(dividend, powerOfTen(shift))
-	} else {
-		gap := -shift
-		if gap >= x.inner.NumDigits() {
-			return new(big.Int), false
-		}
-		divisor = powerOfTen(gap)
-		divisor.Mul(divisor, stepCoeff)
+		divisor = powerOfTen(-shift)
+		divisor.Mul(divisor, step)
 	}
-	return dividend.Quo(dividend, divisor), false
+	var remainder big.Int
+	count.QuoRem(count, divisor, &remainder)
+	if remainder.Sign() == 0 {
+		if shift >= 0 {
+			return x
+		}
+	} else if roundUp(mode, count, &remainder, divisor) {
+		count.Add(count, big.NewInt(1))
+	}
+	return New(false, count.Mul(count, step), exp)
 }
 
 func powerOfTen(exp int64) *big.Int {

@@ -7,6 +7,19 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
+func BenchmarkParseValue(b *testing.B) {
+	for _, input := range []string{"1234.567", "1.7976931348623157e308", "2.4703282292062328e-324"} {
+		b.Run(input, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := ParseValue(input); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkNumberFormat_Decimal_PerCall(b *testing.B) {
 	loc := intltest.Locale(b, "en-US")
 

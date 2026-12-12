@@ -58,6 +58,9 @@ func TestParseDecimalInputRoundMVResult(t *testing.T) {
 		negative    bool
 	}{
 		{"1e309", "infinity", false}, {"-1e309", "infinity", true},
+		{"9.99e307", "finite", false}, {"-1e308", "finite", true},
+		{"-1e-323", "finite", true}, {"3e-324", "finite", false},
+		{"-1e-324", "zero", true}, {"9e-325", "zero", false},
 		{"1e-400", "zero", false}, {"-1e-400", "zero", true},
 		{overflow.String(), "infinity", false}, {"-" + overflow.String(), "infinity", true},
 		{new(big.Int).Sub(overflow, big.NewInt(1)).String(), "finite", false},

@@ -44,9 +44,15 @@ func ResolveLocale(opts ResolveOptions) ResolvedLocale {
 	}
 	foundLocale := matched.Locale
 	result := ResolvedLocale{Locale: foundLocale, DataLocale: matched.DataLocale, Extension: matched.Extension}
-	if len(opts.RelevantExtensionKeys) > 0 {
-		result.Extensions = map[string]string{}
+	if len(opts.RelevantExtensionKeys) == 0 {
+		return result
 	}
+	var requested localeid.UnicodeExtension
+	if matched.Extension != "" {
+		// A malformed extension supplies no requested keywords.
+		requested, _ = localeid.ParseUnicodeExtension(matched.Extension)
+	}
+	result.Extensions = make(map[string]string, len(opts.RelevantExtensionKeys))
 	supportedKeywords := []localeid.UnicodeKeyword{}
 	for _, key := range opts.RelevantExtensionKeys {
 		var keyLocaleData []string
@@ -57,7 +63,7 @@ func ResolveLocale(opts ResolveOptions) ResolvedLocale {
 		if len(keyLocaleData) > 0 {
 			value = keyLocaleData[0]
 		}
-		requestedValue := UnicodeExtensionValue(matched.Extension, key)
+		requestedValue := requested.ValueForKey(key)
 		supportedKeywordValue := ""
 		if requestedValue != "" && slices.Contains(keyLocaleData, requestedValue) {
 			value = requestedValue

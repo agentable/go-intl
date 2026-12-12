@@ -8,6 +8,32 @@ import (
 	"github.com/agentable/go-intl/internal/intltest"
 )
 
+func TestFormatAmountPlaceholders(t *testing.T) {
+	t.Parallel()
+	f, err := New(intltest.LocaleList(t, "en-US"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ pattern, want string }{
+		{"a few days", "a few days"},
+		{"{0} days ({0})", "1,234.5 days (1,234.5)"},
+	} {
+		patterns, err := compilePatternSet(map[string]string{"other": tc.pattern})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.fields[Day] = compiledField{future: patterns}
+		got, err := f.Format(Float(1234.5), Day)
+		if err != nil || got != tc.want {
+			t.Fatalf("Format with %q = %q, %v, want %q", tc.pattern, got, err, tc.want)
+		}
+		parts, err := f.FormatToParts(Float(1234.5), Day)
+		if err != nil || partsText(parts) != got {
+			t.Fatalf("FormatToParts with %q = %#v, %v, want text %q", tc.pattern, parts, err, got)
+		}
+	}
+}
+
 func TestFormatProjectsPartition(t *testing.T) {
 	t.Parallel()
 	for _, locale := range []string{"ar", "ru", "pl", "en"} {

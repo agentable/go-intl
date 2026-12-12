@@ -9,13 +9,14 @@ import (
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/listformat"
 	"github.com/agentable/go-intl/locale"
+	"github.com/agentable/go-intl/numberformat"
 )
 
 type DurationFormat struct {
 	resolved       ResolvedOptions
 	unitOptions    [unitCount]resolvedUnitConfig
 	listFormatter  *listformat.ListFormat
-	unitFormatters [unitCount]numberFormatters
+	unitFormatters [unitCount]*numberformat.NumberFormat
 	separator      string
 }
 

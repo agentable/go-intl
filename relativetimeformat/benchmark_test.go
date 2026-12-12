@@ -31,6 +31,26 @@ func BenchmarkRelativeTimeFormat_NumericAuto_Cached(b *testing.B) {
 	}
 }
 
+func BenchmarkRelativeTimeFormat_NumericAutoMiss_Cached(b *testing.B) {
+	format := benchmarkRelativeTimeFormat(b, Options{Numeric: stringPtr(NumericAuto), NumberingSystem: new("arab")})
+	b.Run("text", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := format.Format(Float(-1234.5), Day); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("parts", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := format.FormatToParts(Float(-1234.5), Day); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 func benchmarkRelativeTimeFormat(b *testing.B, opts Options) *RelativeTimeFormat {
 	b.Helper()
 

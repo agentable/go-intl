@@ -86,14 +86,16 @@ func lookupInLocale(tag, kind, style, languageDisplay, code string, fallbackCode
 		if !ok {
 			return "", false
 		}
-		display := rec.display.dialect
-		if languageDisplay == "standard" {
-			display = rec.display.standard
+		if !strings.Contains(code, "-") {
+			return resolveStyled(rec.display, style, code)
 		}
-		if value, ok := resolveStyled(display, style, code); ok && (languageDisplay != "standard" || !strings.Contains(code, "-")) {
-			return value, true
+		dialect := languageDisplay != "standard"
+		if dialect {
+			if value, ok := resolveStyled(rec.display, style, code); ok {
+				return value, true
+			}
 		}
-		return resolveLanguage(tag, rec.localePattern, rec.localeSeparator, display, style, code, fallbackCode, languageDisplay != "standard")
+		return rec.composeLanguage(tag, style, code, fallbackCode, dialect)
 	case "region":
 		return resolveStyledForTag(territoryData(), tag, style, code)
 	case "script":
@@ -116,12 +118,9 @@ func resolveStyledForTag(byLocale map[string]styledNames, tag, style, code strin
 	return resolveStyled(s, style, code)
 }
 
-func resolveLanguage(tag, localePattern, localeSeparator string, display styledNames, style, code string, fallbackCode, dialect bool) (string, bool) {
+func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode, dialect bool) (string, bool) {
 	parts := strings.Split(code, "-")
-	if len(parts) == 1 {
-		return "", false
-	}
-	base, ok := resolveStyled(display, style, parts[0])
+	base, ok := resolveStyled(rec.display, style, parts[0])
 	if !ok {
 		if !fallbackCode {
 			return "", false
@@ -142,20 +141,20 @@ func resolveLanguage(tag, localePattern, localeSeparator string, display styledN
 	// A dialect row may consume the script and/or region. A standard name
 	// deliberately starts from the bare language and composes every component.
 	if dialect && script != "" && region != "" {
-		if value, found := resolveStyled(display, style, parts[0]+"-"+script+"-"+region); found {
+		if value, found := resolveStyled(rec.display, style, parts[0]+"-"+script+"-"+region); found {
 			base = value
 			script = ""
 			region = ""
 		}
 	}
 	if dialect && script != "" {
-		if value, found := resolveStyled(display, style, parts[0]+"-"+script); found {
+		if value, found := resolveStyled(rec.display, style, parts[0]+"-"+script); found {
 			base = value
 			script = ""
 		}
 	}
 	if dialect && region != "" {
-		if value, found := resolveStyled(display, style, parts[0]+"-"+region); found {
+		if value, found := resolveStyled(rec.display, style, parts[0]+"-"+region); found {
 			base = value
 			region = ""
 		}
@@ -193,13 +192,14 @@ func resolveLanguage(tag, localePattern, localeSeparator string, display styledN
 		return base, true
 	}
 	joined := components[0]
+	localeSeparator := rec.localeSeparator
 	if localeSeparator == "" {
 		localeSeparator = defaultLocaleSeparator
 	}
 	for _, part := range components[1:] {
 		joined = pattern.FormatIndexed(localeSeparator, joined, part)
 	}
-	return applyLocalePattern(localePattern, base, joined), true
+	return applyLocalePattern(rec.localePattern, base, joined), true
 }
 
 func applyLocalePattern(text, language, region string) string {

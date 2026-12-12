@@ -66,6 +66,49 @@ func BenchmarkDateTimeFormat_New(b *testing.B) {
 	}
 }
 
+func BenchmarkDateTimeFormat_Options(b *testing.B) {
+	hour := Options{Hour: new("numeric"), TimeZone: new("UTC")}
+	for _, tc := range []struct {
+		name string
+		tag  string
+		opts Options
+	}{
+		{"day-only", "en-US", Options{Day: new("numeric"), TimeZone: new("UTC")}},
+		{"styles", "en-US", Options{DateStyle: new("short"), TimeStyle: new("long"), TimeZone: new("America/New_York")}},
+		{"hour", "en", hour},
+		{"hour-extensions", "en-u-ca-gregory-hc-h23-nu-arab", hour},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			locales := intltest.LocaleList(b, tc.tag)
+			format, err := New(locales, tc.opts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Run("New", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := New(locales, tc.opts); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+			b.Run("FormatRange", func(b *testing.B) {
+				start := benchmarkDate()
+				end := start.AddDate(0, 1, 0)
+				if _, err := format.FormatRange(start, end); err != nil {
+					b.Fatal(err)
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := format.FormatRange(start, end); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		})
+	}
+}
+
 func benchmarkDateTimeFormat(b *testing.B) *DateTimeFormat {
 	b.Helper()
 

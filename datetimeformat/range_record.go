@@ -3,7 +3,6 @@ package datetimeformat
 import (
 	"strings"
 
-	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
 	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402dtf "github.com/agentable/go-intl/internal/ecma402/datetimeformat"
 	"github.com/agentable/go-intl/internal/pattern"
@@ -54,15 +53,17 @@ const (
 	rangePeriodFlexible
 )
 
-func newRangePatternRecord(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher, gregorian cldrdate.Gregorian) rangePatternRecord {
+func newRangePatternRecord(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher) rangePatternRecord {
+	gregorian := patterns.gregorian
 	record := rangePatternRecord{fallback: compileRangeFallbackProgram(gregorian.IntervalFallback)}
 	record.addDatePatterns(selected.dateFormat, gregorian.IntervalFormats)
 	record.addTimePatterns(selected.timeFormat, gregorian.IntervalFormats)
-	record.addDateFallbackPatterns(selected, patterns, formatMatcher, gregorian)
+	record.addDateFallbackPatterns(selected, patterns, formatMatcher)
 	return record
 }
 
-func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher, gregorian cldrdate.Gregorian) {
+func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher) {
+	gregorian := patterns.gregorian
 	if selected.kind == patternTime {
 		dateOptions := ecma402dtf.Options{
 			Year:  ecma402dtf.NumericNumeric,
@@ -84,20 +85,24 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 		}
 		return
 	}
-	if selected.kind != patternDateTime {
+	if selected.kind != patternDateTime && selected.dateFormat.Skeleton != "d" {
 		return
 	}
-	dateOptions := formatOptions(selected.dateFormat)
 	// Larger differences retain the missing smaller fields added for their fallbacks.
-	for field := dateRangeDay; ; field-- {
-		if addMissingDateRangeField(&dateOptions, field) {
-			if dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems); ok {
-				r.dateFallbacks[field] = compilePatternProgram(combineRangeEndpointPattern(selected.dateTime, dateFormat.Pattern, selected.time))
-			}
+	dateOptions := formatOptions(selected.dateFormat)
+	for _, field := range [...]dateRangeField{dateRangeDay, dateRangeMonth, dateRangeYear, dateRangeEra} {
+		if !addMissingDateRangeField(&dateOptions, field) {
+			continue
 		}
-		if field == dateRangeEra {
-			break
+		dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems)
+		if !ok {
+			continue
 		}
+		endpoint := dateFormat.Pattern
+		if selected.kind == patternDateTime {
+			endpoint = combineRangeEndpointPattern(selected.dateTime, endpoint, selected.time)
+		}
+		r.dateFallbacks[field] = compilePatternProgram(endpoint)
 	}
 }
 
@@ -197,6 +202,9 @@ func (r rangePatternRecord) dateRelation(start, end localTime) rangeRelation {
 			selected = program
 		}
 		if !dateRangeFieldEqual(dateRangeField(field), start, end) {
+			if selected == nil {
+				return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
+			}
 			return rangeRelation{program: selected}
 		}
 	}

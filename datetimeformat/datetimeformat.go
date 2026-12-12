@@ -17,7 +17,7 @@ import (
 type DateTimeFormat struct {
 	resolved   ResolvedOptions
 	cldrLoc    cldrdate.Locale
-	gregorian  cldrdate.Gregorian
+	gregorian  *cldrdate.Gregorian
 	location   *time.Location
 	uses24Hour bool
 	pattern    selectedPattern
@@ -49,8 +49,8 @@ func New(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	}
 	cfg = withDefaultDateFields(cfg)
 	hourCycle, hour12 := resolveHourCycle(cfg, resolution.hourCycle, resolution.locale.String())
-	cldrLoc, gregorian := resolveDateData(resolution.cldrLoc, cfg)
-	patterns := patternDataFor(cldrLoc, gregorian)
+	cldrLoc := resolution.cldrLoc
+	patterns := patternDataFor(cldrLoc)
 	numberingSystem := resolution.numberingSystem
 
 	resolved := ResolvedOptions{
@@ -78,10 +78,10 @@ func New(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	}
 
 	uses24Hour := resolvedUses24HourTime(resolved)
-	pattern := selectPattern(patterns, FormatMatcher(cfg.formatMatcher), resolved, uses24Hour, gregorian)
+	pattern := selectPattern(patterns, FormatMatcher(cfg.formatMatcher), resolved, uses24Hour)
 	pattern.applyResolvedComponents(&resolved)
 	uses24Hour = resolvedUses24HourTime(resolved)
-	pattern.rangeRecord = newRangePatternRecord(pattern, patterns, FormatMatcher(cfg.formatMatcher), gregorian)
+	pattern.rangeRecord = newRangePatternRecord(pattern, patterns, FormatMatcher(cfg.formatMatcher))
 	pattern.compilePrograms()
 	if resolved.FractionalSecondDigits != nil {
 		decimal := cldrnumber.Locale(cldrLoc).NumberSymbols(numberingSystem).Decimal
@@ -93,7 +93,7 @@ func New(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	return &DateTimeFormat{
 		resolved:   resolved,
 		cldrLoc:    cldrLoc,
-		gregorian:  gregorian,
+		gregorian:  patterns.gregorian,
 		location:   location,
 		uses24Hour: uses24Hour,
 		pattern:    pattern,
@@ -213,13 +213,6 @@ func hourCycleImpliesHour12(hourCycle HourCycle) *bool {
 	return nil
 }
 
-func resolveDateData(cldrLoc cldrdate.Locale, cfg config) (cldrdate.Locale, cldrdate.Gregorian) {
-	if !needsDateData(cfg) {
-		return cldrdate.Undefined, cldrdate.Gregorian{}
-	}
-	return cldrLoc, gregorianDataFor(cldrLoc)
-}
-
 func (f *DateTimeFormat) Format(t time.Time) (string, error) {
 	t, err := normalizeInstant(t, "value")
 	if err != nil {
@@ -238,19 +231,6 @@ func withDefaultDateFields(c config) config {
 	c.month = string(NumericMonthStyle)
 	c.day = string(NumericFieldStyle)
 	return c
-}
-
-func needsDateData(c config) bool {
-	if c.dayPeriod != "" || c.timeZoneName != "" || c.dateStyle != "" || c.timeStyle != "" || c.weekday != "" {
-		return true
-	}
-	if c.hour != "" || c.minute != "" || c.second != "" || c.hasFractionalSecondDigits {
-		return true
-	}
-	if c.era != "" || c.year != "" || c.month != "" || c.day != "" {
-		return true
-	}
-	return false
 }
 
 func twoDigit(value int) string {

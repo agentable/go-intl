@@ -1,6 +1,7 @@
 package currency
 
 import (
+	"sync"
 	"testing"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
@@ -29,6 +30,37 @@ func TestSupportedCodesDoesNotDecodeOtherBlobs(t *testing.T) {
 		testcontract.LoadProbe{Name: "names blob", Loaded: func() bool { return byLocale != nil }},
 		testcontract.LoadProbe{Name: "format blob", Loaded: func() bool { return formats != nil }},
 	)
+}
+
+func TestCurrencyNamesDecodeOnlyRequestedLocales(t *testing.T) {
+	t.Parallel()
+	if !testprocess.RunInFreshProcess(t, "GO_INTL_CURRENCY_LOCALE_SUBPROCESS") {
+		return
+	}
+	for i, tag := range []string{"en-US", "fr"} {
+		loc, ok := cldrlocale.ResolveLocale(tag)
+		if !ok {
+			t.Fatalf("missing %s locale", tag)
+		}
+		var wg sync.WaitGroup
+		for range 16 {
+			wg.Go(func() {
+				if CanonicalName(loc, "USD") == "" || Symbol(loc, "USD") == "" {
+					t.Errorf("missing USD name or symbol for %s", tag)
+				}
+			})
+		}
+		wg.Wait()
+		decoded := 0
+		for _, record := range byLocale {
+			if record.codes != nil {
+				decoded++
+			}
+		}
+		if decoded != i+1 {
+			t.Fatalf("decoded %d currency locales after %s, want %d", decoded, tag, i+1)
+		}
+	}
 }
 
 func TestSupportedCodesReturnsCopy(t *testing.T) {

@@ -4,8 +4,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/agentable/go-intl/internal/ecma402"
 )
 
 type listContext uint8
@@ -18,8 +16,8 @@ const (
 )
 
 type contextualListTemplate struct {
-	pattern   ecma402.Pattern
-	alternate ecma402.Pattern
+	pattern   listTemplate
+	alternate listTemplate
 	context   listContext
 }
 
@@ -42,11 +40,11 @@ func compileContextualListTemplate(text, dataLocale string) contextualListTempla
 	return template
 }
 
-func (p contextualListTemplate) forElement(next string) ecma402.Pattern {
+func (p *contextualListTemplate) forElement(next string) *listTemplate {
 	if p.context.matches(next) {
-		return p.alternate
+		return &p.alternate
 	}
-	return p.pattern
+	return &p.pattern
 }
 
 // These finite prefix rules mirror ICU listformatter.cpp's shouldChangeToE/U.

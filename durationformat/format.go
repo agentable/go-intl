@@ -100,21 +100,21 @@ func (f *DurationFormat) FormatToParts(duration Duration) ([]Part, error) {
 	if err != nil {
 		return nil, err
 	}
-	groups, err := f.partition(values, sign, loc)
+	groups, err := f.partition(values, sign)
 	if err != nil {
 		return nil, err
 	}
 	return durationListFormatParts(f.listFormatter, groups), nil
 }
 
-func (f *DurationFormat) partition(values *durationRecord, sign int, loc locale.Locale) ([][]Part, error) {
+func (f *DurationFormat) partition(values *durationRecord, sign int) ([][]Part, error) {
 	result := make([][]Part, 0, len(durationUnitSpecs))
-	signAvailable := true
 	for _, spec := range durationUnitSpecs[:] {
 		opt := f.unitOptions[spec.index]
+		negative := sign < 0 && len(result) == 0
 		switch opt.style {
 		case NumericUnitStyle, TwoDigitUnitStyle:
-			parts, err := f.formatNumericUnits(values, spec.index, sign, signAvailable, loc)
+			parts, err := f.formatNumericUnits(values, spec.index, negative)
 			if err != nil {
 				return nil, err
 			}
@@ -129,27 +129,18 @@ func (f *DurationFormat) partition(values *durationRecord, sign int, loc locale.
 				continue
 			}
 
-			pair := f.unitFormatters[spec.index]
-			negative := sign < 0 && signAvailable
-
 			if fractional {
 				text := values.decimalText(spec.index, negative)
 				if opt.display == AutoDisplay && (text == "0" || text == "-0") {
 					return result, nil
 				}
-				parts, err := pair.decimalParts(spec.formatUnit, spec.unit, text, signAvailable, loc)
+				parts, err := f.decimalParts(spec.index, spec.unit, text)
 				if err != nil {
 					return nil, err
 				}
-				result = append(result, parts)
-			} else {
-				parts := pair.parts(spec.formatUnit, integerValue(value, negative), signAvailable)
-				result = append(result, parts)
+				return append(result, parts), nil
 			}
-			signAvailable = false
-			if fractional {
-				return result, nil
-			}
+			result = append(result, f.numberParts(spec.index, integerValue(value, negative)))
 		case fractionalUnitStyle:
 			continue
 		}
@@ -157,7 +148,7 @@ func (f *DurationFormat) partition(values *durationRecord, sign int, loc locale.
 	return result, nil
 }
 
-func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIndex, sign int, signAvailable bool, loc locale.Locale) ([]Part, error) {
+func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIndex, negative bool) ([]Part, error) {
 	layout := durationNumericLayoutFor(values, f.unitOptions, first)
 
 	var out []Part
@@ -167,21 +158,19 @@ func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIn
 			out = append(out, Part{Type: PartLiteral, Value: f.separator})
 		}
 
+		showMinus := negative && i == 0
 		if index != secondsIndex {
-			spec := durationUnitSpecs[index]
-			numericValue := integerValue(values.value(index), sign < 0 && signAvailable)
-			parts := f.unitFormatters[index].parts(spec.formatUnit, numericValue, signAvailable)
+			numericValue := integerValue(values.value(index), showMinus)
+			parts := f.numberParts(index, numericValue)
 			out = append(out, parts...)
-			signAvailable = false
 			continue
 		}
-		seconds := values.decimalText(secondsIndex, sign < 0 && signAvailable)
-		parts, err := f.unitFormatters[index].decimalParts(Second, string(Second), seconds, signAvailable, loc)
+		seconds := values.decimalText(secondsIndex, showMinus)
+		parts, err := f.decimalParts(index, string(Second), seconds)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, parts...)
-		signAvailable = false
 	}
 	return out, nil
 }
@@ -235,20 +224,12 @@ func durationUnitShown(value *big.Int, display Display) bool {
 	return display == AlwaysDisplay || value.Sign() != 0
 }
 
-func (pair numberFormatters) parts(unit Unit, value numberformat.Value, showSign bool) []Part {
-	formatter := pair.signHidden
-	if showSign {
-		formatter = pair.signVisible
-	}
-	return durationNumberParts(unit, formatter.FormatToParts(value))
-}
-
-func (pair numberFormatters) decimalParts(unit Unit, field, text string, showSign bool, loc locale.Locale) ([]Part, error) {
+func (f *DurationFormat) decimalParts(index unitIndex, field, text string) ([]Part, error) {
 	numericValue, err := numberformat.ParseValue(text)
 	if err != nil {
-		return nil, invalidValue(field, text, expectedDurationUnitValue, loc)
+		return nil, invalidValue(field, text, expectedDurationUnitValue, f.resolved.Locale)
 	}
-	return pair.parts(unit, numericValue, showSign), nil
+	return f.numberParts(index, numericValue), nil
 }
 
 func durationListFormatParts(formatter *listformat.ListFormat, groups [][]Part) []Part {
@@ -330,7 +311,9 @@ func leftPadString(value string, width int) string {
 	return strings.Repeat("0", width-len(value)) + value
 }
 
-func durationNumberParts(unit Unit, parts []numberformat.Part) []Part {
+func (f *DurationFormat) numberParts(index unitIndex, value numberformat.Value) []Part {
+	unit := durationUnitSpecs[index].formatUnit
+	parts := f.unitFormatters[index].FormatToParts(value)
 	out := make([]Part, len(parts))
 	for i, part := range parts {
 		out[i] = Part{Type: PartType(part.Type), Value: part.Value, Unit: unit}

@@ -218,7 +218,7 @@ func TestCompileFieldsFallsBackToLongStyle(t *testing.T) {
 	if !ok {
 		t.Fatal("compileFields(short) omitted day field with long fallback data")
 	}
-	parts := patternParts(field.future.pattern(pluralrules.One), Day, []numberformat.Part{
+	parts := patternParts(field.future[pluralrules.One], Day, []numberformat.Part{
 		{Type: numberformat.PartInteger, Value: "1"},
 	})
 	if got := partsText(parts); got != "in 1 day" {
@@ -238,7 +238,7 @@ func TestCompilePatternSetFallsBackToOther(t *testing.T) {
 	if len(patterns[pluralrules.One]) == 0 {
 		t.Fatal("compilePatternSet left missing one category empty; want constructor-time other fallback")
 	}
-	parts := patternParts(patterns.pattern(pluralrules.One), Day, []numberformat.Part{
+	parts := patternParts(patterns[pluralrules.One], Day, []numberformat.Part{
 		{Type: numberformat.PartInteger, Value: "1"},
 	})
 	if got := partsText(parts); got != "in 1 days" {
@@ -672,13 +672,14 @@ func TestRelativeTimeFormatErrors(t *testing.T) {
 	if _, err := format.FormatToParts(Uint(1), Unit("bad")); !errors.Is(err, intlerr.ErrInvalidValue) {
 		t.Fatalf("FormatToParts(invalid unit) error = %v, want intlerr.ErrInvalidValue", err)
 	}
-	if _, err := format.FormatToParts(Float(math.Inf(1)), Day); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+	// Non-finite numbers take precedence over an invalid unit in both projections.
+	if _, err := format.FormatToParts(Float(math.Inf(1)), "bad"); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
 		t.Fatalf("FormatToParts(+Inf) error = %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", err)
 	} else {
 		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "relativetimeformat", "value", "+Inf", format.ResolvedOptions().Locale.String())
 		testcontract.AssertErrorExpected(t, err, "a finite numeric value")
 	}
-	if _, err := format.Format(Float(math.NaN()), Day); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+	if _, err := format.Format(Float(math.NaN()), "bad"); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
 		t.Fatalf("Format(NaN) error = %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", err)
 	} else {
 		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "relativetimeformat", "value", "NaN", format.ResolvedOptions().Locale.String())

@@ -48,8 +48,8 @@ func TestLanguageMatchingDistance(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			maxDesired := cldrlocale.Maximize(tc.desired)
-			maxSupported := cldrlocale.Maximize(tc.supported)
+			maxDesired := parseLanguageScriptRegion(cldrlocale.Maximize(tc.desired))
+			maxSupported := parseLanguageScriptRegion(cldrlocale.Maximize(tc.supported))
 			got := profile.distance(maxDesired, maxSupported)
 			if got != tc.want {
 				t.Fatalf("distance(%q -> %q, %q -> %q) = %d, want %d; paradigms=%v/%v", tc.desired, maxDesired, tc.supported, maxSupported, got, tc.want, profile.paradigms[maxDesired], profile.paradigms[maxSupported])
@@ -78,6 +78,19 @@ func TestLanguageMatchingThresholdRejectsDistantLocale(t *testing.T) {
 	}
 }
 
+func TestParadigmWithVariantDoesNotFavorBareRegion(t *testing.T) {
+	t.Parallel()
+	m := NewExactMatcher([]string{"en-AU", "en-GB"}, func(tag string) string {
+		if tag == "en" {
+			return "en-Latn-AU-fonipa"
+		}
+		return cldrlocale.Maximize(tag)
+	})
+	if got := m.Match([]string{"en-IN"}, "", AlgorithmBestFit); got.Locale != "en-GB" {
+		t.Fatalf("best fit en-IN = %#v, want en-GB", got)
+	}
+}
+
 func BenchmarkCompileLanguageMatchingProfile(b *testing.B) {
 	for b.Loop() {
 		_ = compileLanguageMatchingProfile(defaultLanguageMatchingProfile(), cldrlocale.Maximize)
@@ -86,8 +99,8 @@ func BenchmarkCompileLanguageMatchingProfile(b *testing.B) {
 
 func BenchmarkLanguageMatchingDistance(b *testing.B) {
 	matcher := NewMatcher([]string{"en", "nb", "de", "zh", "es"}, cldrlocale.Maximize)
-	maxDesired := matcher.maximize("gsw")
-	maxSupported := matcher.maximize("de")
+	maxDesired := parseLanguageScriptRegion(matcher.maximize("gsw"))
+	maxSupported := parseLanguageScriptRegion(matcher.maximize("de"))
 	_ = matcher.distanceProfile.distance(maxDesired, maxSupported)
 	b.ResetTimer()
 	for b.Loop() {

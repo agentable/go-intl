@@ -8,26 +8,8 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 )
 
-// encodeCurrencies renders the const-only payload for the currency domain. It
-// emits a private _data string table plus four independent blobs, each
-// prefixed by its record count:
-//
-//   - _currencyFractionBlob:  the locale-independent fraction table, sorted by
-//     ISO code. Each record is a code StringRef followed by one default-digits
-//     uvarint. Used by CurrencyDigits.
-//   - _currencyNamesBlob:     per-locale display/canonical/symbol/narrow data.
-//     Locale indices are written as a sorted delta stream; each locale carries a
-//     sorted code map whose values are a display string-map plus the three
-//     scalar StringRefs. The decoder rebuilds the runtime
-//     map[Locale]map[string]currencyNames.
-//   - _currencySupportedBlob: the supported ISO 4217 codes in sorted order, a
-//     narrow index so SupportedCodes never decodes the fraction or names blobs.
-//   - _currencyFormatBlob: sparse per-locale currency-specific pattern and
-//     separator overrides, decoded independently of names and fractions.
-//
-// The fraction and names blobs ride independent sync.Once gates in decode.go,
-// so a CurrencyDigits call never forces the (much larger) names decode and vice
-// versa.
+// encodeCurrencies indexes localized names by offset and length. Fractions,
+// supported codes and sparse format overrides each have an independent blob.
 func encodeCurrencies(input RuntimeInput, table *StringTable) ([]byte, error) {
 	data := input.Currencies
 	localeIndex := localeIndexMap(input.Locales)
@@ -37,10 +19,12 @@ func encodeCurrencies(input RuntimeInput, table *StringTable) ([]byte, error) {
 		appendCurrencyFraction(&fractions, f)
 	})
 
-	var names blobEncoder
+	var names, namesIndex blobEncoder
 	locales := sortedLocaleKeys(data.Currencies)
-	if err := names.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
+	if err := namesIndex.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
+		start := len(names.bytes())
 		encodeCurrencyNames(&names, data.Currencies[locale], table)
+		namesIndex.appendStringRef(StringRef{start: uint32(start), length: uint32(len(names.bytes()) - start)})
 	}); err != nil {
 		return nil, err
 	}
@@ -74,6 +58,7 @@ func encodeCurrencies(input RuntimeInput, table *StringTable) ([]byte, error) {
 
 	return renderPayloadFile("currency", table,
 		payloadBlob{"_currencyFractionBlob", fractions.bytes()},
+		payloadBlob{"_currencyNamesIndexBlob", namesIndex.bytes()},
 		payloadBlob{"_currencyNamesBlob", names.bytes()},
 		payloadBlob{"_currencySupportedBlob", supported.bytes()},
 		payloadBlob{"_currencyFormatBlob", overrides.bytes()},

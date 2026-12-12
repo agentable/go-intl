@@ -5,9 +5,101 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 )
 
-type languageAliasRecord struct{ from, to string }
+type languageAliasRecord struct {
+	from, to string
+	once     sync.Once
+	rule     *languageAlias
+}
+
+type languageAlias struct {
+	from, to aliasSubtags
+	score    int
+}
+
+type aliasSubtags struct {
+	lang, script, region string
+	variants             []string
+}
+
+func splitAlias(tag Tag) aliasSubtags {
+	lang, script, region := Parts(tag)
+	return aliasSubtags{lang, script, region, VariantSubtags(tag)}
+}
+
+func (record *languageAliasRecord) compile() {
+	// CLDR also lists legacy aliases outside the Unicode language ID grammar.
+	parts := strings.Split(record.from, "-")
+	if unicodeLanguageIDLength(parts) != len(parts) {
+		return
+	}
+	from := splitAlias(Tag(record.from))
+	// Rank by subtag count, breaking ties by language, script, then region.
+	score := len(from.variants) * 16
+	if from.lang != "und" {
+		score += 24
+	}
+	if from.script != "" {
+		score += 20
+	}
+	if from.region != "" {
+		score += 18
+	}
+	record.rule = &languageAlias{from: from, to: splitAlias(Tag(record.to)), score: score}
+}
+
+// Skip the wildcard group for ordinary IDs when every rule needs a variant.
+var wildcardAliasesNeedVariant = func() bool {
+	records := languageAliases["und"]
+	for i := range records {
+		if len(VariantSubtags(Tag(records[i].from))) == 0 {
+			return false
+		}
+	}
+	return true
+}()
+
+func bestLanguageAlias(lang, script, region string, variants []string) *languageAlias {
+	var best *languageAliasRecord
+	for _, group := range []string{lang, "und"} {
+		if group == "und" && len(variants) == 0 && wildcardAliasesNeedVariant {
+			break
+		}
+		records := languageAliases[group]
+		for i := range records {
+			record := &records[i]
+			record.once.Do(record.compile)
+			rule := record.rule
+			if rule == nil || !rule.from.matches(script, region, variants) {
+				continue
+			}
+			if best == nil || rule.score > best.rule.score || rule.score == best.rule.score && record.from < best.from {
+				best = record
+			}
+		}
+		if group == "und" {
+			break
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return best.rule
+}
+
+func (from aliasSubtags) matches(script, region string, variants []string) bool {
+	if from.script != "" && from.script != script || from.region != "" && from.region != region {
+		return false
+	}
+	for _, variant := range from.variants {
+		if !slices.Contains(variants, variant) {
+			return false
+		}
+	}
+	return true
+}
 
 var ErrInvalidLanguageTag = errors.New("invalid Unicode language tag")
 
@@ -217,63 +309,18 @@ func canonicalLanguageID(parts []string, maximize SubtagMaximizer) (string, erro
 			return "", ErrInvalidLanguageTag
 		}
 		seen[before] = true
-		// Prefer the most specific matching CLDR language alias, including und rules.
-		best := languageAliasRecord{}
-		bestScore := -1
-		for _, group := range []string{lang, "und"} {
-			for _, rule := range languageAliases[group] {
-				from := rule.from
-				p := strings.Split(from, "-")
-				if unicodeLanguageIDLength(p) != len(p) {
-					continue
-				}
-				l, s, r := Parts(Tag(from))
-				vs := VariantSubtags(Tag(from))
-				if l != "und" && l != lang || s != "" && s != script || r != "" && r != region {
-					continue
-				}
-				matches := true
-				for _, v := range vs {
-					if !slices.Contains(variants, v) {
-						matches = false
-						break
-					}
-				}
-				if !matches {
-					continue
-				}
-				// Count specificity first, then language/script/region presence.
-				score := len(vs) * 16
-				if l != "und" {
-					score += 24
-				}
-				if s != "" {
-					score += 20
-				}
-				if r != "" {
-					score += 18
-				}
-				if score > bestScore || score == bestScore && from < best.from {
-					best = rule
-					bestScore = score
-				}
+		if best := bestLanguageAlias(lang, script, region, variants); best != nil {
+			if best.from.lang != "und" || lang == "und" {
+				lang = best.to.lang
 			}
-		}
-		if best.from != "" {
-			l, s, r := Parts(Tag(best.from))
-			rl, rs, rr := Parts(Tag(best.to))
-			if l != "und" || lang == "und" {
-				lang = rl
+			if best.from.script != "" || script == "" {
+				script = best.to.script
 			}
-			if s != "" || script == "" {
-				script = rs
+			if best.from.region != "" || region == "" {
+				region = best.to.region
 			}
-			if r != "" || region == "" {
-				region = rr
-			}
-			remove := VariantSubtags(Tag(best.from))
-			variants = slices.DeleteFunc(variants, func(v string) bool { return slices.Contains(remove, v) })
-			for _, v := range VariantSubtags(Tag(best.to)) {
+			variants = slices.DeleteFunc(variants, func(v string) bool { return slices.Contains(best.from.variants, v) })
+			for _, v := range best.to.variants {
 				if !slices.Contains(variants, v) {
 					variants = append(variants, v)
 				}

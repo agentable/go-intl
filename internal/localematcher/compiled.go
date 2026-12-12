@@ -12,7 +12,7 @@ const derivedFallbackDistancePenalty = 80
 // supported locale data.
 type Matcher struct {
 	supported             []string
-	maximized             []string
+	maximized             []languageScriptRegion
 	derived               []bool
 	exact                 map[string]string
 	dataLocaleByAvailable map[string]string
@@ -39,7 +39,7 @@ func NewMatcher(supported []string, maximizer Maximizer) *Matcher {
 func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 	m := &Matcher{
 		supported:             make([]string, len(available)),
-		maximized:             make([]string, len(available)),
+		maximized:             make([]languageScriptRegion, len(available)),
 		derived:               make([]bool, len(available)),
 		exact:                 make(map[string]string, len(available)),
 		dataLocaleByAvailable: make(map[string]string, len(available)),
@@ -51,7 +51,7 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
 		maximizedLocale := m.maximizer(noExtensionLocale)
 		m.supported[i] = loc.locale
-		m.maximized[i] = maximizedLocale
+		m.maximized[i] = parseLanguageScriptRegion(maximizedLocale)
 		m.derived[i] = loc.derived
 		m.exact[noExtensionLocale] = loc.locale
 		m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
@@ -190,7 +190,7 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 
 	lowestDistance = math.MaxInt
 	for i := range requested {
-		maximizedDesired := maximizedRequested[i]
+		maximizedDesired := parseLanguageScriptRegion(maximizedRequested[i])
 		for j, supportedLocale := range m.supported {
 			distance := m.distanceProfile.distance(maximizedDesired, m.maximized[j]) + i*40
 			if m.derived[j] {

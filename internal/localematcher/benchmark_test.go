@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
+	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 )
 
 func BenchmarkMatcherRequests(b *testing.B) {
@@ -26,4 +27,24 @@ func BenchmarkMatcherRequests(b *testing.B) {
 			}
 		})
 	}
+}
+
+func BenchmarkNumberLocaleMatcher(b *testing.B) {
+	supported := cldrnumber.SupportedLocales()
+	b.Run("new", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			NewMatcher(supported, cldrlocale.Maximize)
+		}
+	})
+	b.Run("best-fit", func(b *testing.B) {
+		matcher := NewMatcher(supported, cldrlocale.Maximize)
+		requests := [...]string{"gsw-CH", "nn-NO", "yue-HK", "en-IN"}
+		i := 0
+		b.ReportAllocs()
+		for b.Loop() {
+			matcher.Match([]string{requests[i%len(requests)]}, "en", AlgorithmBestFit)
+			i++
+		}
+	})
 }

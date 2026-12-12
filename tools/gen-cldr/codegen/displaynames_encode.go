@@ -3,15 +3,15 @@ package codegen
 import "github.com/agentable/go-intl/tools/gen-cldr/cldr"
 
 // encodeDisplayNames renders the const-only payload for the displaynames domain.
-// It emits a private _data string table plus six independent blobs, each split
+// It emits a private _data string table plus seven independent blobs, each split
 // along an accessor-reachable boundary so that importing displaynames and
 // querying only one kind never decodes the others:
 //
-//   - _dnLanguageBlob:      per-locale language display names (dialect and
-//     standard, each long/short/narrow) plus the locale pattern, which the
-//     language accessor uses when composing language-with-region names.
+//   - _dnLanguageBlob:      language names shared by both display modes, plus
+//     the locale pattern and separator used to compose qualifiers.
 //   - _dnTerritoryBlob:     per-locale region display names (long/short/narrow).
 //   - _dnScriptBlob:        per-locale script display names.
+//   - _dnVariantBlob:       per-locale variant display names.
 //   - _dnCalendarBlob:      per-locale calendar display names.
 //   - _dnDateTimeFieldBlob: per-locale date-time-field display names.
 //   - _dnSupportedBlob:     the supported locale tags in sorted order, a narrow
@@ -65,8 +65,7 @@ func encodeStyledLocales(table *StringTable, pick func(cldr.DisplayNames) cldr.S
 }
 
 func encodeLanguageDisplayNames(e *blobEncoder, d cldr.DisplayNames, table *StringTable) {
-	encodeStyledNames(e, d.Languages.Dialect, table)
-	encodeStyledNames(e, d.Languages.Standard, table)
+	encodeStyledNames(e, d.Languages, table)
 	e.appendStringRef(table.Add(d.LocalePattern))
 	e.appendStringRef(table.Add(d.LocaleSeparator))
 }

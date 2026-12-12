@@ -81,38 +81,35 @@ func TestUnsignedRoundingMode(t *testing.T) {
 	}
 }
 
-func TestApplyUnsignedRoundingMode(t *testing.T) {
+func TestUnsignedRoundingBoundaries(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name string
 		x    string
-		r1   string
-		r2   string
+		step int
 		mode RoundingMode
 		want string
 	}{
-		{name: "x equals lower", x: "1", r1: "1", r2: "2", mode: RoundTrunc, want: "1"},
-		{name: "x equals upper", x: "2", r1: "1", r2: "2", mode: RoundTrunc, want: "2"},
-		{name: "same boundaries", x: "1", r1: "1", r2: "1", mode: RoundExpand, want: "1"},
-		{name: "zero chooses lower", x: "1", r1: "0", r2: "2", mode: RoundTrunc, want: "0"},
-		{name: "infinity chooses upper", x: "1", r1: "0", r2: "2", mode: RoundExpand, want: "2"},
-		{name: "closer lower", x: "1", r1: "0", r2: "4", mode: RoundHalfExpand, want: "0"},
-		{name: "closer upper", x: "3", r1: "0", r2: "4", mode: RoundHalfExpand, want: "4"},
-		{name: "tie half trunc", x: "1", r1: "0", r2: "2", mode: RoundHalfTrunc, want: "0"},
-		{name: "tie half expand", x: "1", r1: "0", r2: "2", mode: RoundHalfExpand, want: "2"},
-		{name: "tie half even lower", x: "1", r1: "0", r2: "2", mode: RoundHalfEven, want: "0"},
-		{name: "tie half even upper", x: "2", r1: "1", r2: "3", mode: RoundHalfEven, want: "3"},
+		{name: "exact zero", x: "0.000", step: 2, mode: RoundExpand, want: "0"},
+		{name: "exact trunc", x: "2", step: 2, mode: RoundTrunc, want: "2"},
+		{name: "exact expand", x: "2", step: 2, mode: RoundExpand, want: "2"},
+		{name: "zero chooses lower", x: "1", step: 2, mode: RoundTrunc, want: "0"},
+		{name: "infinity chooses upper", x: "1", step: 2, mode: RoundExpand, want: "2"},
+		{name: "closer lower", x: "1", step: 5, mode: RoundHalfExpand, want: "0"},
+		{name: "closer upper", x: "3", step: 5, mode: RoundHalfExpand, want: "5"},
+		{name: "tie half trunc", x: "1", step: 2, mode: RoundHalfTrunc, want: "0"},
+		{name: "tie half expand", x: "1", step: 2, mode: RoundHalfExpand, want: "2"},
+		{name: "tie half even lower", x: "1", step: 2, mode: RoundHalfEven, want: "0"},
+		{name: "tie half even upper", x: "3", step: 2, mode: RoundHalfEven, want: "4"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			x := mustParseDecimal(t, tc.x)
-			r1 := mustParseDecimal(t, tc.r1)
-			r2 := mustParseDecimal(t, tc.r2)
-			got := ApplyUnsignedRoundingMode(x, r1, r2, tc.mode)
+			got := QuantizeToIncrement(x, tc.step, 0, tc.mode)
 			if got.String() != tc.want {
-				t.Fatalf("ApplyUnsignedRoundingMode() = %q, want %q", got.String(), tc.want)
+				t.Fatalf("QuantizeToIncrement() = %q, want %q", got.String(), tc.want)
 			}
 		})
 	}
