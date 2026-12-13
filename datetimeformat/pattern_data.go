@@ -124,15 +124,20 @@ func filterFormats(formats []ecma402dtf.Formats, keep func(ecma402dtf.Formats) b
 func appendFractionalSecondCandidates(formats []ecma402dtf.Formats, digits int) []ecma402dtf.Formats {
 	out := make([]ecma402dtf.Formats, 0, len(formats)*2)
 	out = append(out, formats...)
+	field := strings.Repeat("S", digits)
 	for _, format := range formats {
 		if format.Second == "" || format.FractionalSecondDigits != 0 {
 			continue
 		}
 		withFraction := format
-		withFraction.Skeleton += strings.Repeat("S", digits)
+		withFraction.Skeleton += field
 		withFraction.Pattern = insertFractionalSecondField(format.Pattern, digits)
 		withFraction.FractionalSecondDigits = digits
 		out = append(out, withFraction)
+	}
+	// Basic matching keeps the selected width. The base candidates already include S.
+	if digits > 1 {
+		out = append(out, ecma402dtf.Parse(field, field, nil, ""))
 	}
 	return out
 }

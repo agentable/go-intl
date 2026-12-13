@@ -17,7 +17,7 @@ import (
 func Example_errorKind() {
 	_, err := numberformat.New(mustLocaleList("en-US"), numberformat.Options{
 		Style:    gointl.String(numberformat.CurrencyStyle),
-		Currency: gointl.String("US"), // not a 3-letter ISO 4217 code
+		Currency: new("US"), // not a 3-letter ISO 4217 code
 	})
 
 	if intlErr, ok := errors.AsType[*gointl.Error](err); ok {
@@ -48,7 +48,7 @@ func Example_getCanonicalLocales() {
 func Example_numberFormat() {
 	format, err := numberformat.New(mustLocaleList("en-US"), numberformat.Options{
 		Style:    gointl.String(numberformat.CurrencyStyle),
-		Currency: gointl.String("USD"),
+		Currency: new("USD"),
 	})
 	if err != nil {
 		panic(err)
@@ -61,10 +61,10 @@ func Example_numberFormat() {
 
 func Example_dateTimeFormat() {
 	format, err := datetimeformat.New(mustLocaleList("en-US"), datetimeformat.Options{
-		Year:     gointl.String(string(datetimeformat.NumericFieldStyle)),
-		Month:    gointl.String(string(datetimeformat.ShortMonthStyle)),
-		Day:      gointl.String(string(datetimeformat.NumericFieldStyle)),
-		TimeZone: gointl.String("UTC"),
+		Year:     gointl.String(datetimeformat.NumericFieldStyle),
+		Month:    gointl.String(datetimeformat.ShortMonthStyle),
+		Day:      gointl.String(datetimeformat.NumericFieldStyle),
+		TimeZone: new("UTC"),
 	})
 	if err != nil {
 		panic(err)
@@ -82,7 +82,7 @@ func Example_dateTimeFormat() {
 func Example_directFormatter() {
 	format, err := numberformat.New(mustLocaleList("en-US"), numberformat.Options{
 		Style:    gointl.String(numberformat.CurrencyStyle),
-		Currency: gointl.String("EUR"),
+		Currency: new("EUR"),
 	})
 	if err != nil {
 		panic(err)

@@ -237,6 +237,31 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 	}
 }
 
+func TestDurationFormatNanosecondsAtInt64Boundary(t *testing.T) {
+	t.Parallel()
+	f, err := New(intltest.LocaleList(t, "en-US"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const magnitude = "9,223,372,036,854,775,808 ns"
+	for _, tc := range []struct {
+		duration Duration
+		want     string
+	}{
+		{Duration{Nanoseconds: 1 << 63}, magnitude},
+		{Duration{Nanoseconds: -1 << 63}, "-" + magnitude},
+		{Duration{Seconds: -1, Nanoseconds: -1 << 63}, "-1 sec, " + magnitude},
+	} {
+		if got, err := f.Format(tc.duration); err != nil || got != tc.want {
+			t.Errorf("Format(%+v) = %q, %v, want %q", tc.duration, got, err, tc.want)
+		}
+		parts, err := f.FormatToParts(tc.duration)
+		if err != nil || durationPartsText(parts) != tc.want || parts[len(parts)-1].Unit != Nanosecond {
+			t.Errorf("FormatToParts(%+v) = %v, %v, want %q", tc.duration, parts, err, tc.want)
+		}
+	}
+}
+
 func TestDurationFormatRejectsEveryUnitBeyondItsPublicLimit(t *testing.T) {
 	t.Parallel()
 

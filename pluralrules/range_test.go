@@ -44,6 +44,18 @@ func TestPluralRulesSelectRange(t *testing.T) {
 	}
 }
 
+func TestPluralRulesSelectRangeFractionalEndpoint(t *testing.T) {
+	t.Parallel()
+
+	rules, err := New(intltest.LocaleList(t, "ar"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRangeCategory(rules.SelectRange(Int(3), Float(3.5))); got != Other {
+		t.Fatalf("SelectRange(3, 3.5) = %s, want other", got)
+	}
+}
+
 func TestPluralRulesSelectRangeDecimal(t *testing.T) {
 	t.Parallel()
 

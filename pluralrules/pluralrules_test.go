@@ -69,6 +69,31 @@ func TestPluralRulesSelectCardinal(t *testing.T) {
 	}
 }
 
+func TestPluralRulesIntegerRanges(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		tag  string
+		opts Options
+		in   float64
+		want Category
+	}{
+		{"ar", Options{}, 3.5, Other},
+		{"ar", Options{}, 103.5, Other},
+		{"ar", Options{MinimumFractionDigits: new(1)}, 3, Few},
+		{"ar", Options{MaximumFractionDigits: new(0)}, 3.5, Few},
+		{"ne", Options{Type: stringPtr(Ordinal)}, 1.5, Other},
+	} {
+		rules, err := New(intltest.LocaleList(t, tc.tag), tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rules.Select(Float(tc.in)); got != tc.want {
+			t.Errorf("%s Select(%g) = %s, want %s", tc.tag, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestPluralRulesSelectOrdinal(t *testing.T) {
 	t.Parallel()
 

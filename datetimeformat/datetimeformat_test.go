@@ -1103,6 +1103,68 @@ func TestDateTimeFormatFractionalSecondPartWidthsAndNumberingSystem(t *testing.T
 	}
 }
 
+func TestStandaloneFractionalSecond(t *testing.T) {
+	t.Parallel()
+
+	for _, matcher := range []string{"basic", "best fit"} {
+		for _, tc := range []struct {
+			tag    string
+			digits int
+			millis int64
+			want   string
+		}{
+			{"en-US", 1, 123, "1"},
+			{"en-US", 2, 123, "12"},
+			{"en-US", 3, 123, "123"},
+			{"en-u-nu-arab", 3, 56, "٠٥٦"},
+		} {
+			t.Run(matcher+"/"+tc.want, func(t *testing.T) {
+				t.Parallel()
+				f, err := New(intltest.LocaleList(t, tc.tag), Options{
+					FormatMatcher: &matcher, TimeZone: new("UTC"), FractionalSecondDigits: &tc.digits,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				instant := time.UnixMilli(tc.millis)
+				if got := mustDateFormat(t, f, instant); got != tc.want {
+					t.Errorf("Format() = %q, want %q", got, tc.want)
+				}
+				if got := ecma402.ResolvedScalarValue(f.ResolvedOptions().FractionalSecondDigits); got != tc.digits {
+					t.Errorf("fractionalSecondDigits = %d, want %d", got, tc.digits)
+				}
+				want := []Part{{Type: PartFractionalSecond, Value: tc.want}}
+				if got := mustDateFormatToParts(t, f, instant); !reflect.DeepEqual(got, want) {
+					t.Errorf("FormatToParts() = %v, want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestStandaloneFractionalSecondRange(t *testing.T) {
+	t.Parallel()
+	f, err := New(intltest.LocaleList(t, "en-US"), Options{
+		FormatMatcher: new("basic"), TimeZone: new("UTC"), FractionalSecondDigits: new(3),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, end := time.UnixMilli(123), time.UnixMilli(124)
+	parts := mustDateFormatRangeToParts(t, f, start, end)
+	want := []RangePart{
+		{Type: PartFractionalSecond, Value: "123", Source: SourceStartRange},
+		{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared},
+		{Type: PartFractionalSecond, Value: "124", Source: SourceEndRange},
+	}
+	if !reflect.DeepEqual(parts, want) {
+		t.Fatalf("FormatRangeToParts() = %v, want %v", parts, want)
+	}
+	if got := mustDateFormatRange(t, f, start, end); got != joinRangePartValues(parts) {
+		t.Fatalf("FormatRange() = %q, parts = %v", got, parts)
+	}
+}
+
 func TestDateTimeFormatRangeFractionalSecondPartUsesECMA402Type(t *testing.T) {
 	t.Parallel()
 

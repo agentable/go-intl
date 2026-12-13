@@ -115,8 +115,8 @@ func (l Locale) GetWeekInfo() WeekInfo {
 	start, end := cldrlocale.Weekend(region)
 	weekend := weekdaysBetween(start, end)
 	first := cldrlocale.FirstDayOfWeek(region)
-	if day, ok := weekdayFromString(l.ext.keywords["fw"]); ok {
-		first = day
+	if day := slices.Index(weekdayTypes[:], l.ext.keywords["fw"]); day >= 0 {
+		first = time.Weekday(day)
 	}
 	return WeekInfo{FirstDay: first, Weekend: weekend}
 }
@@ -178,26 +178,6 @@ func weekdaysBetween(start, end time.Weekday) []time.Weekday {
 		weekend = append(weekend, day)
 	}
 	return weekend
-}
-
-func weekdayFromString(s string) (time.Weekday, bool) {
-	switch s {
-	case "sun", "7":
-		return time.Sunday, true
-	case "mon", "1":
-		return time.Monday, true
-	case "tue", "2":
-		return time.Tuesday, true
-	case "wed", "3":
-		return time.Wednesday, true
-	case "thu", "4":
-		return time.Thursday, true
-	case "fri", "5":
-		return time.Friday, true
-	case "sat", "6":
-		return time.Saturday, true
-	}
-	return 0, false
 }
 
 func weekdayNumber(day time.Weekday) int {

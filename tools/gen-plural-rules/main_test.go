@@ -344,7 +344,9 @@ func TestCompileCondition(t *testing.T) {
 	}{
 		{in: "i = 1 and v = 0", want: "o.I.Equal(1) && o.V == 0"},
 		{in: "i % 10 = 2..4 and i % 100 != 12..14", want: "o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14)"},
-		{in: "n % 100 = 3..10", want: "o.N.Mod(100).Between(3, 10)"},
+		{in: "n % 100 = 3..10", want: "(o.W == 0 && o.N.Mod(100).Between(3, 10))"},
+		{in: "n = 1..4,6", want: "(o.W == 0 && (o.N.Between(1, 4) || o.N.Equal(6)))"},
+		{in: "n % 100 != 3..10,12", want: "(o.W != 0 || o.N.Mod(100).OutsideRange(3, 10) && o.N.Mod(100).NotEqual(12))"},
 	}
 	for _, tc := range tests {
 		got, err := compileCondition(tc.in)

@@ -36,7 +36,7 @@ func main() {
 
 	prices, err := numberformat.New(locales, numberformat.Options{
 		Style:    option.String(numberformat.CurrencyStyle),
-		Currency: option.String("USD"),
+		Currency: new("USD"),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -44,7 +44,7 @@ func main() {
 
 	dates, err := datetimeformat.New(locales, datetimeformat.Options{
 		DateStyle: option.String(datetimeformat.LongStyle),
-		TimeZone:  option.String("America/New_York"),
+		TimeZone:  new("America/New_York"),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -67,6 +67,32 @@ May 8, 2026
 ```
 
 Use `numberformat.ParseValue` for exact base-10 text and `FormatToParts` when the UI needs separate currency, integer, and fraction spans. For the locale actually used, inspect the formatter's `ResolvedOptions()`. A formatter's `SupportedLocalesOf` reports what its bundled data can serve.
+
+## Match a TypeScript number format
+
+To print a whole quantity without thousands separators, use the same options as the storefront.
+
+```ts
+const quantity = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 0, useGrouping: false,
+})
+quantity.format(1234.5) // "1235"
+```
+
+Reuse `locales` from the receipt example. Use `new` for literals and `option.String` for typed string constants.
+
+```go
+quantity, err := numberformat.New(locales, numberformat.Options{
+	MaximumFractionDigits: new(0),
+	UseGrouping:           option.String(numberformat.UseGroupingFalse),
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(quantity.Format(numberformat.Float(1234.5))) // 1235
+```
+
+Omitting `MaximumFractionDigits` keeps the fraction and prints `1234.5`. If the storefront sends the string `"false"` or `"true"`, omit `UseGrouping` to keep the notation's default. Boolean `true` maps to `numberformat.UseGroupingAlways`.
 
 ## Add localized receipt details
 

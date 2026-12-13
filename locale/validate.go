@@ -79,30 +79,12 @@ func normalizeCaseFirst(value string) (string, error) {
 	return "", errInvalidLocaleOptionValue
 }
 
+// Unicode weekday types in time.Weekday order. Both 0 and 7 mean Sunday.
+var weekdayTypes = [...]string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
+
 func normalizeFirstDayOfWeek(value string) (string, error) {
-	if canonical, ok := canonicalFirstDay(value); ok {
-		return canonical, nil
+	if len(value) == 1 && value[0] >= '0' && value[0] <= '7' {
+		return weekdayTypes[(value[0]-'0')%7], nil
 	}
 	return normalizeUnicodeType("fw", value)
-}
-
-func canonicalFirstDay(value string) (string, bool) {
-	switch value {
-	case "sun", "0", "7":
-		return "sun", true
-	case "mon", "1":
-		return "mon", true
-	case "tue", "2":
-		return "tue", true
-	case "wed", "3":
-		return "wed", true
-	case "thu", "4":
-		return "thu", true
-	case "fri", "5":
-		return "fri", true
-	case "sat", "6":
-		return "sat", true
-	default:
-		return "", false
-	}
 }

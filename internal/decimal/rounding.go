@@ -31,6 +31,15 @@ var roundingModeNames = [...]RoundingMode{
 	RoundHalfEven,
 }
 
+// RoundingModeNames returns the accepted names in option diagnostic order.
+func RoundingModeNames() []string {
+	names := make([]string, len(roundingModeNames))
+	for i, mode := range roundingModeNames {
+		names[i] = string(mode)
+	}
+	return names
+}
+
 func (m RoundingMode) String() string {
 	for _, mode := range roundingModeNames {
 		if m == mode {

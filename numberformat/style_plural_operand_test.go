@@ -103,6 +103,36 @@ func TestStylePluralOperandMatchesNative(t *testing.T) {
 	}
 }
 
+func TestArabicDayPluralAfterRounding(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		in       float64
+		min, max *int
+		text     string
+		unit     string
+	}{
+		{3.5, nil, nil, "3.5 يوم", "يوم"},
+		{3, new(1), nil, "3.0 أيام", "أيام"},
+		{3.5, nil, new(0), "4 أيام", "أيام"},
+	} {
+		f, err := New(intltest.LocaleList(t, "ar"), Options{
+			Style: new("unit"), Unit: new("day"), UnitDisplay: new("long"),
+			MinimumFractionDigits: tc.min, MaximumFractionDigits: tc.max,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Format(Float(tc.in)); got != tc.text {
+			t.Errorf("Format(%g) = %q, want %q", tc.in, got, tc.text)
+		}
+		parts := f.FormatToParts(Float(tc.in))
+		if len(parts) == 0 || parts[len(parts)-1] != (Part{Type: PartUnit, Value: tc.unit}) {
+			t.Errorf("FormatToParts(%g) = %v, want unit %q", tc.in, parts, tc.unit)
+		}
+	}
+}
+
 func TestStylePluralOperandNegativeExponentMatchesNative(t *testing.T) {
 	t.Parallel()
 

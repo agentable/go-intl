@@ -507,21 +507,34 @@ func compileRelation(term string) (string, error) {
 	}
 	parts := strings.Split(right, ",")
 	compiled := make([]string, len(parts))
+	hasRange := false
 	for i, part := range parts {
 		part = strings.TrimSpace(part)
 		if start, end, ok := strings.Cut(part, ".."); ok {
+			hasRange = true
 			compiled[i] = compileRange(value, start, end, negated)
 			continue
 		}
 		compiled[i] = compileEquals(value, part, negated)
 	}
+	// CLDR ranges contain integers only. W ignores visible trailing zeros,
+	// so 3.0 is a member of 3..10 but 3.5 is not, even after modulo.
+	integerRange := value.fractional && hasRange
 	if negated {
-		return strings.Join(compiled, " && "), nil
+		expr := strings.Join(compiled, " && ")
+		if integerRange {
+			return "(o.W != 0 || " + expr + ")", nil
+		}
+		return expr, nil
 	}
-	if len(compiled) == 1 {
-		return compiled[0], nil
+	expr := strings.Join(compiled, " || ")
+	if len(compiled) > 1 {
+		expr = "(" + expr + ")"
 	}
-	return "(" + strings.Join(compiled, " || ") + ")", nil
+	if integerRange {
+		return "(o.W == 0 && " + expr + ")", nil
+	}
+	return expr, nil
 }
 
 func splitRelation(term string) (left string, right string, negated bool, ok bool) {
@@ -535,8 +548,9 @@ func splitRelation(term string) (left string, right string, negated bool, ok boo
 }
 
 type compiledOperand struct {
-	expr  string
-	exact bool
+	expr       string
+	exact      bool
+	fractional bool
 }
 
 func compileOperand(expr string) (compiledOperand, error) {
@@ -551,15 +565,17 @@ func compileOperand(expr string) (compiledOperand, error) {
 	}
 	mod = strings.TrimSpace(mod)
 	if value.exact {
-		return compiledOperand{expr: value.expr + ".Mod(" + mod + ")", exact: true}, nil
+		value.expr += ".Mod(" + mod + ")"
+	} else {
+		value.expr = "(" + value.expr + " % " + mod + ")"
 	}
-	return compiledOperand{expr: "(" + value.expr + " % " + mod + ")"}, nil
+	return value, nil
 }
 
 func operandExpr(operand string) (compiledOperand, bool) {
 	switch operand {
 	case "n":
-		return compiledOperand{expr: "o.N", exact: true}, true
+		return compiledOperand{expr: "o.N", exact: true, fractional: true}, true
 	case "i":
 		return compiledOperand{expr: "o.I", exact: true}, true
 	case "v":

@@ -243,10 +243,10 @@ func cardinalAr(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Equal(2) {
 		return pluralop.Two
 	}
-	if o.N.Mod(100).Between(3, 10) {
+	if o.W == 0 && o.N.Mod(100).Between(3, 10) {
 		return pluralop.Few
 	}
-	if o.N.Mod(100).Between(11, 99) {
+	if o.W == 0 && o.N.Mod(100).Between(11, 99) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -262,10 +262,10 @@ func cardinalArEG(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Equal(2) {
 		return pluralop.Two
 	}
-	if o.N.Mod(100).Between(3, 10) {
+	if o.W == 0 && o.N.Mod(100).Between(3, 10) {
 		return pluralop.Few
 	}
-	if o.N.Mod(100).Between(11, 99) {
+	if o.W == 0 && o.N.Mod(100).Between(11, 99) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -281,10 +281,10 @@ func cardinalArSA(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Equal(2) {
 		return pluralop.Two
 	}
-	if o.N.Mod(100).Between(3, 10) {
+	if o.W == 0 && o.N.Mod(100).Between(3, 10) {
 		return pluralop.Few
 	}
-	if o.N.Mod(100).Between(11, 99) {
+	if o.W == 0 && o.N.Mod(100).Between(11, 99) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -301,10 +301,10 @@ func cardinalBe(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Mod(10).Equal(1) && o.N.Mod(100).NotEqual(11) {
 		return pluralop.One
 	}
-	if o.N.Mod(10).Between(2, 4) && o.N.Mod(100).OutsideRange(12, 14) {
+	if (o.W == 0 && o.N.Mod(10).Between(2, 4)) && (o.W != 0 || o.N.Mod(100).OutsideRange(12, 14)) {
 		return pluralop.Few
 	}
-	if (o.N.Mod(10).Equal(0)) || (o.N.Mod(10).Between(5, 9)) || (o.N.Mod(100).Between(11, 14)) {
+	if (o.N.Mod(10).Equal(0)) || (o.W == 0 && o.N.Mod(10).Between(5, 9)) || (o.W == 0 && o.N.Mod(100).Between(11, 14)) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -555,10 +555,10 @@ func cardinalGa(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Equal(2) {
 		return pluralop.Two
 	}
-	if o.N.Between(3, 6) {
+	if o.W == 0 && o.N.Between(3, 6) {
 		return pluralop.Few
 	}
-	if o.N.Between(7, 10) {
+	if o.W == 0 && o.N.Between(7, 10) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -714,10 +714,10 @@ func cardinalLo(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func cardinalLt(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Mod(10).Equal(1) && o.N.Mod(100).OutsideRange(11, 19) {
+	if o.N.Mod(10).Equal(1) && (o.W != 0 || o.N.Mod(100).OutsideRange(11, 19)) {
 		return pluralop.One
 	}
-	if o.N.Mod(10).Between(2, 9) && o.N.Mod(100).OutsideRange(11, 19) {
+	if (o.W == 0 && o.N.Mod(10).Between(2, 9)) && (o.W != 0 || o.N.Mod(100).OutsideRange(11, 19)) {
 		return pluralop.Few
 	}
 	if o.F.NotEqual(0) {
@@ -727,7 +727,7 @@ func cardinalLt(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func cardinalLv(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.N.Mod(10).Equal(0)) || (o.N.Mod(100).Between(11, 19)) || (o.V == 2 && o.F.Mod(100).Between(11, 19)) {
+	if (o.N.Mod(10).Equal(0)) || (o.W == 0 && o.N.Mod(100).Between(11, 19)) || (o.V == 2 && o.F.Mod(100).Between(11, 19)) {
 		return pluralop.Zero
 	}
 	if (o.N.Mod(10).Equal(1) && o.N.Mod(100).NotEqual(11)) || (o.V == 2 && o.F.Mod(10).Equal(1) && o.F.Mod(100).NotEqual(11)) || (o.V != 2 && o.F.Mod(10).Equal(1)) {
@@ -801,7 +801,7 @@ func cardinalNlNL(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func cardinalPa(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Between(0, 1) {
+	if o.W == 0 && o.N.Between(0, 1) {
 		return pluralop.One
 	}
 	return pluralop.Other
@@ -867,7 +867,7 @@ func cardinalRo(o pluralop.OperandsRecord) pluralop.Category {
 	if o.I.Equal(1) && o.V == 0 {
 		return pluralop.One
 	}
-	if (o.V != 0) || (o.N.Equal(0)) || (o.N.NotEqual(1) && o.N.Mod(100).Between(1, 19)) {
+	if (o.V != 0) || (o.N.Equal(0)) || (o.N.NotEqual(1) && (o.W == 0 && o.N.Mod(100).Between(1, 19))) {
 		return pluralop.Few
 	}
 	return pluralop.Other

@@ -171,6 +171,8 @@ func TestNumberFormatOptionErrorOrder(t *testing.T) {
 		{"unitDisplay", Options{UnitDisplay: new("bad"), Notation: new("bad")}, "bad"},
 		{"notation", Options{Notation: new("bad"), MinimumIntegerDigits: new(0)}, "bad"},
 		{"minimumIntegerDigits", Options{MinimumIntegerDigits: new(0), CompactDisplay: new("bad")}, "0"},
+		{"roundingIncrement", Options{RoundingIncrement: new(3), RoundingMode: new("bankers"), RoundingPriority: new("bad")}, "3"},
+		{"roundingMode", Options{RoundingMode: new("bankers"), RoundingPriority: new("bad")}, "bankers"},
 		{"compactDisplay", Options{CompactDisplay: new("bad"), UseGrouping: new("bad")}, "bad"},
 		{"useGrouping", Options{UseGrouping: new("bad"), SignDisplay: new("bad")}, "bad"},
 	} {

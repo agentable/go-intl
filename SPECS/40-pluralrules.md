@@ -4,6 +4,8 @@ A message selector constructs `pluralrules.New` with cardinal or ordinal rules a
 
 Compute the CLDR operands from decimal text before digit substitution. Preserve integer magnitude, the visible fraction with and without trailing zeros, and both fraction lengths. Generate read-only cardinal and ordinal functions from CLDR. An unknown data locale has no rule and cannot advertise support. Never fabricate an English fallback. Resolved categories must reflect the selected rule.
 
+CLDR `=` ranges contain integers only, including after modulo. A visible zero fraction still represents an integer. For Arabic cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding `3.5` to `4` selects `few`. The `!=` relation excludes the entire list of matching values and ranges.
+
 Public compact selection derives its exponent from the rounded *unscaled* source and passes that source to the operand extractor. NumberFormat compact suffix selection instead supplies its scaled display decimal. Under scientific and engineering notation preserve the source magnitude for N/I/V/W/F/T and compute C/E from the rounded magnitude, with carry and engineering multiples of three. Option-supplied visible zeros affect either path.
 
 `SelectRange` rejects either NaN endpoint. Resolve the two endpoint strings and categories independently. Identical formatted strings return the start category. Otherwise use the sparse locale-specific category-pair table, with other for an absent pair. An infinity's category is other. [Decimal arithmetic](21-number-math.md)

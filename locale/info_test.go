@@ -16,6 +16,7 @@ func TestGetWeekInfo(t *testing.T) {
 		name           string
 		in             string
 		firstDayOption string
+		wantTag        string
 		firstDay       time.Weekday
 		weekend        []time.Weekday
 	}{
@@ -27,7 +28,9 @@ func TestGetWeekInfo(t *testing.T) {
 		{name: "numeric option 4", in: "en-US", firstDayOption: "4", firstDay: time.Thursday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "numeric option 5", in: "en-US", firstDayOption: "5", firstDay: time.Friday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "numeric option 6", in: "en-US", firstDayOption: "6", firstDay: time.Saturday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
-		{name: "numeric option 7", in: "en-US", firstDayOption: "7", firstDay: time.Sunday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "Sunday zero", in: "de-DE", firstDayOption: "0", wantTag: "de-DE-u-fw-sun", firstDay: time.Sunday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "Sunday seven", in: "de-DE", firstDayOption: "7", wantTag: "de-DE-u-fw-sun", firstDay: time.Sunday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "unknown numeric type", in: "de-DE", firstDayOption: "007", wantTag: "de-DE-u-fw-007", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -39,6 +42,9 @@ func TestGetWeekInfo(t *testing.T) {
 			loc, err := New(tc.in, opts)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.wantTag != "" && loc.String() != tc.wantTag {
+				t.Errorf("String() = %q, want %q", loc.String(), tc.wantTag)
 			}
 			got := loc.GetWeekInfo()
 			if got.FirstDay != tc.firstDay || !slices.Equal(got.Weekend, tc.weekend) {

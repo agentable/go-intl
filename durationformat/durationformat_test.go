@@ -1,6 +1,8 @@
 package durationformat
 
 import (
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -203,10 +205,37 @@ func TestDurationFormatFormatEmptyDuration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(parts) != 0 {
-				t.Errorf("FormatToParts(empty) = %#v, want no parts", parts)
+			if parts == nil || len(parts) != 0 {
+				t.Errorf("FormatToParts(empty) = %#v, want []Part{}", parts)
+			}
+			if data, err := json.Marshal(parts); err != nil || string(data) != "[]" {
+				t.Errorf("json.Marshal(parts) = %s, %v, want []", data, err)
+			}
+			if data, err := jsonv2.Marshal(parts); err != nil || string(data) != "[]" {
+				t.Errorf("jsonv2.Marshal(parts) = %s, %v, want []", data, err)
+			}
+			parts = append(parts, Part{Type: PartLiteral, Value: "caller"})
+			again, err := format.FormatToParts(Duration{Seconds: 0})
+			if err != nil || again == nil || len(again) != 0 || len(parts) != 1 {
+				t.Errorf("FormatToParts after append = %#v, %v, want []Part{}", again, err)
 			}
 		})
+	}
+}
+
+func TestDurationFormatDigitalZero(t *testing.T) {
+	t.Parallel()
+	f, err := New(intltest.LocaleList(t, "en"), Options{Style: new("digital")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := Duration{Seconds: 0}
+	text, err := f.Format(zero)
+	if err != nil || text != "0:00:00" {
+		t.Fatalf("Format(zero) = %q, %v, want 0:00:00", text, err)
+	}
+	if parts, err := f.FormatToParts(zero); err != nil || durationPartsText(parts) != text {
+		t.Fatalf("FormatToParts(zero) = %v, %v, want %q", parts, err, text)
 	}
 }
 
@@ -888,10 +917,10 @@ func TestDurationFormatRejectsMixedSigns(t *testing.T) {
 	} else {
 		assertDurationInvalidValue(t, err, "duration", "mixed signs", "en", expectedDurationMixedSigns)
 	}
-	if _, err := format.FormatToParts(duration); err == nil {
-		t.Fatal("FormatToParts(mixed signs) error = nil, want intlerr.ErrInvalidValue")
-	} else {
-		assertDurationInvalidValue(t, err, "duration", "mixed signs", "en", expectedDurationMixedSigns)
+	parts, err := format.FormatToParts(duration)
+	assertDurationInvalidValue(t, err, "duration", "mixed signs", "en", expectedDurationMixedSigns)
+	if parts != nil {
+		t.Fatalf("FormatToParts(mixed signs) = %v, want nil", parts)
 	}
 }
 

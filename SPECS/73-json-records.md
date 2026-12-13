@@ -104,6 +104,8 @@ property reports the width of a selected flexible day-period field.
 
 ## Parts and locale information
 
+A successful `FormatToParts` result with no parts encodes as `[]`. This includes an empty list and a duration whose units are all suppressed. Each call returns a caller-owned slice.
+
 | Go type | Go field | ECMA-402 / JSON field | Presence |
 |---------|----------|------------------------|----------|
 | Formatter `Part` | `Type` | `type` | Always |

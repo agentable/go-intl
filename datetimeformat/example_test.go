@@ -19,7 +19,7 @@ var (
 // Example demonstrates Intl.DateTimeFormat.prototype.format from ECMA-402.
 func Example() {
 	format, err := datetimeformat.New(mustLocaleList("en-US"), datetimeformat.Options{
-		TimeZone: gointl.String("UTC"),
+		TimeZone: new("UTC"),
 	})
 	if err != nil {
 		panic(err)
@@ -39,8 +39,8 @@ func Example() {
 // Example_options demonstrates Intl.DateTimeFormat constructor options from ECMA-402.
 func Example_options() {
 	format, err := datetimeformat.New(mustLocaleList("en-US"), datetimeformat.Options{
-		DateStyle: gointl.String(string(datetimeformat.LongStyle)),
-		TimeZone:  gointl.String("UTC"),
+		DateStyle: gointl.String(datetimeformat.LongStyle),
+		TimeZone:  new("UTC"),
 	})
 	if err != nil {
 		panic(err)
@@ -60,10 +60,10 @@ func Example_options() {
 // ExampleDateTimeFormat_FormatToParts demonstrates Intl.DateTimeFormat.prototype.formatToParts from ECMA-402.
 func ExampleDateTimeFormat_FormatToParts() {
 	format, err := datetimeformat.New(mustLocaleList("en-US"), datetimeformat.Options{
-		Year:     gointl.String(string(datetimeformat.NumericFieldStyle)),
-		Month:    gointl.String(string(datetimeformat.ShortMonthStyle)),
-		Day:      gointl.String(string(datetimeformat.NumericFieldStyle)),
-		TimeZone: gointl.String("UTC"),
+		Year:     gointl.String(datetimeformat.NumericFieldStyle),
+		Month:    gointl.String(datetimeformat.ShortMonthStyle),
+		Day:      gointl.String(datetimeformat.NumericFieldStyle),
+		TimeZone: new("UTC"),
 	})
 	if err != nil {
 		panic(err)
@@ -89,8 +89,8 @@ func ExampleDateTimeFormat_FormatToParts() {
 // A day-only range adds the month when its endpoints span different months.
 func ExampleDateTimeFormat_FormatRange() {
 	format, err := datetimeformat.New(mustLocaleList("en-US"), datetimeformat.Options{
-		Day:      gointl.String(string(datetimeformat.NumericFieldStyle)),
-		TimeZone: gointl.String("UTC"),
+		Day:      gointl.String(datetimeformat.NumericFieldStyle),
+		TimeZone: new("UTC"),
 	})
 	if err != nil {
 		panic(err)

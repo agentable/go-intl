@@ -207,24 +207,28 @@ func conformanceNumberOptions(t *testing.T, fixture conformance.Fixture) Options
 func conformanceUseGroupingOption(t *testing.T, raw jsontext.Value) *string {
 	t.Helper()
 
-	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+	switch raw.Kind() {
+	case jsontext.KindInvalid:
 		return nil
-	}
-	if raw[0] == '"' {
+	case jsontext.KindTrue:
+		return stringPtr(UseGroupingAlways)
+	case jsontext.KindFalse, jsontext.KindNull:
+		return stringPtr(UseGroupingFalse)
+	case jsontext.KindString:
 		var value string
 		if err := json.Unmarshal(raw, &value); err != nil {
 			t.Fatal(err)
 		}
-		return stringPtr(value)
-	}
-	var value bool
-	if err := json.Unmarshal(raw, &value); err == nil {
-		if value {
-			return stringPtr("always")
+		switch value {
+		case "true", "false":
+			// Legacy strings select the notation's default grouping.
+			return nil
+		case "":
+			return stringPtr(UseGroupingFalse)
 		}
-		return stringPtr("false")
+		return &value
+	default:
+		t.Fatalf("useGrouping option must be a string, boolean or null, got %s", raw)
+		return nil
 	}
-	t.Fatalf("useGrouping option must be a string or boolean, got %s", raw)
-	return nil
 }

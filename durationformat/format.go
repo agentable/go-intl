@@ -235,7 +235,7 @@ func (f *DurationFormat) decimalParts(index unitIndex, field, text string) ([]Pa
 func durationListFormatParts(formatter *listformat.ListFormat, groups [][]Part) []Part {
 	switch len(groups) {
 	case 0:
-		return nil
+		return []Part{}
 	case 1:
 		return groups[0]
 	}
@@ -369,11 +369,14 @@ func normalizedSecondsOutOfRange(values *durationRecord) bool {
 }
 
 func integerValue(value *big.Int, negative bool) numberformat.Value {
-	if !negative {
-		return numberformat.BigInt(new(big.Int).Abs(value))
-	}
-	if value.Sign() == 0 {
+	if negative && value.Sign() == 0 {
 		return numberformat.Float(math.Copysign(0, -1))
+	}
+	if !negative && value.Sign() < 0 {
+		value = new(big.Int).Abs(value)
+	}
+	if value.IsInt64() {
+		return numberformat.Int(value.Int64())
 	}
 	return numberformat.BigInt(value)
 }

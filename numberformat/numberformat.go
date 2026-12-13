@@ -64,7 +64,7 @@ func New(locales locale.List, opts Options) (*NumberFormat, error) {
 		Notation:                 Notation(cfg.notation),
 		SignDisplay:              SignDisplay(cfg.signDisplay),
 		RoundingIncrement:        digitOptions.RoundingIncrement,
-		RoundingMode:             RoundingMode(digitOptions.RoundingMode.String()),
+		RoundingMode:             RoundingMode(digitOptions.RoundingMode),
 		RoundingPriority:         RoundingPriority(digitOptions.RoundingPriority),
 		TrailingZeroDisplay:      TrailingZeroDisplay(digitOptions.TrailingZeroDisplay),
 	}

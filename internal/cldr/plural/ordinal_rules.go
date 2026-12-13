@@ -693,7 +693,7 @@ func ordinalNb(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func ordinalNe(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Between(1, 4) {
+	if o.W == 0 && o.N.Between(1, 4) {
 		return pluralop.One
 	}
 	return pluralop.Other

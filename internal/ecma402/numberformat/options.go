@@ -32,16 +32,6 @@ const (
 	compactDisplayShort = "short"
 	compactDisplayLong  = "long"
 
-	roundingModeCeil       = "ceil"
-	roundingModeFloor      = "floor"
-	roundingModeExpand     = "expand"
-	roundingModeTrunc      = "trunc"
-	roundingModeHalfCeil   = "halfCeil"
-	roundingModeHalfFloor  = "halfFloor"
-	roundingModeHalfExpand = "halfExpand"
-	roundingModeHalfTrunc  = "halfTrunc"
-	roundingModeHalfEven   = "halfEven"
-
 	roundingPriorityAuto          = "auto"
 	roundingPriorityMorePrecision = "morePrecision"
 	roundingPriorityLessPrecision = "lessPrecision"
@@ -60,17 +50,6 @@ var (
 	compactDisplayValues = [...]string{
 		compactDisplayShort,
 		compactDisplayLong,
-	}
-	roundingModeValues = [...]string{
-		roundingModeCeil,
-		roundingModeFloor,
-		roundingModeExpand,
-		roundingModeTrunc,
-		roundingModeHalfCeil,
-		roundingModeHalfFloor,
-		roundingModeHalfExpand,
-		roundingModeHalfTrunc,
-		roundingModeHalfEven,
 	}
 	roundingPriorityValues = [...]string{
 		roundingPriorityAuto,
@@ -124,7 +103,7 @@ func DefaultDigitOptionConfig() DigitOptionConfig {
 		MinimumFractionDigits: 0,
 		MaximumFractionDigits: 3,
 		RoundingIncrement:     1,
-		RoundingMode:          roundingModeHalfExpand,
+		RoundingMode:          string(decimal.RoundHalfExpand),
 		RoundingPriority:      roundingPriorityAuto,
 		TrailingZeroDisplay:   trailingZeroDisplayAuto,
 	}
@@ -228,7 +207,7 @@ func CompactDisplayOption(value string) ecma402.StringOption {
 }
 
 func roundingModeOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("roundingMode", value, roundingModeValues[:]...)
+	return ecma402.RequiredStringOption("roundingMode", value, decimal.RoundingModeNames()...)
 }
 
 func roundingPriorityOption(value string) ecma402.StringOption {
@@ -248,12 +227,9 @@ func InvalidDigitOptionError(owner string, invalid InvalidDigitOption, loc strin
 // SetNumberFormatDigitOptions resolves ECMA-402 digit options for NumberFormat
 // and other constructors that reuse the same abstract operation.
 func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault int, notation string) (ResolvedDigitOptions, InvalidDigitOption, bool) {
-	if invalid, ok := validateDigitConfig(in); ok {
+	roundingMode, invalid, failed := validateDigitConfig(in)
+	if failed {
 		return ResolvedDigitOptions{}, invalid, true
-	}
-	roundingMode, err := decimal.ParseRoundingMode(in.RoundingMode)
-	if err != nil {
-		return ResolvedDigitOptions{}, invalidStringDigitOption(roundingModeOption(in.RoundingMode)), true
 	}
 	if in.RoundingIncrement != 1 {
 		mxfdDefault = mnfdDefault
@@ -373,24 +349,27 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 	return out, InvalidDigitOption{}, false
 }
 
-func validateDigitConfig(in DigitOptionConfig) (InvalidDigitOption, bool) {
+func validateDigitConfig(in DigitOptionConfig) (decimal.RoundingMode, InvalidDigitOption, bool) {
 	if check, ok := ecma402.InvalidIntegerOption(
 		ecma402.IntegerOption{Name: "minimumIntegerDigits", Value: in.MinimumIntegerDigits, Min: 1, Max: 21, Set: true},
 		ecma402.IntegerOption{Name: "roundingIncrement", Value: in.RoundingIncrement, Min: 1, Max: 5000, Set: true},
 	); ok {
-		return invalidIntegerDigitOption(check), true
+		return "", invalidIntegerDigitOption(check), true
 	}
 	if !decimal.IsValidRoundingIncrement(in.RoundingIncrement) {
-		return invalidDigitOption("roundingIncrement", strconv.Itoa(in.RoundingIncrement), expectedRoundingIncrement()), true
+		return "", invalidDigitOption("roundingIncrement", strconv.Itoa(in.RoundingIncrement), expectedRoundingIncrement()), true
+	}
+	mode, err := decimal.ParseRoundingMode(in.RoundingMode)
+	if err != nil {
+		return "", invalidStringDigitOption(roundingModeOption(in.RoundingMode)), true
 	}
 	if check, ok := ecma402.InvalidStringOption(
-		roundingModeOption(in.RoundingMode),
 		roundingPriorityOption(in.RoundingPriority),
 		trailingZeroDisplayOption(in.TrailingZeroDisplay),
 	); ok {
-		return invalidStringDigitOption(check), true
+		return "", invalidStringDigitOption(check), true
 	}
-	return InvalidDigitOption{}, false
+	return mode, InvalidDigitOption{}, false
 }
 
 func invalidDigitOption(name, value, expected string) InvalidDigitOption {

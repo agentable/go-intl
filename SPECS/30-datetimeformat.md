@@ -10,7 +10,7 @@ Granular components and date/time styles have mutually exclusive option combinat
 
 ## Display and ranges
 
-Project one normalized instant into the resolved zone, then derive local calendar fields, era and day period from that projection. Fractional seconds render the selected precision under the part type `fractionalSecond`. Flexible day periods use displayed precision and localized point/range rules. Compile patterns once and reuse for both strings and parts. [Patterns](31-datetimeformat-skeleton.md) · [Zones](32-datetimeformat-tz.md)
+Project one normalized instant into the resolved zone, then derive local calendar fields, era and day period from that projection. Fractional seconds render the selected precision under the part type `fractionalSecond`. When this is the only field requested, both matchers preserve the requested one, two or three digits in the output and resolved options. For example, 56 milliseconds at three digits gives `056` with Latin digits. Flexible day periods use displayed precision and localized point/range rules. Compile patterns once and reuse for both strings and parts. [Patterns](31-datetimeformat-skeleton.md) · [Zones](32-datetimeformat-tz.md)
 
 For an interval compare *semantic displayed fields*, including the relevant local date and day period. Do not infer equality solely from concatenated text. Indistinguishable endpoints collapse to shared fields. Choose a locale interval pattern for the greatest differing field when available. Fall back to a pattern distinguishing endpoints, including date context when times on different days would otherwise appear identical. Return each token as `startRange`, `endRange`, or `shared` and preserve the pattern's presentation order.
 
