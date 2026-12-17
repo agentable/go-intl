@@ -2,6 +2,7 @@ package listformat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	cldrlist "github.com/agentable/go-intl/internal/cldr/list"
@@ -126,8 +127,8 @@ func (t *listTemplates) render(list []string, text *strings.Builder) []Part {
 	emit(Part{Type: PartElement, Value: last})
 	write(end.after, list[len(list)-2])
 	if len(t.middle.after) != 0 {
-		for i := len(middle) - 1; i >= 0; i-- {
-			write(t.middle.after, middle[i])
+		for _, m := range slices.Backward(middle) {
+			write(t.middle.after, m)
 		}
 	}
 	write(start.after, list[0])
