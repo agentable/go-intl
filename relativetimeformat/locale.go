@@ -23,7 +23,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) (loc
 		LocaleData:            cldrnumber.NumberLocaleData{},
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrrelativetime.ResolveLocale)
-	numberingSystem := resolution.Extensions[ecma402.UnicodeExtensionKeyNumberingSystem]
+	numberingSystem := resolution.Extension(ecma402.UnicodeExtensionKeyNumberingSystem)
 	if numberingSystem == "" {
 		if loc, ok := cldrlocale.ResolveLocale(resolution.DataLocale); ok {
 			numberingSystem = loc.DefaultNumberingSystem()

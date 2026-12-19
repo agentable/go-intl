@@ -62,29 +62,10 @@ func pluralCategory(cardinalRule pluralRuleFunc, formatted string) pluralop.Cate
 }
 
 func pluralCategoryForNotation(cardinalRule pluralRuleFunc, formatted string, exponent int) pluralop.Category {
-	return pluralCategoryWithExponent(cardinalRule, pluralFormattedWithExponent(formatted, exponent), exponent)
-}
-
-func pluralFormattedWithExponent(formatted string, exponent int) string {
 	if exponent == 0 {
-		return formatted
+		return cardinalRule(pluralop.GetOperands(formatted, 0))
 	}
-	sign := ""
-	if rest, ok := strings.CutPrefix(formatted, "-"); ok {
-		sign = "-"
-		formatted = rest
-	}
-	integer, fraction, _ := strings.Cut(formatted, ".")
-	digits := integer + fraction
-	decimalIndex := len(integer) + exponent
-	switch {
-	case decimalIndex <= 0:
-		return sign + "0." + strings.Repeat("0", -decimalIndex) + digits
-	case decimalIndex >= len(digits):
-		return sign + digits + strings.Repeat("0", decimalIndex-len(digits))
-	default:
-		return sign + digits[:decimalIndex] + "." + digits[decimalIndex:]
-	}
+	return cardinalRule(pluralop.GetShiftedBytesOperands([]byte(formatted), exponent))
 }
 
 func pluralCategoryWithExponent(cardinalRule pluralRuleFunc, formatted string, exponent int) pluralop.Category {
@@ -152,10 +133,14 @@ func currencyPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, op
 	return set
 }
 
+func (p currencyPatternSet) hasSpacing() bool {
+	return p.spacing.BeforeCurrency != "" || p.spacing.AfterCurrency != ""
+}
+
 // applySpacing checks localized digits: hanidec characters do not match Nd.
 // Existing pattern literals and non-finite values retain their own boundaries.
 func (p currencyPatternSet) applySpacing(parts []Part) []Part {
-	if p.spacing.BeforeCurrency == "" && p.spacing.AfterCurrency == "" {
+	if !p.hasSpacing() {
 		return parts
 	}
 	for i, part := range parts {
@@ -262,18 +247,25 @@ func isBidiSignMark(r rune) bool {
 }
 
 type numberAffixPattern struct {
-	prefix []Part
-	suffix []Part
+	prefix     []Part
+	suffix     []Part
+	prefixText string
+	suffixText string
 }
 
 func compileNumberAffixPattern(pattern string, affix Part) numberAffixPattern {
 	start, end := numberPatternBounds(pattern)
 	if start < 0 {
-		return numberAffixPattern{prefix: []Part{affix}}
+		prefix := []Part{affix}
+		return numberAffixPattern{prefix: prefix, prefixText: affix.Value}
 	}
+	prefix := compileCurrencyLiteralParts(pattern[:start], affix)
+	suffix := compileCurrencyLiteralParts(pattern[end:], affix)
 	return numberAffixPattern{
-		prefix: compileCurrencyLiteralParts(pattern[:start], affix),
-		suffix: compileCurrencyLiteralParts(pattern[end:], affix),
+		prefix:     prefix,
+		suffix:     suffix,
+		prefixText: partsText(prefix),
+		suffixText: partsText(suffix),
 	}
 }
 
@@ -411,17 +403,25 @@ func (p unitPatternSet) pattern(plural pluralop.Category) simpleUnitPattern {
 type simpleUnitPattern struct {
 	prefix     []Part
 	suffix     []Part
+	prefixText string
+	suffixText string
 	omitNumber bool
 }
 
 func compileCompoundUnitPattern(pattern string) simpleUnitPattern {
 	before, after, ok := strings.Cut(pattern, "{0}")
 	if !ok {
-		return simpleUnitPattern{suffix: []Part{{Type: PartUnit, Value: pattern}}, omitNumber: true}
+		return simpleUnitPattern{
+			suffix:     []Part{{Type: PartUnit, Value: pattern}},
+			suffixText: pattern,
+			omitNumber: true,
+		}
 	}
 	return simpleUnitPattern{
-		prefix: appendCompoundUnitPrefix(nil, before),
-		suffix: appendCompoundUnitSuffix(nil, after),
+		prefix:     appendCompoundUnitPrefix(nil, before),
+		suffix:     appendCompoundUnitSuffix(nil, after),
+		prefixText: before,
+		suffixText: after,
 	}
 }
 

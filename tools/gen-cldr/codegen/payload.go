@@ -1,25 +1,85 @@
 package codegen
 
-import "bytes"
+import (
+	"bytes"
+	"compress/flate"
+	"fmt"
+)
+
+const binaryPayloadMagic = "GICL"
 
 type payloadBlob struct {
 	name  string
 	bytes []byte
+	flate bool
 }
 
-func renderPayloadFile(pkg string, table *StringTable, blobs ...payloadBlob) ([]byte, error) {
+type payloadOutput struct {
+	goSrc []byte
+	bin   []byte
+}
+
+func compressFlate(raw []byte) ([]byte, error) {
+	var out bytes.Buffer
+	zw, err := flate.NewWriter(&out, flate.BestCompression)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := zw.Write(raw); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ...payloadBlob) (payloadOutput, error) {
+	all := make([]payloadBlob, 0, 1+len(blobs))
+	all = append(all, payloadBlob{name: "_data", bytes: table.Bytes(), flate: dataFlate})
+	all = append(all, blobs...)
+
+	var bin bytes.Buffer
+	bin.WriteString(binaryPayloadMagic)
+
+	usesCodec := false
+	for _, blob := range all {
+		if blob.flate {
+			usesCodec = true
+			break
+		}
+	}
+
 	var b bytes.Buffer
 	b.WriteString("package ")
 	b.WriteString(pkg)
-	b.WriteString("\n\n")
-	if err := table.EmitDataConst(&b, "_data"); err != nil {
-		return nil, err
+	b.WriteString("\n\nimport (\n\t_ \"embed\"\n")
+	if usesCodec {
+		b.WriteString("\n\t\"github.com/agentable/go-intl/internal/cldr/codec/flateblob\"\n")
 	}
-	for _, blob := range blobs {
-		b.WriteString("\n")
-		if err := emitStringConst(&b, blob.name, string(blob.bytes)); err != nil {
-			return nil, err
+	b.WriteString(")\n\n//go:embed data.bin\nvar _payload string\n\nvar (\n")
+
+	for _, blob := range all {
+		start := bin.Len()
+		if blob.flate {
+			compressed, err := compressFlate(blob.bytes)
+			if err != nil {
+				return payloadOutput{}, fmt.Errorf("compress %s.%s: %w", pkg, blob.name, err)
+			}
+			bin.Write(compressed)
+			end := bin.Len()
+			fmt.Fprintf(&b, "\t%s = flateblob.New(_payload[%d:%d], %d)\n", blob.name, start, end, len(blob.bytes))
+		} else {
+			bin.Write(blob.bytes)
+			end := bin.Len()
+			fmt.Fprintf(&b, "\t%s = _payload[%d:%d]\n", blob.name, start, end)
 		}
 	}
-	return FormatFile(b.Bytes())
+	b.WriteString(")\n")
+
+	goSrc, err := FormatFile(b.Bytes())
+	if err != nil {
+		return payloadOutput{}, err
+	}
+	return payloadOutput{goSrc: goSrc, bin: bin.Bytes()}, nil
 }

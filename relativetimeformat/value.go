@@ -31,18 +31,37 @@ func Float(value float64) Value {
 
 func (v Value) literal(literals map[string]string) string {
 	// ECMAScript Number::toString collapses both signed zeros to "0".
-	if v.number == 0 {
+	switch v.number {
+	case 0:
 		return literals["0"]
+	case 1:
+		return literals["1"]
+	case -1:
+		return literals["-1"]
+	case 2:
+		return literals["2"]
+	case -2:
+		return literals["-2"]
 	}
 	var buf [32]byte
 	key := strconv.AppendFloat(buf[:0], v.number, 'f', -1, 64)
 	return literals[string(key)]
 }
 
+const maxSafeRelInt = float64(1 << 53)
+
 func (v Value) magnitude() numberformat.Value {
-	return numberformat.Float(math.Abs(v.number))
+	abs := math.Abs(v.number)
+	if abs < maxSafeRelInt && math.Trunc(abs) == abs {
+		return numberformat.Int(int64(abs))
+	}
+	return numberformat.Float(abs)
 }
 
 func (v Value) pluralValue() pluralrules.Value {
+	abs := math.Abs(v.number)
+	if abs < maxSafeRelInt && math.Trunc(abs) == abs {
+		return pluralrules.Int(int64(v.number))
+	}
 	return pluralrules.Float(v.number)
 }

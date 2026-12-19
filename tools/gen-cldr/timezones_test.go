@@ -52,11 +52,11 @@ func TestRunGeneratesTimezoneDomain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read timezone/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package timezone", "const _data",
-		"_tzMetazonePeriodBlob", "_tzNamesBlob", "_tzFormatsBlob") || containsAll(string(payload), "_tzSupportedBlob") {
-		t.Fatalf("timezone/data.go missing expected const payload:\n%s", payload)
+	if !containsAll(string(payload), "package timezone", "//go:embed data.bin", "_data",
+		"_tzMetazonePeriodBlob", "_tzNamesIndexBlob", "_tzNamesBlob", "_tzFormatsBlob") || containsAll(string(payload), "_tzSupportedBlob") {
+		t.Fatalf("timezone/data.go missing expected embedded payload:\n%s", payload)
 	}
-	joined := dewrapStringLiterals(string(payload))
+	joined := readGeneratedStringTable(t, filepath.Join(out, "timezone", "data.go"))
 	if !containsAll(joined, "America_Pacific", "Eastern Time", "British Summer Time", "GMT{0}") {
 		t.Fatalf("timezone/data.go _data missing expected time-zone strings:\n%s", payload)
 	}
@@ -130,18 +130,18 @@ func TestRunDisplayIdentityDoesNotDependOnRegistryOutput(t *testing.T) {
 	if err := Run(t.Context(), cfg, log); err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join(cfg.OutDir, "timezone", "data.go"))
+	want, err := os.ReadFile(filepath.Join(cfg.OutDir, "timezone", "data.bin"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !containsAll(dewrapStringLiterals(string(want)), "Asia/Kolkata", "Asia/Calcutta") {
+	if !containsAll(readGeneratedStringTable(t, filepath.Join(cfg.OutDir, "timezone", "data.go")), "Asia/Kolkata", "Asia/Calcutta") {
 		t.Fatal("full generation omitted the pinned display relation")
 	}
 	cfg.OutDir, cfg.TimeZoneOut = filepath.Join(dir, "without-registry"), ""
 	if err := Run(t.Context(), cfg, log); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(cfg.OutDir, "timezone", "data.go"))
+	got, err := os.ReadFile(filepath.Join(cfg.OutDir, "timezone", "data.bin"))
 	if err != nil {
 		t.Fatal(err)
 	}

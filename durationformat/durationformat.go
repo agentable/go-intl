@@ -16,6 +16,7 @@ type DurationFormat struct {
 	resolved       ResolvedOptions
 	unitOptions    [unitCount]resolvedUnitConfig
 	listFormatter  *listformat.ListFormat
+	unitOnce       [unitCount]sync.Once
 	unitFormatters [unitCount]*numberformat.NumberFormat
 	separator      string
 }
@@ -74,7 +75,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) (loc
 		LocaleData:            cldrnumber.NumberLocaleData{},
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrnumber.ResolveLocale)
-	numberingSystem := resolution.Extensions[ecma402.UnicodeExtensionKeyNumberingSystem]
+	numberingSystem := resolution.Extension(ecma402.UnicodeExtensionKeyNumberingSystem)
 	if numberingSystem == "" {
 		numberingSystem = cldrLoc.DefaultNumberingSystem()
 	}

@@ -17,72 +17,86 @@ type Data struct{ DefaultDigits int }
 // Empty fields use the locale-wide standard pattern and symbols.
 type Format struct{ Pattern, Decimal, Group string }
 
-// currencyNames holds the per-locale display map keyed by plural category plus
-// the canonical, symbol, and narrow scalars.
+const (
+	pluralZero  = 0
+	pluralOne   = 1
+	pluralTwo   = 2
+	pluralFew   = 3
+	pluralMany  = 4
+	pluralOther = 5
+)
+
+// currencyNames holds the per-locale display forms in a fixed [6]string array
+// (eliminating 307 map allocations per locale) plus canonical, symbol, narrow.
 type currencyNames struct {
-	display                   map[string]string
+	display                   [6]string
 	canonical, symbol, narrow string
 }
 
-type namesRecord struct {
-	once  sync.Once
-	blob  string
-	codes map[string]currencyNames
-}
-
 var (
-	// The fraction table and the per-locale names map decode independently: a
-	// CurrencyDigits call must not force the much larger names decode, and a
-	// name/symbol lookup must not force the fraction decode.
 	fractionOnce sync.Once
 	fractions    map[string]Data
 
-	namesOnce sync.Once
-	byLocale  map[Locale]*namesRecord
+	namesByLocale = codec.NewLazyLocaleTable[Locale, map[string]currencyNames](
+		_currencyNamesIndexBlob,
+		_currencyNamesBlob.Get,
+		_data.Get,
+		decodeLocaleCurrencies,
+	)
 
 	formatsOnce sync.Once
 	formats     map[Locale]map[string]Format
+
+	supported = codec.NewLazyInlineStrings(_currencySupportedBlob)
 )
 
 func loadFractions() {
 	r := codec.NewReader(_currencyFractionBlob)
-	fractions = codec.StringRefKeyMap[Data](&r, _data, decodeCurrencyFractionData)
+	fractions = codec.InlineStringKeyMap[Data](&r, decodeCurrencyFractionData)
 }
 
 func decodeCurrencyFractionData(r *codec.Reader) Data {
-	return Data{
-		DefaultDigits: int(r.Uvarint()),
-	}
+	return Data{DefaultDigits: int(r.Uvarint())}
 }
 
-func loadNamesIndex() {
-	r := codec.NewReader(_currencyNamesIndexBlob)
-	byLocale = codec.Uint16DeltaMap[Locale, *namesRecord](&r, func(r *codec.Reader) *namesRecord {
-		return &namesRecord{blob: r.StringRef(_currencyNamesBlob)}
+func decodeLocaleCurrencies(r *codec.Reader, pool string) map[string]currencyNames {
+	return codec.StringRefKeyMap[currencyNames](r, pool, func(r *codec.Reader) currencyNames {
+		return decodeCurrencyNames(r, pool)
 	})
 }
 
-func (record *namesRecord) decode() {
-	r := codec.NewReader(record.blob)
-	record.codes = codec.StringRefKeyMap[currencyNames](&r, _data, decodeCurrencyNames)
-}
-
-func decodeCurrencyNames(r *codec.Reader) currencyNames {
-	return currencyNames{
-		display:   r.StringRefMap(_data),
-		canonical: r.StringRef(_data),
-		symbol:    r.StringRef(_data),
-		narrow:    r.StringRef(_data),
+func decodeCurrencyNames(r *codec.Reader, pool string) currencyNames {
+	mask := r.Byte()
+	var out currencyNames
+	if mask&(1<<0) != 0 {
+		pluralMask := r.Byte()
+		for i := range 6 {
+			if pluralMask&(1<<i) != 0 {
+				out.display[i] = r.StringRef(pool)
+			}
+		}
 	}
+	if mask&(1<<1) != 0 {
+		out.canonical = r.StringRef(pool)
+	}
+	if mask&(1<<2) != 0 {
+		out.symbol = r.StringRef(pool)
+	}
+	if mask&(1<<3) != 0 {
+		out.narrow = r.StringRef(pool)
+	}
+	return out
 }
-
-var supported = codec.NewLazyStrings(_currencySupportedBlob, _data)
 
 func loadFormats() {
 	r := codec.NewReader(_currencyFormatBlob)
 	formats = codec.Uint16DeltaMap[Locale, map[string]Format](&r, func(r *codec.Reader) map[string]Format {
-		return codec.StringRefKeyMap[Format](r, _data, func(r *codec.Reader) Format {
-			return Format{Pattern: r.StringRef(_data), Decimal: r.StringRef(_data), Group: r.StringRef(_data)}
+		return codec.InlineStringKeyMap[Format](r, func(r *codec.Reader) Format {
+			return Format{
+				Pattern: r.InlineString(),
+				Decimal: r.InlineString(),
+				Group:   r.InlineString(),
+			}
 		})
 	})
 }

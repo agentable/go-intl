@@ -65,8 +65,8 @@ func TestNumericValueConstructorsPreserveBridgeKind(t *testing.T) {
 			if tc.value.Kind != tc.wantKind {
 				t.Fatalf("Kind = %v, want %v", tc.value.Kind, tc.wantKind)
 			}
-			if got := tc.value.Decimal.String(); got != tc.wantDecimal {
-				t.Fatalf("Decimal = %q, want %q", got, tc.wantDecimal)
+			if got := tc.value.ToDecimal().String(); got != tc.wantDecimal {
+				t.Fatalf("ToDecimal() = %q, want %q", got, tc.wantDecimal)
 			}
 			if tc.value.Int64 != tc.wantInt64 {
 				t.Fatalf("Int64 = %d, want %d", tc.value.Int64, tc.wantInt64)

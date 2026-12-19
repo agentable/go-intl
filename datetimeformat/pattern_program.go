@@ -18,21 +18,36 @@ type patternToken struct {
 type patternProgram []patternToken
 
 func compilePatternProgram(pattern string) patternProgram {
-	program := make(patternProgram, 0, len(pattern))
+	program := make(patternProgram, 0, min(len(pattern), 16))
 	for pattern != "" {
 		r := rune(pattern[0])
 		if r == '\'' {
 			literal, rest := consumeQuotedPatternLiteral(pattern)
 			if literal = normalizePatternLiteral(literal); literal != "" {
-				program = append(program, patternToken{literal: literal})
+				program = appendPatternLiteral(program, literal)
 			}
 			pattern = rest
 			continue
 		}
 		if !isDatePatternField(r) && !isTimePatternField(r) {
-			r, size := utf8.DecodeRuneInString(pattern)
-			program = append(program, patternToken{literal: normalizePatternLiteral(string(r))})
-			pattern = pattern[size:]
+			end := 0
+			for end < len(pattern) {
+				b := pattern[end]
+				if b == '\'' || isDatePatternField(rune(b)) || isTimePatternField(rune(b)) {
+					break
+				}
+				if b < 0x80 {
+					end++
+				} else {
+					_, size := utf8.DecodeRuneInString(pattern[end:])
+					end += size
+				}
+			}
+			literal := normalizePatternLiteral(pattern[:end])
+			if literal != "" {
+				program = appendPatternLiteral(program, literal)
+			}
+			pattern = pattern[end:]
 			continue
 		}
 		width := 1
@@ -45,6 +60,14 @@ func compilePatternProgram(pattern string) patternProgram {
 	return program
 }
 
+func appendPatternLiteral(program patternProgram, literal string) patternProgram {
+	if n := len(program); n > 0 && program[n-1].field == 0 {
+		program[n-1].literal += literal
+		return program
+	}
+	return append(program, patternToken{literal: literal})
+}
+
 func (p *selectedPattern) compilePrograms() {
 	p.dateProgram = compilePatternProgram(p.date)
 	p.timeProgram = compilePatternProgram(p.time)
@@ -53,18 +76,6 @@ func (p *selectedPattern) compilePrograms() {
 		p.hasSecond = p.hasSecond || token.field == 's'
 	}
 	p.dateTimeProgram = compileDateTimeProgram(p.dateTime)
-}
-
-func (p *selectedPattern) localizeFractionalSeparators(decimal string) {
-	p.timeProgram.localizeFractionalSeparators(decimal)
-	for _, program := range p.rangeRecord.dateFallbacks {
-		program.localizeFractionalSeparators(decimal)
-	}
-	for _, program := range p.rangeRecord.timeFields {
-		for i := 1; i < len(program); i++ {
-			localizeFractionalSeparator(&program[i-1].token, program[i].token, decimal)
-		}
-	}
 }
 
 func (p patternProgram) localizeFractionalSeparators(decimal string) {
@@ -76,8 +87,12 @@ func (p patternProgram) localizeFractionalSeparators(decimal string) {
 func localizeFractionalSeparator(previous *patternToken, current patternToken, decimal string) {
 	// Fractional candidates stay numbering-system-neutral in the locale cache;
 	// only the instance's freshly compiled separator token receives the symbol.
-	if current.field == 'S' && previous.literal == "." {
-		previous.literal = decimal
+	if current.field == 'S' && strings.HasSuffix(previous.literal, ".") {
+		if previous.literal == "." {
+			previous.literal = decimal
+		} else {
+			previous.literal = previous.literal[:len(previous.literal)-1] + decimal
+		}
 	}
 }
 
@@ -136,14 +151,82 @@ func (p patternProgram) appendTo(f *DateTimeFormat, dst []byte, t localTime) []b
 			dst = append(dst, token.literal...)
 			continue
 		}
-		part, ok := f.patternTokenPart(token, t)
-		if ok {
-			dst = append(dst, part.Value...)
-		} else {
+		var ok bool
+		dst, ok = f.appendPatternToken(dst, token, t)
+		if !ok {
 			dst = trimTrailingSpaceBytes(dst)
 		}
 	}
 	return dst
+}
+
+func (f *DateTimeFormat) appendPatternToken(dst []byte, token patternToken, t localTime) ([]byte, bool) {
+	field, width := token.field, token.width
+	switch field {
+	case 'E', 'e', 'c':
+		return append(dst, weekdayName(f.gregorian, t.Weekday, width)...), true
+	case 'M', 'L':
+		if width <= 2 {
+			return f.appendNumericField(dst, int(t.Month), width), true
+		}
+		return append(dst, monthName(f.gregorian, t.Month, width, f.resolved.NumberingSystem, field == 'L')...), true
+	case 'd':
+		return f.appendNumericField(dst, t.Day, width), true
+	case 'y':
+		return f.appendNumericField(dst, t.displayYear(), width), true
+	case 'G':
+		return append(dst, eraName(f.gregorian, t.Era, width)...), true
+	case 'h', 'H', 'K', 'k':
+		if f.uses24Hour && (field == 'h' || field == 'K') && width < 2 {
+			width = 2
+		}
+		return f.appendNumericField(dst, hourPatternValue(field, t, f.uses24Hour), width), true
+	case 'm':
+		return f.appendNumericField(dst, t.Minute, width), true
+	case 's':
+		return f.appendNumericField(dst, t.Second, width), true
+	case 'S':
+		return f.appendFractionalSecond(dst, t.Nanosecond, width), true
+	case 'a':
+		if f.uses24Hour {
+			return dst, false
+		}
+		return append(dst, dayPeriodPatternName(f.gregorian, width, t)...), true
+	case 'B', 'b':
+		return append(dst, flexibleDayPeriodPatternName(f.flexibleDayPeriodValue(t), f.gregorian, width, t)...), true
+	case 'z':
+		return append(dst, f.timeZonePatternName(width, t.Time)...), true
+	case 'v':
+		return append(dst, f.genericTimeZonePatternName(width, t.Time)...), true
+	case 'Z', 'O', 'X', 'x':
+		return append(dst, f.offsetTimeZonePatternName(t.Time)...), true
+	}
+	for range width {
+		dst = utf8.AppendRune(dst, field)
+	}
+	return dst, true
+}
+
+func (f *DateTimeFormat) appendNumericField(dst []byte, value, width int) []byte {
+	if width == 2 {
+		return f.digits.AppendTwoDigit(dst, value%100)
+	}
+	return f.digits.AppendInt(dst, value)
+}
+
+func (f *DateTimeFormat) appendFractionalSecond(dst []byte, nanosecond, width int) []byte {
+	ms := nanosecond / 1_000_000
+	var digits [3]byte
+	digits[0] = byte('0' + (ms/100)%10)
+	digits[1] = byte('0' + (ms/10)%10)
+	digits[2] = byte('0' + ms%10)
+	if width > 3 {
+		width = 3
+	}
+	if width < 1 {
+		width = 1
+	}
+	return f.digits.AppendLocalizedBytes(dst, digits[:width])
 }
 
 func appendDateTimeProgram(dst []byte, program ecma402.Pattern, date, time []byte) []byte {

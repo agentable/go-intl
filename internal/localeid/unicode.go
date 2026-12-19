@@ -18,7 +18,6 @@ type UnicodeKeyword struct {
 type UnicodeExtension struct {
 	attributes []string
 	keywords   []UnicodeKeyword
-	byKey      map[string]string
 }
 
 func SplitUnicodeExtension(tag string) (string, UnicodeExtension, error) {
@@ -66,21 +65,31 @@ func ParseUnicodeExtension(extension string) (UnicodeExtension, error) {
 	if !ok {
 		return UnicodeExtension{}, ErrInvalidUnicodeExtension
 	}
-	return parseUnicodeExtensionParts(strings.Split(body, "-"))
+	var partsBuf [16]string
+	return parseUnicodeExtensionParts(splitDash(partsBuf[:0], body))
 }
 
 func NewUnicodeExtension(attributes []string, keywords []UnicodeKeyword) UnicodeExtension {
 	ext := UnicodeExtension{
 		attributes: uniqueSorted(attributes),
-		keywords:   make([]UnicodeKeyword, 0, len(keywords)),
-		byKey:      make(map[string]string, len(keywords)),
 	}
+	if len(keywords) == 0 {
+		return ext
+	}
+	ext.keywords = make([]UnicodeKeyword, 0, len(keywords))
 	for _, keyword := range keywords {
 		key := asciiLower(keyword.Key)
 		if key == "" {
 			continue
 		}
-		if _, ok := ext.byKey[key]; ok {
+		duplicate := false
+		for i := range ext.keywords {
+			if ext.keywords[i].Key == key {
+				duplicate = true
+				break
+			}
+		}
+		if duplicate {
 			continue
 		}
 		value := asciiLower(keyword.Value)
@@ -89,12 +98,13 @@ func NewUnicodeExtension(attributes []string, keywords []UnicodeKeyword) Unicode
 				value = canonical
 			}
 		}
-		ext.byKey[key] = value
 		ext.keywords = append(ext.keywords, UnicodeKeyword{Key: key, Value: value})
 	}
-	slices.SortFunc(ext.keywords, func(a, b UnicodeKeyword) int {
-		return strings.Compare(a.Key, b.Key)
-	})
+	if len(ext.keywords) > 1 {
+		slices.SortFunc(ext.keywords, func(a, b UnicodeKeyword) int {
+			return strings.Compare(a.Key, b.Key)
+		})
+	}
 	return ext
 }
 
@@ -107,16 +117,12 @@ func (e UnicodeExtension) Keywords() []UnicodeKeyword {
 }
 
 func (e UnicodeExtension) TypeForKey(key string) (string, bool) {
-	if e.byKey == nil {
-		for _, keyword := range e.keywords {
-			if keyword.Key == key {
-				return keyword.Value, true
-			}
+	for i := range e.keywords {
+		if e.keywords[i].Key == key {
+			return e.keywords[i].Value, true
 		}
-		return "", false
 	}
-	value, ok := e.byKey[key]
-	return value, ok
+	return "", false
 }
 
 func (e UnicodeExtension) ValueForKey(key string) string {
@@ -141,13 +147,36 @@ func (e UnicodeExtension) Parts() []string {
 	return parts
 }
 
+func (e UnicodeExtension) appendJoined(dst []byte) []byte {
+	baseLen := len(dst)
+	for _, attr := range e.attributes {
+		if len(dst) > baseLen {
+			dst = append(dst, '-')
+		}
+		dst = append(dst, attr...)
+	}
+	for _, keyword := range e.keywords {
+		if len(dst) > baseLen {
+			dst = append(dst, '-')
+		}
+		dst = append(dst, keyword.Key...)
+		if keyword.Value != "" && keyword.Value != "true" {
+			dst = append(dst, '-')
+			dst = append(dst, keyword.Value...)
+		}
+	}
+	return dst
+}
+
 func InsertUnicodeExtension(locale string, attributes []string, keywords []UnicodeKeyword) string {
 	ext := NewUnicodeExtension(attributes, keywords)
-	parts := ext.Parts()
-	if len(parts) == 0 {
+	if len(ext.attributes) == 0 && len(ext.keywords) == 0 {
 		return locale
 	}
-	extension := "-u-" + strings.Join(parts, "-")
+	var buf [64]byte
+	out := append(buf[:0], "-u-"...)
+	out = ext.appendJoined(out)
+	extension := string(out)
 	// Insert u in singleton order, before private use regardless of its content.
 	for i := 0; i+2 < len(locale); i++ {
 		if locale[i] == '-' && locale[i+2] == '-' && (locale[i+1] > 'u' || locale[i+1] == 'x') {
@@ -170,21 +199,26 @@ func HasUnicodeLocaleStructure(tag string) bool {
 	if strings.Contains(tag, "_") {
 		return false
 	}
-	parts := strings.Split(asciiLower(tag), "-")
+	var partsBuf [16]string
+	parts := splitDash(partsBuf[:0], asciiLower(tag))
 	i := unicodeLanguageIDLength(parts)
 	if i == 0 {
 		return false
 	}
-	singletons := make(map[string]bool)
+	var seenMask uint64
 	for i < len(parts) {
 		key := parts[i]
-		if len(key) != 1 || !asciiAlnum(key) || singletons[key] {
+		if len(key) != 1 || !asciiAlnum(key) {
+			return false
+		}
+		bit := singletonBit(key[0])
+		if seenMask&bit != 0 {
 			return false
 		}
 		if key == "x" {
 			return true
 		}
-		singletons[key] = true
+		seenMask |= bit
 		start := i + 1
 		i = start
 		for i < len(parts) && len(parts[i]) != 1 {
@@ -208,12 +242,13 @@ func unicodeLanguageIDLength(parts []string) int {
 	if i < len(parts) && IsUnicodeRegionSubtag(parts[i]) {
 		i++
 	}
-	variants := make(map[string]bool)
+	varStart := i
 	for ; i < len(parts) && IsUnicodeVariantSubtag(parts[i]); i++ {
-		if variants[parts[i]] {
-			return 0
+		for j := varStart; j < i; j++ {
+			if parts[j] == parts[i] {
+				return 0
+			}
 		}
-		variants[parts[i]] = true
 	}
 	return i
 }
@@ -405,6 +440,13 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 func uniqueSorted(values []string) []string {
 	if len(values) == 0 {
 		return nil
+	}
+	if len(values) == 1 {
+		v := asciiLower(values[0])
+		if v == "" {
+			return nil
+		}
+		return []string{v}
 	}
 	seen := make(map[string]bool, len(values))
 	for _, value := range values {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/flate"
 	"context"
 	"io"
 	"log/slog"
@@ -73,8 +75,8 @@ func TestRunGeneratesLocalesAndLikelySubtags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read locale/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package cldrlocale", "const _data", "_localeBlob", "_maximizeBlob", "_directionBlob", "_numberingBlob") {
-		t.Fatalf("locale/data.go missing expected const payload:\n%s", payload)
+	if !containsAll(string(payload), "package cldrlocale", "//go:embed data.bin", "_data", "_localeBlob", "_maximizeBlob", "_directionBlob", "_numberingBlob") {
+		t.Fatalf("locale/data.go missing expected embedded payload:\n%s", payload)
 	}
 	// The _data const is emitted in 64-byte chunks, so locale tags can straddle a
 	// chunk boundary. Reconstruct the concatenated string literals before
@@ -216,19 +218,38 @@ func containsAll(s string, needles ...string) bool {
 	return true
 }
 
-func readGeneratedStringTable(t *testing.T, path string) string {
+var (
+	flateSlicePattern = regexp.MustCompile(`flateblob\.New\(_payload\[(\d+):(\d+)\],\s*(\d+)\)`)
+	rawSlicePattern   = regexp.MustCompile(`=\s*_payload\[(\d+):(\d+)\]`)
+)
+
+func readGeneratedStringTable(t *testing.T, dataGoPath string) string {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	goSrc, err := os.ReadFile(dataGoPath)
 	if err != nil {
-		t.Fatalf("read strings.go: %v", err)
+		t.Fatalf("read %s: %v", dataGoPath, err)
+	}
+	binPath := filepath.Join(filepath.Dir(dataGoPath), "data.bin")
+	binData, err := os.ReadFile(binPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", binPath, err)
 	}
 	var out strings.Builder
-	for _, literal := range regexp.MustCompile(`"(?:\\.|[^"\\])*"`).FindAllString(string(raw), -1) {
-		value, err := strconv.Unquote(literal)
+	for _, m := range flateSlicePattern.FindAllStringSubmatch(string(goSrc), -1) {
+		start, _ := strconv.Atoi(m[1])
+		end, _ := strconv.Atoi(m[2])
+		zr := flate.NewReader(bytes.NewReader(binData[start:end]))
+		raw, err := io.ReadAll(zr)
+		_ = zr.Close()
 		if err != nil {
-			t.Fatalf("unquote generated string literal %s: %v", literal, err)
+			t.Fatalf("inflate %s[%d:%d]: %v", binPath, start, end, err)
 		}
-		out.WriteString(value)
+		out.Write(raw)
+	}
+	for _, m := range rawSlicePattern.FindAllStringSubmatch(string(goSrc), -1) {
+		start, _ := strconv.Atoi(m[1])
+		end, _ := strconv.Atoi(m[2])
+		out.Write(binData[start:end])
 	}
 	return out.String()
 }

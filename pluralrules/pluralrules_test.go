@@ -301,9 +301,10 @@ func TestResolveDecimalUsesExplicitConstructorState(t *testing.T) {
 					return pluralop.Many
 				},
 			}
-			formatted, category := rules.resolveDecimal(d)
-			if formatted != tc.wantFormatted {
-				t.Fatalf("resolveDecimal formatted = %q, want %q", formatted, tc.wantFormatted)
+			var scratch [64]byte
+			formattedBytes, category := rules.resolveDecimalAppend(scratch[:0], d)
+			if string(formattedBytes) != tc.wantFormatted {
+				t.Fatalf("resolveDecimalAppend formatted = %q, want %q", string(formattedBytes), tc.wantFormatted)
 			}
 			if category != Many {
 				t.Fatalf("resolveDecimal category = %s, want %s", category, Many)

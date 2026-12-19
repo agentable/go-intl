@@ -34,11 +34,11 @@ import (
 // The kernel _data holds only the kernel's own strings — locale tags, subtag
 // triples, regions, numbering systems, and preference values — dissolving the
 // formerly shared global string table.
-func encodeLocaleKernel(input RuntimeInput, table *StringTable) ([]byte, error) {
+func encodeLocaleKernel(input RuntimeInput, table *StringTable) (payloadOutput, error) {
 	localeIndex := localeIndexMap(input.Locales)
 
 	var locales blobEncoder
-	locales.appendStringRefSlice(input.Locales.Tags, table)
+	locales.appendInlineStringSlice(input.Locales.Tags)
 
 	var maximize blobEncoder
 	maxKeys := slices.Sorted(maps.Keys(input.LikelySubtags.Maximize))
@@ -51,7 +51,7 @@ func encodeLocaleKernel(input RuntimeInput, table *StringTable) ([]byte, error) 
 	var direction blobEncoder
 	directionScripts := slices.Sorted(maps.Keys(input.ScriptDirections))
 	appendCountedSlice(&direction, directionScripts, func(script string) {
-		direction.appendStringRef(table.Add(script))
+		direction.appendInlineString(script)
 		if input.ScriptDirections[script] {
 			direction.appendUvarint(1)
 		} else {
@@ -62,18 +62,18 @@ func encodeLocaleKernel(input RuntimeInput, table *StringTable) ([]byte, error) 
 	var numbering blobEncoder
 	numberingLocales := localeNumberingOverrideLocales(input.Numbers)
 	if err := numbering.appendLocaleDeltaRecords(numberingLocales, localeIndex, func(locale string) {
-		numbering.appendStringRef(table.Add(input.Numbers[locale].DefaultNumberingSystem))
+		numbering.appendInlineString(input.Numbers[locale].DefaultNumberingSystem)
 	}); err != nil {
-		return nil, err
+		return payloadOutput{}, err
 	}
 
 	var hourCycle blobEncoder
-	appendStringRefKeyMap(&hourCycle, input.Preferences.HourCycle, table, func(values []string) {
-		hourCycle.appendStringRefSlice(values, table)
+	appendInlineStringKeyMap(&hourCycle, input.Preferences.HourCycle, func(values []string) {
+		hourCycle.appendInlineStringSlice(values)
 	})
 
 	var week blobEncoder
-	appendStringRefKeyMap(&week, input.Preferences.Week, table, func(w cldr.WeekData) {
+	appendInlineStringKeyMap(&week, input.Preferences.Week, func(w cldr.WeekData) {
 		week.appendUvarint(weekdayOrdinal(w.FirstDay))
 		week.appendUvarint(weekdayOrdinal(w.WeekendStart))
 		week.appendUvarint(weekdayOrdinal(w.WeekendEnd))
@@ -81,18 +81,18 @@ func encodeLocaleKernel(input RuntimeInput, table *StringTable) ([]byte, error) 
 	})
 
 	var calendar blobEncoder
-	appendStringRefKeyMap(&calendar, input.Preferences.Calendar, table, func(values []string) {
-		calendar.appendStringRefSlice(values, table)
+	appendInlineStringKeyMap(&calendar, input.Preferences.Calendar, func(values []string) {
+		calendar.appendInlineStringSlice(values)
 	})
 
-	return renderPayloadFile("cldrlocale", table,
-		payloadBlob{"_localeBlob", locales.bytes()},
-		payloadBlob{"_maximizeBlob", maximize.bytes()},
-		payloadBlob{"_directionBlob", direction.bytes()},
-		payloadBlob{"_numberingBlob", numbering.bytes()},
-		payloadBlob{"_hourCycleBlob", hourCycle.bytes()},
-		payloadBlob{"_weekBlob", week.bytes()},
-		payloadBlob{"_calendarBlob", calendar.bytes()},
+	return renderPayloadFiles("cldrlocale", table, false,
+		payloadBlob{name: "_localeBlob", bytes: locales.bytes()},
+		payloadBlob{name: "_maximizeBlob", bytes: maximize.bytes()},
+		payloadBlob{name: "_directionBlob", bytes: direction.bytes()},
+		payloadBlob{name: "_numberingBlob", bytes: numbering.bytes()},
+		payloadBlob{name: "_hourCycleBlob", bytes: hourCycle.bytes()},
+		payloadBlob{name: "_weekBlob", bytes: week.bytes()},
+		payloadBlob{name: "_calendarBlob", bytes: calendar.bytes()},
 	)
 }
 

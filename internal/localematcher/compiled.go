@@ -46,7 +46,7 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 		maximizedByLocale:     make(map[string]string, len(available)),
 		maximizer:             maximizer,
 	}
-	m.distanceProfile = compileLanguageMatchingProfile(defaultLanguageMatchingProfile(), m.maximizer)
+	m.distanceProfile = compileDefaultLanguageMatchingProfile(m.maximizer)
 	for i, loc := range available {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
 		maximizedLocale := m.maximizer(noExtensionLocale)

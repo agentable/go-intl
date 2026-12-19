@@ -29,7 +29,8 @@ func TestSupportedLocalesDoesNotDecodeNumberBlob(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales,
-		testcontract.LoadProbe{Name: "number blob", Loaded: func() bool { return byLocale != nil }},
+		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
+		testcontract.LoadProbe{Name: "number blob", Loaded: byLocale.Loaded},
 	)
 }
 
@@ -40,7 +41,8 @@ func TestSupportedNumberingSystemsDoesNotDecodeNumberBlob(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedNumberingSystems", SupportedNumberingSystems,
-		testcontract.LoadProbe{Name: "number blob", Loaded: func() bool { return byLocale != nil }},
+		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
+		testcontract.LoadProbe{Name: "number blob", Loaded: byLocale.Loaded},
 	)
 }
 
@@ -424,13 +426,7 @@ func TestNumberFirstAccessDecodesOnlyRequestedLocale(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	decoded := 0
-	for _, record := range byLocale {
-		if record.defaultNumberingSystem != "" {
-			decoded++
-		}
-	}
-	if decoded != 1 {
+	if decoded := byLocale.DecodedCount(); decoded != 1 {
 		t.Fatalf("decoded %d number locales for one request, want 1", decoded)
 	}
 	for _, tag := range SupportedLocales() {
@@ -442,17 +438,17 @@ func TestNumberFirstAccessDecodesOnlyRequestedLocale(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	for handle, record := range byLocale {
-		if record.defaultNumberingSystem == "" {
+	for _, handle := range byLocale.Keys() {
+		if !byLocale.Decoded(handle) {
 			t.Errorf("locale %d was not decoded", handle)
 		}
 	}
 }
 
 func numberDataByLocale() map[Locale]numberData {
-	numbersOnce.Do(loadNumbers)
-	data := make(map[Locale]numberData, len(byLocale))
-	for handle := range byLocale {
+	keys := byLocale.Keys()
+	data := make(map[Locale]numberData, len(keys))
+	for _, handle := range keys {
 		data[handle] = numberDataForLocale(handle)
 	}
 	return data

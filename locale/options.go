@@ -56,29 +56,50 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 }
 
 func applyOptions(loc *Locale, opts Options) error {
-	for _, opt := range []struct {
-		key, name, expected string
-		value               *string
-		normalize           func(string) (string, error)
-	}{
-		{"ca", "calendar", localeUnicodeTypeExpected, opts.Calendar, normalizeUnicodeTypeForKey("ca")},
-		{"co", "collation", localeUnicodeTypeExpected, opts.Collation, normalizeUnicodeTypeForKey("co")},
-		{"fw", "firstDayOfWeek", localeFirstDayExpected, opts.FirstDayOfWeek, normalizeFirstDayOfWeek},
-		{"hc", "hourCycle", localeHourCycleExpected, opts.HourCycle, normalizeHourCycle},
-		{"kf", "caseFirst", localeCaseFirstExpected, opts.CaseFirst, normalizeCaseFirst},
-		{"nu", "numberingSystem", localeUnicodeTypeExpected, opts.NumberingSystem, normalizeUnicodeTypeForKey("nu")},
-	} {
-		if opt.value == nil {
-			continue
+	if opts.Calendar != nil {
+		if err := applyUnicodeTypeOption(loc, "ca", "calendar", *opts.Calendar); err != nil {
+			return err
 		}
-		if *opt.value == "" {
-			return invalidLocaleOptionExpected(opt.name, *opt.value, opt.expected, nil)
+	}
+	if opts.Collation != nil {
+		if err := applyUnicodeTypeOption(loc, "co", "collation", *opts.Collation); err != nil {
+			return err
 		}
-		value, err := opt.normalize(*opt.value)
+	}
+	if opts.FirstDayOfWeek != nil {
+		if *opts.FirstDayOfWeek == "" {
+			return invalidLocaleOptionExpected("firstDayOfWeek", "", localeFirstDayExpected, nil)
+		}
+		value, err := normalizeFirstDayOfWeek(*opts.FirstDayOfWeek)
 		if err != nil {
-			return invalidLocaleOptionExpected(opt.name, *opt.value, opt.expected, err)
+			return invalidLocaleOptionExpected("firstDayOfWeek", *opts.FirstDayOfWeek, localeFirstDayExpected, err)
 		}
-		loc.ext.setKeyword(opt.key, value)
+		loc.ext.setKeyword("fw", value)
+	}
+	if opts.HourCycle != nil {
+		if *opts.HourCycle == "" {
+			return invalidLocaleOptionExpected("hourCycle", "", localeHourCycleExpected, nil)
+		}
+		value, err := normalizeHourCycle(*opts.HourCycle)
+		if err != nil {
+			return invalidLocaleOptionExpected("hourCycle", *opts.HourCycle, localeHourCycleExpected, err)
+		}
+		loc.ext.setKeyword("hc", value)
+	}
+	if opts.CaseFirst != nil {
+		if *opts.CaseFirst == "" {
+			return invalidLocaleOptionExpected("caseFirst", "", localeCaseFirstExpected, nil)
+		}
+		value, err := normalizeCaseFirst(*opts.CaseFirst)
+		if err != nil {
+			return invalidLocaleOptionExpected("caseFirst", *opts.CaseFirst, localeCaseFirstExpected, err)
+		}
+		loc.ext.setKeyword("kf", value)
+	}
+	if opts.NumberingSystem != nil {
+		if err := applyUnicodeTypeOption(loc, "nu", "numberingSystem", *opts.NumberingSystem); err != nil {
+			return err
+		}
 	}
 	if opts.Numeric != nil {
 		value := "false"
@@ -87,6 +108,18 @@ func applyOptions(loc *Locale, opts Options) error {
 		}
 		loc.ext.setKeyword("kn", value)
 	}
+	return nil
+}
+
+func applyUnicodeTypeOption(loc *Locale, key, name, raw string) error {
+	if raw == "" {
+		return invalidLocaleOptionExpected(name, raw, localeUnicodeTypeExpected, nil)
+	}
+	value, err := normalizeUnicodeType(key, raw)
+	if err != nil {
+		return invalidLocaleOptionExpected(name, raw, localeUnicodeTypeExpected, err)
+	}
+	loc.ext.setKeyword(key, value)
 	return nil
 }
 

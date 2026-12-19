@@ -30,35 +30,32 @@ var numberSymbolFieldOrder = [...]func(cldr.NumberSymbols) string{
 	func(s cldr.NumberSymbols) string { return s.CurrencyGroup },
 }
 
-// encodeNumbers emits per-locale number records with a locale-delta index of
-// offset/length references. Supported locales and numbering systems keep their
-// independent narrow indexes.
-func encodeNumbers(input RuntimeInput, table *StringTable) ([]byte, error) {
+// encodeNumbers emits per-locale deduplicated number records with a
+// locale-delta index. Supported locales and numbering systems store strings
+// inline so narrow queries never inflate _data.
+func encodeNumbers(input RuntimeInput, table *StringTable) (payloadOutput, error) {
 	data := input.Numbers
 	localeIndex := localeIndexMap(input.Locales)
 
-	var main, index blobEncoder
 	locales := sortedLocaleKeys(data)
-	if err := index.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
-		start := len(main.bytes())
-		encodeNumberLocale(&main, data[locale], table)
-		index.appendStringRef(StringRef{start: uint32(start), length: uint32(len(main.bytes()) - start)})
-	}); err != nil {
-		return nil, err
+	index, main, err := appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+		encodeNumberLocale(e, data[locale], table)
+	})
+	if err != nil {
+		return payloadOutput{}, err
 	}
 
 	var supported blobEncoder
-	supported.appendStringRefSlice(locales, table)
+	supported.appendInlineStringSlice(locales)
 
 	var numberingSystems blobEncoder
-	nsExtras := numberingSystemExtras(data)
-	numberingSystems.appendStringRefSlice(nsExtras, table)
+	numberingSystems.appendInlineStringSlice(numberingSystemExtras(data))
 
-	return renderPayloadFile("number", table,
-		payloadBlob{"_numberIndexBlob", index.bytes()},
-		payloadBlob{"_numberBlob", main.bytes()},
-		payloadBlob{"_numberSupportedBlob", supported.bytes()},
-		payloadBlob{"_numberingSystemBlob", numberingSystems.bytes()},
+	return renderPayloadFiles("number", table, true,
+		payloadBlob{name: "_numberIndexBlob", bytes: index},
+		payloadBlob{name: "_numberBlob", bytes: main, flate: true},
+		payloadBlob{name: "_numberSupportedBlob", bytes: supported.bytes()},
+		payloadBlob{name: "_numberingSystemBlob", bytes: numberingSystems.bytes()},
 	)
 }
 

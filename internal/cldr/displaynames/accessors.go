@@ -7,6 +7,7 @@ package displaynames
 import (
 	"strings"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
 	"github.com/agentable/go-intl/internal/cldr/currency"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
@@ -82,7 +83,7 @@ func parentTag(tag string) string {
 func lookupInLocale(tag, kind, style, languageDisplay, code string, fallbackCode bool) (string, bool) {
 	switch kind {
 	case "language":
-		rec, ok := languageData()[tag]
+		rec, ok := languageByLocale.Get(tag)
 		if !ok {
 			return "", false
 		}
@@ -97,29 +98,39 @@ func lookupInLocale(tag, kind, style, languageDisplay, code string, fallbackCode
 		}
 		return rec.composeLanguage(tag, style, code, fallbackCode, dialect)
 	case "region":
-		return resolveStyledForTag(territoryData(), tag, style, code)
+		return resolveStyledForTag(territoryByLocale, tag, style, code)
 	case "script":
-		return resolveStyledForTag(scriptData(), tag, style, code)
+		return resolveStyledForTag(scriptByLocale, tag, style, code)
 	case "currency":
 		return currencyDisplay(tag, code)
 	case "calendar":
-		return resolveStyledForTag(calendarData(), tag, style, code)
+		return resolveStyledForTag(calendarByLocale, tag, style, code)
 	case "dateTimeField":
-		return resolveStyledForTag(fieldData(), tag, style, code)
+		return resolveStyledForTag(fieldByLocale, tag, style, code)
 	}
 	return "", false
 }
 
-func resolveStyledForTag(byLocale map[string]styledNames, tag, style, code string) (string, bool) {
-	s, ok := byLocale[tag]
+func resolveStyledForTag(byLocale *codec.LazyTagTable[styledNames], tag, style, code string) (string, bool) {
+	s, ok := byLocale.Get(tag)
 	if !ok {
 		return "", false
 	}
 	return resolveStyled(s, style, code)
 }
 
+func resolveStyledWithFallback(byLocale *codec.LazyTagTable[styledNames], tag, style, code string) (string, bool) {
+	for t := tag; t != ""; t = parentTag(t) {
+		if value, ok := resolveStyledForTag(byLocale, t, style, code); ok {
+			return value, true
+		}
+	}
+	return "", false
+}
+
 func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode, dialect bool) (string, bool) {
-	parts := strings.Split(code, "-")
+	var partsBuf [8]string
+	parts := splitDashInto(partsBuf[:0], code)
 	base, ok := resolveStyled(rec.display, style, parts[0])
 	if !ok {
 		if !fallbackCode {
@@ -159,7 +170,8 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 			region = ""
 		}
 	}
-	components := make([]string, 0, 2+len(parts)-index)
+	var compBuf [6]string
+	components := compBuf[:0]
 	appendName := func(value string, found bool, code string) bool {
 		if !found {
 			if !fallbackCode {
@@ -171,19 +183,19 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 		return true
 	}
 	if script != "" {
-		value, found := resolveStyledForTag(scriptData(), tag, style, script)
+		value, found := resolveStyledWithFallback(scriptByLocale, tag, style, script)
 		if !appendName(value, found, script) {
 			return "", false
 		}
 	}
 	if region != "" {
-		value, found := resolveStyledForTag(territoryData(), tag, style, region)
+		value, found := resolveStyledWithFallback(territoryByLocale, tag, style, region)
 		if !appendName(value, found, region) {
 			return "", false
 		}
 	}
 	for _, variant := range parts[index:] {
-		value, found := resolveStyledForTag(variantData(), tag, style, strings.ToUpper(variant))
+		value, found := resolveStyledWithFallback(variantByLocale, tag, style, strings.ToUpper(variant))
 		if !appendName(value, found, variant) {
 			return "", false
 		}
@@ -202,13 +214,26 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 	return applyLocalePattern(rec.localePattern, base, joined), true
 }
 
+func splitDashInto(dst []string, s string) []string {
+	for {
+		i := strings.IndexByte(s, '-')
+		if i < 0 {
+			return append(dst, s)
+		}
+		dst = append(dst, s[:i])
+		s = s[i+1:]
+	}
+}
+
 func applyLocalePattern(text, language, region string) string {
 	if text == "" {
 		text = defaultLocalePattern
 	}
 	if strings.ContainsRune(text, '（') {
-		region = strings.ReplaceAll(strings.ReplaceAll(region, "（", "［"), "）", "］")
-	} else {
+		if strings.ContainsAny(region, "（）") {
+			region = strings.ReplaceAll(strings.ReplaceAll(region, "（", "［"), "）", "］")
+		}
+	} else if strings.ContainsAny(region, "()") {
 		region = strings.ReplaceAll(strings.ReplaceAll(region, "(", "["), ")", "]")
 	}
 	return pattern.FormatIndexed(text, language, region)

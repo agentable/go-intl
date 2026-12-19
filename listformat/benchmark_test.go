@@ -9,6 +9,16 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
+func BenchmarkListFormat_New(b *testing.B) {
+	locales := locale.List{intltest.Locale(b, "en-US")}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := New(locales, Options{}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkListFormat_Format_Cached(b *testing.B) {
 	format := benchmarkListFormat(b, Options{})
 	list := []string{"Alpha", "Beta", "Gamma", "Delta"}

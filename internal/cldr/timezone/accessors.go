@@ -8,7 +8,6 @@
 package timezone
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/agentable/go-intl/internal/numbering"
@@ -127,21 +126,19 @@ func displayNameKind(form TimeZoneName, isDST bool) zoneNameKind {
 }
 
 func zoneSpecificName(loc Locale, zone string, kind zoneNameKind) string {
-	namesOnce.Do(loadNames)
-	return timeZoneNameValue(timeZoneNameRecord(timeZoneNamesByLocale, loc, zone), kind)
+	rec, ok := namesByLocale.Get(loc)
+	if !ok || rec.timeZone == nil {
+		return ""
+	}
+	return timeZoneNameValue(rec.timeZone[zone], kind)
 }
 
 func metazoneName(loc Locale, metazone string, kind zoneNameKind) string {
-	namesOnce.Do(loadNames)
-	return timeZoneNameValue(timeZoneNameRecord(metazoneNamesByLocale, loc, metazone), kind)
-}
-
-func timeZoneNameRecord(records map[Locale]map[string]metazoneNames, loc Locale, name string) metazoneNames {
-	byName := records[loc]
-	if byName == nil {
-		return metazoneNames{}
+	rec, ok := namesByLocale.Get(loc)
+	if !ok || rec.metazone == nil {
+		return ""
 	}
-	return byName[name]
+	return timeZoneNameValue(rec.metazone[metazone], kind)
 }
 
 func timeZoneNameValue(data metazoneNames, kind zoneNameKind) string {
@@ -162,12 +159,11 @@ func timeZoneNameValue(data metazoneNames, kind zoneNameKind) string {
 }
 
 func exemplarCity(loc Locale, zone string) string {
-	namesOnce.Do(loadNames)
-	cities := exemplarCitiesByLocale[loc]
-	if cities == nil {
+	rec, ok := namesByLocale.Get(loc)
+	if !ok || rec.cities == nil {
 		return ""
 	}
-	return cities[zone]
+	return rec.cities[zone]
 }
 
 // timeZoneFormats resolves a locale's GMT/hour offset and location formats,
@@ -202,14 +198,16 @@ func timeZoneFormatsForLocale(loc Locale) timeZoneFormatRefs {
 func GMTOffsetName(loc Locale, offsetMs int64, form TimeZoneName, numberingSystem string) string {
 	formats := timeZoneFormats(loc)
 	long := form == TimeZoneNameLongOffset || form == TimeZoneNameLong || form == TimeZoneNameLongGeneric
-	offset := offsetPattern(formats.hourFormat, offsetMs, long, numberingSystem)
-	if offset == "" && !long {
+	var offsetBuf [32]byte
+	offset, empty := appendOffsetPattern(offsetBuf[:0], formats.hourFormat, offsetMs, long, numberingSystem)
+	if empty && !long {
 		return formats.gmtZeroFormat
 	}
-	return strings.ReplaceAll(formats.gmtFormat, "{0}", offset)
+	var out [48]byte
+	return string(appendPlaceholder(out[:0], formats.gmtFormat, offset))
 }
 
-func offsetPattern(hourFormat string, offsetMs int64, long bool, numberingSystem string) string {
+func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long bool, numberingSystem string) ([]byte, bool) {
 	positive, negative, ok := strings.Cut(hourFormat, ";")
 	if !ok {
 		positive, negative = rootPositiveHourFormat, rootNegativeHourFormat
@@ -223,32 +221,75 @@ func offsetPattern(hourFormat string, offsetMs int64, long bool, numberingSystem
 	hours := int(totalSeconds / 3600)
 	minutes := int(totalSeconds / 60 % 60)
 	seconds := int(totalSeconds % 60)
-	if seconds != 0 {
-		pattern = expandSecondField(pattern)
-	} else if !long {
+	if seconds == 0 && !long {
 		if hours == 0 && minutes == 0 {
-			return ""
+			return dst, true
 		}
 		if minutes == 0 {
 			pattern = removeMinuteField(pattern)
 		}
 	}
-	out := replaceOffsetFields(pattern, hours, minutes, long, numberingSystem)
-	return replaceFieldRun(out, 's', numbering.LocalizeDigits(twoDigitASCII(seconds), numberingSystem))
+
+	digits := numbering.NewDigitMapper(numberingSystem)
+	// CLDR supplies HM; ICU derives HMS by repeating the hour/minute separator.
+	hLast := -1
+	mFirst := -1
+	if seconds != 0 {
+		hLast = strings.LastIndexByte(pattern, 'H')
+		mFirst = strings.IndexByte(pattern, 'm')
+	}
+
+	replacedH := false
+	replacedM := false
+	replacedS := false
+	for i := 0; i < len(pattern); {
+		b := pattern[i]
+		switch {
+		case b == 'H' && !replacedH:
+			replacedH = true
+			for i < len(pattern) && pattern[i] == 'H' {
+				i++
+			}
+			if long {
+				dst = digits.AppendTwoDigit(dst, hours)
+			} else {
+				dst = digits.AppendInt(dst, hours)
+			}
+		case b == 'm' && !replacedM:
+			replacedM = true
+			for i < len(pattern) && pattern[i] == 'm' {
+				i++
+			}
+			dst = digits.AppendTwoDigit(dst, minutes)
+			if seconds != 0 && hLast >= 0 && mFirst > hLast {
+				replacedS = true
+				dst = append(dst, pattern[hLast+1:mFirst]...)
+				dst = digits.AppendTwoDigit(dst, seconds)
+			}
+		case b == 's' && !replacedS:
+			replacedS = true
+			for i < len(pattern) && pattern[i] == 's' {
+				i++
+			}
+			dst = digits.AppendTwoDigit(dst, seconds)
+		default:
+			dst = append(dst, b)
+			i++
+		}
+	}
+	return dst, false
 }
 
-// CLDR supplies HM; ICU derives HMS by repeating the hour/minute separator.
-func expandSecondField(pattern string) string {
-	h := strings.LastIndexByte(pattern, 'H')
-	m := strings.IndexByte(pattern, 'm')
-	if h < 0 || m <= h {
-		return pattern
+func appendPlaceholder(dst []byte, format string, value []byte) []byte {
+	for {
+		i := strings.Index(format, "{0}")
+		if i < 0 {
+			return append(dst, format...)
+		}
+		dst = append(dst, format[:i]...)
+		dst = append(dst, value...)
+		format = format[i+3:]
 	}
-	end := m
-	for end < len(pattern) && pattern[end] == 'm' {
-		end++
-	}
-	return pattern[:end] + pattern[h+1:m] + "ss" + pattern[end:]
 }
 
 func removeMinuteField(pattern string) string {
@@ -260,36 +301,6 @@ func removeMinuteField(pattern string) string {
 		i++
 	}
 	return pattern[:i]
-}
-
-func replaceOffsetFields(pattern string, hours int, minutes int, padded bool, numberingSystem string) string {
-	hour := strconv.Itoa(hours)
-	minute := twoDigitASCII(minutes)
-	if padded {
-		hour = twoDigitASCII(hours)
-	}
-	out := replaceFieldRun(pattern, 'H', numbering.LocalizeDigits(hour, numberingSystem))
-	out = replaceFieldRun(out, 'm', numbering.LocalizeDigits(minute, numberingSystem))
-	return out
-}
-
-func replaceFieldRun(pattern string, field byte, replacement string) string {
-	i := strings.IndexByte(pattern, field)
-	if i < 0 {
-		return pattern
-	}
-	end := i
-	for end < len(pattern) && pattern[end] == field {
-		end++
-	}
-	return pattern[:i] + replacement + pattern[end:]
-}
-
-func twoDigitASCII(value int) string {
-	if value < 10 {
-		return "0" + strconv.Itoa(value)
-	}
-	return strconv.Itoa(value)
 }
 
 func displayKey(zone string) string {

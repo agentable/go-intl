@@ -1,12 +1,5 @@
-// Hand-written decode layer for the unit domain. It expands domain-private const
-// blobs from data.go into unit-pattern, per-unit-pattern, compound-pattern, and
-// supported-index records consumed by accessors.go, behind per-blob sync.Once
-// gates.
-//
-// Locale handle ownership: packed unit keys use the locale index assigned by the
-// cldr/locale kernel. Borrowing that handle keeps generated unit data and
-// formatter locale resolution on one stable index space while the dependency
-// stays one-way (unit -> cldr/locale).
+// Hand-written decode layer for the unit domain. Unit patterns and per-unit
+// patterns decode lazily per locale via codec.LazyLocaleTable.
 
 package unit
 
@@ -17,7 +10,7 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-// Locale is the borrowed locale handle (see file header).
+// Locale is the borrowed locale handle.
 type Locale = cldrlocale.Locale
 
 type unitWidth uint8
@@ -39,9 +32,6 @@ const (
 	unitPluralZero
 )
 
-// unitPatternRecord and compoundUnitPatternRecord hold an already-resolved
-// pattern string. The blob StringRef is resolved against _data at decode time,
-// so the record carries the final string the accessor returns.
 type unitPatternRecord struct {
 	key     uint32
 	pattern string
@@ -53,47 +43,48 @@ type compoundUnitPatternRecord struct {
 }
 
 var (
-	// Pattern blob and the unit-name -> id map decode together: the name map is
-	// the precondition for packing a pattern key, so both ride one Once.
-	unitPatternOnce sync.Once
-	unitPatterns    []unitPatternRecord
-	unitNameIDs     map[string]uint32
+	unitNameOnce sync.Once
+	unitNameIDs  map[string]uint32
+
+	unitPatternsByLocale = codec.NewLazyLocaleTable[Locale, []unitPatternRecord](
+		_unitPatternIndexBlob,
+		_unitPatternBlob.Get,
+		_data.Get,
+		decodeUnitPatternRecords,
+	)
+
+	perUnitPatternsByLocale = codec.NewLazyLocaleTable[Locale, []unitPatternRecord](
+		_perUnitPatternIndexBlob,
+		_perUnitPatternBlob.Get,
+		_data.Get,
+		decodeUnitPatternRecords,
+	)
 
 	compoundUnitOnce sync.Once
 	compoundUnitRows []compoundUnitPatternRecord
 
-	perUnitPatternOnce sync.Once
-	perUnitPatternRows []unitPatternRecord
+	supported = codec.NewLazyInlineStrings(_unitSupportedBlob)
 )
 
-func loadUnitPatterns() {
-	nameReader := codec.NewReader(_unitNameBlob)
-	nameCount := nameReader.Uvarint()
-	unitNameIDs = make(map[string]uint32, nameCount)
-	for i := range nameCount {
-		unitNameIDs[nameReader.StringRef(_data)] = uint32(i) + 1
+func loadUnitNames() {
+	r := codec.NewReader(_unitNameBlob)
+	names := r.InlineStringSlice()
+	unitNameIDs = make(map[string]uint32, len(names))
+	for i, name := range names {
+		unitNameIDs[name] = uint32(i) + 1
 	}
-
-	r := codec.NewReader(_unitPatternBlob)
-	unitPatterns = codec.Uint32DeltaSlice[unitPatternRecord](&r, decodeUnitPatternRecord)
 }
 
-func decodeUnitPatternRecord(key uint32, r *codec.Reader) unitPatternRecord {
-	return unitPatternRecord{key: key, pattern: r.StringRef(_data)}
+func decodeUnitPatternRecords(r *codec.Reader, pool string) []unitPatternRecord {
+	return codec.Uint32DeltaSlice[unitPatternRecord](r, func(key uint32, r *codec.Reader) unitPatternRecord {
+		return unitPatternRecord{key: key, pattern: r.StringRef(pool)}
+	})
 }
 
 func loadCompoundUnits() {
+	pool := _data.Get()
 	r := codec.NewReader(_compoundUnitBlob)
-	compoundUnitRows = codec.Uint32DeltaSlice[compoundUnitPatternRecord](&r, decodeCompoundUnitPatternRecord)
+	compoundUnitRows = codec.Uint32DeltaSlice[compoundUnitPatternRecord](&r, func(key uint32, r *codec.Reader) compoundUnitPatternRecord {
+		return compoundUnitPatternRecord{key: key, pattern: r.StringRef(pool)}
+	})
 }
-
-func decodeCompoundUnitPatternRecord(key uint32, r *codec.Reader) compoundUnitPatternRecord {
-	return compoundUnitPatternRecord{key: key, pattern: r.StringRef(_data)}
-}
-
-func loadPerUnitPatterns() {
-	r := codec.NewReader(_perUnitPatternBlob)
-	perUnitPatternRows = codec.Uint32DeltaSlice[unitPatternRecord](&r, decodeUnitPatternRecord)
-}
-
-var supported = codec.NewLazyStrings(_unitSupportedBlob, _data)

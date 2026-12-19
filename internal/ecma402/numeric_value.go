@@ -35,12 +35,24 @@ func DecimalNumericValue(value decimal.Decimal) NumericValue {
 
 // Int64NumericValue returns a numeric value preserving its signed integer form.
 func Int64NumericValue(value int64) NumericValue {
-	return NumericValue{Decimal: decimal.FromInt64(value), Kind: NumericValueInt64, Int64: value}
+	return NumericValue{Kind: NumericValueInt64, Int64: value}
 }
 
 // Uint64NumericValue returns a numeric value preserving its unsigned integer form.
 func Uint64NumericValue(value uint64) NumericValue {
-	return NumericValue{Decimal: decimal.FromUint64(value), Kind: NumericValueUint64, Uint64: value}
+	return NumericValue{Kind: NumericValueUint64, Uint64: value}
+}
+
+// ToDecimal materializes the ECMA-402 mathematical value for any NumericValueKind.
+func (n NumericValue) ToDecimal() decimal.Decimal {
+	switch n.Kind {
+	case NumericValueInt64:
+		return decimal.FromInt64(n.Int64)
+	case NumericValueUint64:
+		return decimal.FromUint64(n.Uint64)
+	default:
+		return n.Decimal
+	}
 }
 
 // Float64NumericValue returns a numeric value for a float64 bridge.

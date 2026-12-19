@@ -1,6 +1,8 @@
 package pluralrules
 
 import (
+	"bytes"
+
 	"github.com/agentable/go-intl/internal/cldr/plural"
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
@@ -27,15 +29,18 @@ func (f *PluralRules) SelectRange(start, end Value) (Category, error) {
 			return f.selectRangeCategories(startCategory, selectUnsignedInteger(endNumeric.Uint64, f.rule)), nil
 		}
 	}
-	if startNumeric.Decimal.IsNaN() {
-		return Other, invalidRangeValue("start", startNumeric.Decimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
+	startDecimal := startNumeric.ToDecimal()
+	endDecimal := endNumeric.ToDecimal()
+	if startDecimal.IsNaN() {
+		return Other, invalidRangeValue("start", startDecimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
 	}
-	if endNumeric.Decimal.IsNaN() {
-		return Other, invalidRangeValue("end", endNumeric.Decimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
+	if endDecimal.IsNaN() {
+		return Other, invalidRangeValue("end", endDecimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
 	}
-	startFormatted, startCategory := f.resolveDecimal(startNumeric.Decimal)
-	endFormatted, endCategory := f.resolveDecimal(endNumeric.Decimal)
-	if startFormatted == endFormatted {
+	var startBuf, endBuf [64]byte
+	startFormatted, startCategory := f.resolveDecimalAppend(startBuf[:0], startDecimal)
+	endFormatted, endCategory := f.resolveDecimalAppend(endBuf[:0], endDecimal)
+	if bytes.Equal(startFormatted, endFormatted) {
 		return startCategory, nil
 	}
 	return f.selectRangeCategories(startCategory, endCategory), nil

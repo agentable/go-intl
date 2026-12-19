@@ -10,6 +10,7 @@ import (
 	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	"github.com/agentable/go-intl/internal/localematcher"
+	"github.com/agentable/go-intl/internal/numbering"
 	pluralop "github.com/agentable/go-intl/internal/plural"
 	"github.com/agentable/go-intl/locale"
 )
@@ -42,10 +43,7 @@ func New(locales locale.List, opts Options) (*NumberFormat, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := ecma402.ValidateStringOptions(numberFormatOwner, validationLocaleName,
-		ecma402nf.CompactDisplayOption(cfg.compactDisplay),
-		useGroupingOption(cfg.useGrouping), signDisplayOption(cfg.signDisplay),
-	); err != nil {
+	if err := cfg.validateAfterDigits(validationLocaleName); err != nil {
 		return nil, err
 	}
 	resolvedLocale, dataLocale, cldrLoc, unitLoc, numberingSystem := resolveLocale(locales, validationLocale, cfg)
@@ -111,19 +109,27 @@ func New(locales locale.List, opts Options) (*NumberFormat, error) {
 	if err != nil {
 		return nil, err
 	}
+	currency := currencyPatterns(cldrLoc, unitLoc, resolved)
+	fastInt := resolved.Notation == StandardNotation &&
+		digitOptions.RoundingIncrement == 1 &&
+		digitOptions.MinimumSignificantDigits == 0 &&
+		digitOptions.MaximumSignificantDigits == 0 &&
+		!currency.hasSpacing()
 	return &NumberFormat{
 		formatState: decimalFormatState{
 			dataLocale:   dataLocale,
 			resolved:     resolved,
 			symbols:      symbols,
+			digits:       numbering.NewDigitMapper(numberingSystem),
 			grouping:     grouping,
 			digitOptions: resolvedDigits,
 			cardinalRule: cardinalRule,
 			currencyLoc:  unitLoc,
-			currency:     currencyPatterns(cldrLoc, unitLoc, resolved),
+			currency:     currency,
 			unit:         unitPatterns,
 			compact:      compact,
 			percent:      percentPatterns(cldrLoc, resolved, symbols),
+			fastInt:      fastInt,
 		},
 	}, nil
 }
@@ -140,7 +146,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) (loc
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrnumber.ResolveLocale)
 	unitLoc := ecma402.ResolveDataLocale(resolution, cldrlocale.ResolveLocale)
-	numberingSystem := resolution.Extensions[ecma402.UnicodeExtensionKeyNumberingSystem]
+	numberingSystem := resolution.Extension(ecma402.UnicodeExtensionKeyNumberingSystem)
 	if numberingSystem == "" {
 		numberingSystem = cldrLoc.DefaultNumberingSystem()
 	}

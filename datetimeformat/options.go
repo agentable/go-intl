@@ -9,12 +9,52 @@ const (
 	dateTimeStyleConflictExpected = "no explicit component options when dateStyle or timeStyle is set"
 )
 
-var dateTimeStyleValues = [...]string{
-	string(FullStyle),
-	string(LongStyle),
-	string(MediumStyle),
-	string(ShortStyle),
-}
+var (
+	dateTimeLocaleMatcherValues = [...]string{
+		string(LookupLocaleMatcher),
+		string(BestFitLocaleMatcher),
+	}
+	dateTimeFormatMatcherValues = [...]string{
+		string(BasicFormatMatcher),
+		string(BestFitFormatMatcher),
+	}
+	dateTimeHourCycleValues = [...]string{
+		string(H11HourCycle),
+		string(H12HourCycle),
+		string(H23HourCycle),
+		string(H24HourCycle),
+	}
+	dateTimeFieldStyleValues = [...]string{
+		string(NarrowFieldStyle),
+		string(ShortFieldStyle),
+		string(LongFieldStyle),
+	}
+	dateTimeNumericStyleValues = [...]string{
+		string(NumericFieldStyle),
+		string(TwoDigitFieldStyle),
+	}
+	dateTimeMonthStyleValues = [...]string{
+		string(NumericMonthStyle),
+		string(TwoDigitMonthStyle),
+		string(NarrowMonthStyle),
+		string(ShortMonthStyle),
+		string(LongMonthStyle),
+	}
+	dateTimeZoneNameValues = [...]string{
+		string(ShortTimeZoneName),
+		string(LongTimeZoneName),
+		string(ShortOffsetTimeZoneName),
+		string(LongOffsetTimeZoneName),
+		string(ShortGenericTimeZoneName),
+		string(LongGenericTimeZoneName),
+	}
+	dateTimeStyleValues = [...]string{
+		string(FullStyle),
+		string(LongStyle),
+		string(MediumStyle),
+		string(ShortStyle),
+	}
+)
 
 type Options struct {
 	Calendar               *string
@@ -110,9 +150,7 @@ func applyOptions(cfg *config, opts Options) {
 }
 
 func (c config) validateLocaleOptions(locName string) error {
-	if err := ecma402.ValidateStringOptions(dateTimeFormatOwner, locName,
-		ecma402.LocaleMatcherOptionInput(c.localeMatcher, c.hasLocaleMatcher),
-	); err != nil {
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "localeMatcher", c.localeMatcher, c.hasLocaleMatcher, dateTimeLocaleMatcherValues[:]); err != nil {
 		return err
 	}
 	if err := ecma402.ValidateUnicodeTypeOptionInput(dateTimeFormatOwner, "calendar", c.calendar, locName, c.hasCalendar); err != nil {
@@ -121,36 +159,50 @@ func (c config) validateLocaleOptions(locName string) error {
 	if err := ecma402.ValidateUnicodeTypeOptionInput(dateTimeFormatOwner, "numberingSystem", c.numberingSystem, locName, c.hasNumberingSystem); err != nil {
 		return err
 	}
-	return ecma402.ValidateStringOptions(dateTimeFormatOwner, locName,
-		dateTimeHourCycleOptionInput(c.hourCycle, c.hasHourCycle),
-	)
+	return ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "hourCycle", c.hourCycle, c.hasHourCycle, dateTimeHourCycleValues[:])
 }
 
 func (c config) validateFormatOptions(locName string) error {
-	if err := ecma402.ValidateStringOptions(dateTimeFormatOwner, locName,
-		dateTimeFieldStyleOptionInput("weekday", c.weekday, c.hasWeekday),
-		dateTimeFieldStyleOptionInput("era", c.era, c.hasEra),
-		dateTimeNumericStyleOptionInput("year", c.year, c.hasYear),
-		dateTimeMonthStyleOptionInput(c.month, c.hasMonth),
-		dateTimeNumericStyleOptionInput("day", c.day, c.hasDay),
-		dateTimeFieldStyleOptionInput("dayPeriod", c.dayPeriod, c.hasDayPeriod),
-		dateTimeNumericStyleOptionInput("hour", c.hour, c.hasHour),
-		dateTimeNumericStyleOptionInput("minute", c.minute, c.hasMinute),
-		dateTimeNumericStyleOptionInput("second", c.second, c.hasSecond),
-	); err != nil {
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "weekday", c.weekday, c.hasWeekday, dateTimeFieldStyleValues[:]); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateIntegerOptions(dateTimeFormatOwner, locName, ecma402.IntegerOption{
-		Name: "fractionalSecondDigits", Value: c.fractionalSecondDigits, Min: 1, Max: 3, Set: c.hasFractionalSecondDigits,
-	}); err != nil {
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "era", c.era, c.hasEra, dateTimeFieldStyleValues[:]); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateStringOptions(dateTimeFormatOwner, locName,
-		dateTimeZoneNameOptionInput(c.timeZoneName, c.hasTimeZoneName),
-		dateTimeFormatMatcherOptionInput(c.formatMatcher, c.hasFormatMatcher),
-		dateTimeStyleOptionInput("dateStyle", c.dateStyle, c.hasDateStyle),
-		dateTimeStyleOptionInput("timeStyle", c.timeStyle, c.hasTimeStyle),
-	); err != nil {
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "year", c.year, c.hasYear, dateTimeNumericStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "month", c.month, c.hasMonth, dateTimeMonthStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "day", c.day, c.hasDay, dateTimeNumericStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "dayPeriod", c.dayPeriod, c.hasDayPeriod, dateTimeFieldStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "hour", c.hour, c.hasHour, dateTimeNumericStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "minute", c.minute, c.hasMinute, dateTimeNumericStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "second", c.second, c.hasSecond, dateTimeNumericStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateIntegerOption(dateTimeFormatOwner, locName, "fractionalSecondDigits", c.fractionalSecondDigits, 1, 3, c.hasFractionalSecondDigits); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "timeZoneName", c.timeZoneName, c.hasTimeZoneName, dateTimeZoneNameValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "formatMatcher", c.formatMatcher, c.hasFormatMatcher, dateTimeFormatMatcherValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "dateStyle", c.dateStyle, c.hasDateStyle, dateTimeStyleValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(dateTimeFormatOwner, locName, "timeStyle", c.timeStyle, c.hasTimeStyle, dateTimeStyleValues[:]); err != nil {
 		return err
 	}
 	return c.validateDateTimeStyleConflicts(locName)
@@ -193,62 +245,6 @@ func (c config) firstDateTimeStyleConflict() (string, bool) {
 	default:
 		return "", false
 	}
-}
-
-func dateTimeFormatMatcherOptionInput(value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput("formatMatcher", value, present,
-		string(BasicFormatMatcher),
-		string(BestFitFormatMatcher),
-	)
-}
-
-func dateTimeZoneNameOptionInput(value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput("timeZoneName", value, present,
-		string(ShortTimeZoneName),
-		string(LongTimeZoneName),
-		string(ShortOffsetTimeZoneName),
-		string(LongOffsetTimeZoneName),
-		string(ShortGenericTimeZoneName),
-		string(LongGenericTimeZoneName),
-	)
-}
-
-func dateTimeFieldStyleOptionInput(name, value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput(name, value, present,
-		string(NarrowFieldStyle),
-		string(ShortFieldStyle),
-		string(LongFieldStyle),
-	)
-}
-
-func dateTimeNumericStyleOptionInput(name, value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput(name, value, present,
-		string(NumericFieldStyle),
-		string(TwoDigitFieldStyle),
-	)
-}
-
-func dateTimeMonthStyleOptionInput(value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput("month", value, present,
-		string(NumericMonthStyle),
-		string(TwoDigitMonthStyle),
-		string(NarrowMonthStyle),
-		string(ShortMonthStyle),
-		string(LongMonthStyle),
-	)
-}
-
-func dateTimeHourCycleOptionInput(value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput("hourCycle", value, present,
-		string(H11HourCycle),
-		string(H12HourCycle),
-		string(H23HourCycle),
-		string(H24HourCycle),
-	)
-}
-
-func dateTimeStyleOptionInput(name, value string, present bool) ecma402.StringOption {
-	return ecma402.OptionalStringOptionInput(name, value, present, dateTimeStyleValues[:]...)
 }
 
 func invalidDateTimeStyleConflict(value, loc string) error {

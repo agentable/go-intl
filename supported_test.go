@@ -19,10 +19,10 @@ import (
 	cldrplural "github.com/agentable/go-intl/internal/cldr/plural"
 	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
 	cldrunit "github.com/agentable/go-intl/internal/cldr/unit"
-	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/internal/tz"
+	"github.com/agentable/go-intl/internal/unitid"
 	"github.com/agentable/go-intl/listformat"
 	"github.com/agentable/go-intl/locale"
 	"github.com/agentable/go-intl/numberformat"
@@ -325,7 +325,7 @@ func supportedValueTests() []supportedValueTest {
 		{name: "currency", values: SupportedCurrencies, want: cldrcurrency.SupportedCodes},
 		{name: "numberingSystem", values: SupportedNumberingSystems, want: cldrnumber.SupportedNumberingSystems},
 		{name: "timeZone", values: SupportedTimeZones, want: tz.SupportedTimeZones},
-		{name: "unit", values: SupportedUnits, want: ecma402.SanctionedSimpleUnitIdentifiers},
+		{name: "unit", values: SupportedUnits, want: unitid.SanctionedSimpleUnitIdentifiers},
 	}
 }
 
@@ -357,6 +357,20 @@ func TestNodeSupportedValuesWitnessIsReferenceOnly(t *testing.T) {
 	}
 	if slices.Contains(SupportedCalendars(), "buddhist") {
 		t.Fatal("go-intl must not mirror Node calendar values until DateTimeFormat can format them truthfully")
+	}
+}
+
+func TestLocaleInfoCalendarsMatchSupportedCalendars(t *testing.T) {
+	t.Parallel()
+
+	supported := cldrdate.SupportedCalendars()
+	for _, tag := range []string{"en", "en-US", "ar-SA", "ja-JP", "th-TH"} {
+		loc := intltest.Locale(t, tag)
+		for _, cal := range loc.GetCalendars() {
+			if !slices.Contains(supported, cal) {
+				t.Fatalf("locale.Parse(%q).GetCalendars() returned %q, not in cldrdate.SupportedCalendars() %v", tag, cal, supported)
+			}
+		}
 	}
 }
 

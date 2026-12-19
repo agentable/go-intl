@@ -3,7 +3,6 @@ package relativetimeformat
 import (
 	"fmt"
 
-	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
 	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/locale"
 	"github.com/agentable/go-intl/numberformat"
@@ -14,7 +13,7 @@ type RelativeTimeFormat struct {
 	resolved ResolvedOptions
 	number   *numberformat.NumberFormat
 	plural   *pluralrules.PluralRules
-	fields   map[Unit]compiledField
+	fields   [len(units)]compiledField
 }
 
 func New(locales locale.List, opts Options) (*RelativeTimeFormat, error) {
@@ -52,9 +51,9 @@ func New(locales locale.List, opts Options) (*RelativeTimeFormat, error) {
 			err,
 		)
 	}
-	// FieldsFor supplies caller-owned maps. Compilation retains the selected
-	// literal maps on this instance.
-	fields, err := compileFields(cldrrelativetime.FieldsFor(cldrLoc), Style(cfg.style))
+	// FieldFor returns read-only maps; compileFields only copies patterns and
+	// retains read-only references to literal maps.
+	fields, err := compileFieldsForLocale(cldrLoc, Style(cfg.style))
 	if err != nil {
 		return nil, fmt.Errorf("relative-time data locale %s: %w", resolvedLocale.String(), err)
 	}

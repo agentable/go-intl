@@ -2,7 +2,7 @@
 
 A NumberFormat or PluralRules value represents a mathematical input that survives until rounding. Signed and unsigned integers and arbitrary precision integers keep their magnitude. A nil big integer represents zero. Float input represents its supplied binary value, including signed zero, NaN and infinities. An exact string is parsed directly. Accept whitespace-only as zero and unsigned radix integer syntax. Invalid tokens report an invalid value with the decimal diagnostic. Preserve the sign when an extreme finite input underflows to zero and handle overflow according to Intl numeric-string semantics.
 
-Keep decimal arithmetic and the backing decimal library private. Shared operations own comparisons, scaling by a power of ten, magnitude, visible fractional digits and exact adjacent rounding candidates. Determine logarithmic magnitude using decimal coefficients and exponents. Float logarithms can cross a power-of-ten boundary during conversion.
+Keep decimal arithmetic and its internal representation private. Shared operations own comparisons, scaling by a power of ten, magnitude, visible fractional digits and exact adjacent rounding candidates. Determine logarithmic magnitude using decimal coefficients and exponents. Float logarithms can cross a power-of-ten boundary during conversion.
 
 ## Rounding choices
 

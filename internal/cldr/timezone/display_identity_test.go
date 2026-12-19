@@ -20,8 +20,8 @@ func TestDisplayIdentityFacts(t *testing.T) {
 				t.Errorf("metazone %v = %q/%q", pair, a, b)
 			}
 		}
-		namesOnce.Do(loadNames)
-		if a, b := timeZoneNamesByLocale[loc][displayKey(pair[0])], timeZoneNamesByLocale[loc][displayKey(pair[1])]; a != b {
+		rec, _ := namesByLocale.Get(loc)
+		if a, b := rec.timeZone[displayKey(pair[0])], rec.timeZone[displayKey(pair[1])]; a != b {
 			t.Errorf("zone names %v = %v/%v", pair, a, b)
 		}
 		if a, b := exemplarCity(loc, displayKey(pair[0])), exemplarCity(loc, displayKey(pair[1])); a != b {

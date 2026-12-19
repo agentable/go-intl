@@ -1,12 +1,10 @@
 package locale
 
 import (
-	"fmt"
+	"strings"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
-
-	"golang.org/x/text/language"
 )
 
 type Locale struct {
@@ -18,7 +16,7 @@ type Locale struct {
 
 type extensions struct {
 	attributes []string
-	keywords   map[string]string
+	keywords   []localeid.UnicodeKeyword
 }
 
 func Parse(s string) (Locale, error) {
@@ -26,11 +24,15 @@ func Parse(s string) (Locale, error) {
 	if err != nil {
 		return Locale{}, invalidLocaleValue("languageTag", s, err)
 	}
-	base, unicodeExtension, err := localeid.SplitUnicodeExtension(canonical.String())
+	canonicalStr := canonical.String()
+	if !strings.Contains(canonicalStr, "-u-") {
+		return Locale{tag: canonical, canonical: canonicalStr}, nil
+	}
+	base, unicodeExtension, err := localeid.SplitUnicodeExtension(canonicalStr)
 	if err != nil {
 		return Locale{}, invalidLocaleValue("languageTag", s, err)
 	}
-	loc := Locale{tag: localeid.Tag(base), canonical: canonical.String()}
+	loc := Locale{tag: localeid.Tag(base), canonical: canonicalStr}
 	loc.readExtensions(unicodeExtension)
 	return loc, nil
 }
@@ -48,10 +50,6 @@ func New(tag string, opts Options) (Locale, error) {
 	}
 	loc.freeze()
 	return loc, nil
-}
-
-func FromTag(tag language.Tag, opts Options) (Locale, error) {
-	return New(tag.String(), opts)
 }
 
 func (l Locale) String() string {
@@ -77,46 +75,33 @@ func (l Locale) BaseName() string {
 	return localeid.BaseName(l.tag)
 }
 
-// Tag returns the complete identity only when x/text can represent it losslessly.
-func (l Locale) Tag() (language.Tag, error) {
-	tag, err := language.Parse(l.String())
-	if err != nil {
-		return language.Tag{}, invalidLocaleValue("languageTag", l.String(), err)
-	}
-	roundtrip, err := Parse(tag.String())
-	if err != nil || !roundtrip.Equal(l) {
-		return language.Tag{}, invalidLocaleValue("languageTag", l.String(), fmt.Errorf("x/text cannot preserve canonical identity"))
-	}
-	return tag, nil
-}
-
 func (l Locale) Calendar() string {
-	return l.ext.keywords["ca"]
+	return l.ext.keywordValue("ca")
 }
 
 func (l Locale) Collation() string {
-	return l.ext.keywords["co"]
+	return l.ext.keywordValue("co")
 }
 
 func (l Locale) HourCycle() string {
-	return l.ext.keywords["hc"]
+	return l.ext.keywordValue("hc")
 }
 
 func (l Locale) CaseFirst() string {
-	return l.ext.keywords["kf"]
+	return l.ext.keywordValue("kf")
 }
 
 func (l Locale) Numeric() bool {
-	value, present := l.ext.keywords["kn"]
+	value, present := l.ext.keyword("kn")
 	return present && value == ""
 }
 
 func (l Locale) NumberingSystem() string {
-	return l.ext.keywords["nu"]
+	return l.ext.keywordValue("nu")
 }
 
 func (l Locale) FirstDayOfWeek() string {
-	return l.ext.keywords["fw"]
+	return l.ext.keywordValue("fw")
 }
 
 func (l Locale) Language() string {

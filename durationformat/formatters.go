@@ -23,11 +23,14 @@ func (f *DurationFormat) buildFormatters() error {
 		return fmt.Errorf("durationformat: construct list formatter: %w", err)
 	}
 	f.listFormatter = list
+	return nil
+}
 
-	for _, spec := range durationUnitSpecs[:] {
-		opt := f.unitOptions[spec.index]
+func (f *DurationFormat) unitFormatter(index unitIndex) *numberformat.NumberFormat {
+	f.unitOnce[index].Do(func() {
+		spec := durationUnitSpecs[index]
+		opt := f.unitOptions[index]
 		var options numberformat.Options
-		name := spec.unit
 		switch opt.style {
 		case LongUnitStyle, ShortUnitStyle, NarrowUnitStyle:
 			options = unitNumberOptions(f.resolved, spec, opt)
@@ -35,21 +38,20 @@ func (f *DurationFormat) buildFormatters() error {
 				options = withFractionalOptions(options, f.resolved)
 			}
 		case NumericUnitStyle, TwoDigitUnitStyle:
-			name = "numeric"
 			options = numericNumberOptions(f.resolved, opt)
-			if spec.index == secondsIndex {
+			if index == secondsIndex {
 				options = withFractionalOptions(options, f.resolved)
 			}
 		default:
-			continue
+			return
 		}
-		formatter, err := numberformat.New(locales, options)
+		formatter, err := numberformat.New(locale.List{f.resolved.Locale}, options)
 		if err != nil {
-			return fmt.Errorf("durationformat: construct number formatter for %s: %w", name, err)
+			panic(fmt.Sprintf("durationformat: construct unit formatter for %s: %v", spec.formatUnit, err))
 		}
-		f.unitFormatters[spec.index] = formatter
-	}
-	return nil
+		f.unitFormatters[index] = formatter
+	})
+	return f.unitFormatters[index]
 }
 
 func unitNumberOptions(resolved ResolvedOptions, spec durationUnitSpec, opt resolvedUnitConfig) numberformat.Options {

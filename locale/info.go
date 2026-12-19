@@ -6,9 +6,7 @@ import (
 	"sync"
 	"time"
 
-	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
-	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/internal/numbering"
@@ -46,16 +44,17 @@ func (w WeekInfo) MarshalJSON() ([]byte, error) {
 	})
 }
 
+var supportedCalendars = [...]string{"gregory", "iso8601"}
+
 func (l Locale) GetCalendars() []string {
-	if value, present := l.ext.keywords["ca"]; present {
+	if value, present := l.ext.keyword("ca"); present {
 		return []string{value}
 	}
 	preference := l.regionPreference()
 	calendars := cldrlocale.CalendarPreference(preference.lookupRegion(cldrlocale.HasCalendarPreference))
-	supported := cldrdate.SupportedCalendars()
 	out := make([]string, 0, len(calendars))
 	for _, calendar := range calendars {
-		if slices.Contains(supported, calendar) && !slices.Contains(out, calendar) {
+		if slices.Contains(supportedCalendars[:], calendar) && !slices.Contains(out, calendar) {
 			out = append(out, calendar)
 		}
 	}
@@ -66,14 +65,14 @@ func (l Locale) GetCalendars() []string {
 }
 
 func (l Locale) GetCollations() []string {
-	if value, present := l.ext.keywords["co"]; present {
+	if value, present := l.ext.keyword("co"); present {
 		return []string{value}
 	}
 	return []string{"emoji", "eor"}
 }
 
 func (l Locale) GetHourCycles() []string {
-	if value, present := l.ext.keywords["hc"]; present {
+	if value, present := l.ext.keyword("hc"); present {
 		return []string{value}
 	}
 	preference := l.regionPreference()
@@ -81,11 +80,14 @@ func (l Locale) GetHourCycles() []string {
 }
 
 var numberingSystemMatcher = sync.OnceValue(func() *localematcher.Matcher {
-	return localematcher.NewMatcher(cldrnumber.SupportedLocales(), cldrlocale.Maximize)
+	locales := slices.DeleteFunc(cldrlocale.AvailableLocales(), func(tag string) bool {
+		return tag == "und"
+	})
+	return localematcher.NewMatcher(locales, cldrlocale.Maximize)
 })
 
 func (l Locale) GetNumberingSystems() []string {
-	if value, present := l.ext.keywords["nu"]; present {
+	if value, present := l.ext.keyword("nu"); present {
 		return []string{value}
 	}
 	match := numberingSystemMatcher().Match([]string{l.tag.String()}, "", localematcher.AlgorithmLookup)
@@ -115,7 +117,7 @@ func (l Locale) GetWeekInfo() WeekInfo {
 	start, end := cldrlocale.Weekend(region)
 	weekend := weekdaysBetween(start, end)
 	first := cldrlocale.FirstDayOfWeek(region)
-	if day := slices.Index(weekdayTypes[:], l.ext.keywords["fw"]); day >= 0 {
+	if day := slices.Index(weekdayTypes[:], l.ext.keywordValue("fw")); day >= 0 {
 		first = time.Weekday(day)
 	}
 	return WeekInfo{FirstDay: first, Weekend: weekend}
@@ -164,7 +166,7 @@ func (p regionPreference) lookupRegion(hasData func(string) bool) string {
 }
 
 func (l Locale) canonicalUnicodeSubdivision(key string) string {
-	region, ok := localeid.UnicodeSubdivisionRegion(l.ext.keywords[key])
+	region, ok := localeid.UnicodeSubdivisionRegion(l.ext.keywordValue(key))
 	if !ok {
 		return ""
 	}

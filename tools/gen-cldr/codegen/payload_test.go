@@ -1,53 +1,55 @@
 package codegen
 
 import (
-	"strconv"
+	"bytes"
 	"strings"
 	"testing"
 )
 
-func TestRenderPayloadFileEmitsDataAndBlobs(t *testing.T) {
+func TestRenderPayloadFilesEmitsEmbedAndBlobs(t *testing.T) {
 	t.Parallel()
 
 	table := NewStringTable()
 	table.Add("January")
 	table.Add("February")
-	binaryBlob := string([]byte{0, 'A', '\n', '"'})
+	binaryBlob := []byte{0, 'A', '\n', '"'}
 
-	got, err := renderPayloadFile("number", table,
-		payloadBlob{name: "_symbolsBlob", bytes: []byte(binaryBlob)},
-		payloadBlob{name: "_patternsBlob", bytes: []byte("pattern")},
+	got, err := renderPayloadFiles("number", table, false,
+		payloadBlob{name: "_symbolsBlob", bytes: binaryBlob},
+		payloadBlob{name: "_patternsBlob", bytes: []byte("pattern"), flate: true},
 	)
 	if err != nil {
-		t.Fatalf("renderPayloadFile() error = %v", err)
+		t.Fatalf("renderPayloadFiles() error = %v", err)
 	}
-	src := string(got)
-	assertSourceContainsAll(t, "renderPayloadFile() output", src,
+	src := string(got.goSrc)
+	assertSourceContainsAll(t, "renderPayloadFiles() output", src,
 		generatedHeader,
 		"package number",
-		"const _data =",
-		strconv.Quote("JanuaryFebruary"),
-		"const _symbolsBlob =",
-		strconv.Quote(binaryBlob),
-		"const _patternsBlob =",
-		strconv.Quote("pattern"),
+		"//go:embed data.bin",
+		"var _payload string",
+		"_data",
+		"_symbolsBlob",
+		"_patternsBlob = flateblob.New(",
 	)
-
-	dataIndex := strings.Index(src, "const _data")
-	symbolsIndex := strings.Index(src, "const _symbolsBlob")
-	patternsIndex := strings.Index(src, "const _patternsBlob")
-	if dataIndex < 0 || symbolsIndex < 0 || patternsIndex < 0 {
-		t.Fatalf("renderPayloadFile() output missing expected consts:\n%s", src)
+	if !bytes.HasPrefix(got.bin, []byte(binaryPayloadMagic)) {
+		t.Fatalf("data.bin missing magic %q", binaryPayloadMagic)
 	}
-	if !(dataIndex < symbolsIndex && symbolsIndex < patternsIndex) {
-		t.Fatalf("renderPayloadFile() const order = data:%d symbols:%d patterns:%d, want data before symbols before patterns", dataIndex, symbolsIndex, patternsIndex)
+	if !bytes.Contains(got.bin, []byte("JanuaryFebruary")) {
+		t.Fatalf("data.bin missing raw string table")
+	}
+
+	dataIndex := strings.Index(src, "_data")
+	symbolsIndex := strings.Index(src, "_symbolsBlob")
+	patternsIndex := strings.Index(src, "_patternsBlob")
+	if !(dataIndex >= 0 && dataIndex < symbolsIndex && symbolsIndex < patternsIndex) {
+		t.Fatalf("renderPayloadFiles() var order = data:%d symbols:%d patterns:%d", dataIndex, symbolsIndex, patternsIndex)
 	}
 }
 
-func TestRenderPayloadFileReturnsFormatError(t *testing.T) {
+func TestRenderPayloadFilesReturnsFormatError(t *testing.T) {
 	t.Parallel()
 
-	if _, err := renderPayloadFile("not-valid-package", NewStringTable()); err == nil {
-		t.Fatal("renderPayloadFile() succeeded, want error")
+	if _, err := renderPayloadFiles("not-valid-package", NewStringTable(), false); err == nil {
+		t.Fatal("renderPayloadFiles() succeeded, want error")
 	}
 }

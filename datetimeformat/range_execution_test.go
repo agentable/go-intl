@@ -66,7 +66,7 @@ func TestDateTimeRangeProgramsCompileInConstructor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := format.pattern.rangeRecord
+	record := format.ensureRangeRecord()
 	for field, program := range record.dateFields {
 		if program != nil && len(program) == 0 {
 			t.Errorf("date interval field %d has no compiled program", field)

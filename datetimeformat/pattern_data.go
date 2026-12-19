@@ -34,7 +34,7 @@ func patternDataFor(loc cldrdate.Locale) *patternData {
 	if data, ok := patternDataCache.Load(loc); ok {
 		return data.(*patternData)
 	}
-	data := buildPatternData(new(cldrdate.GregorianFor(loc)))
+	data := buildPatternData(cldrdate.GregorianView(loc))
 	actual, _ := patternDataCache.LoadOrStore(loc, data)
 	return actual.(*patternData)
 }

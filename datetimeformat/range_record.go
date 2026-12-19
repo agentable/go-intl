@@ -75,9 +75,9 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 			return
 		}
 		dateTimePattern := dateTimeStylePattern(gregorian, ShortStyle)
-		fallback := combineRangeEndpointPattern(dateTimePattern, dateFormat.Pattern, selected.time)
+		fallback := compilePatternProgram(combineRangeEndpointPattern(dateTimePattern, dateFormat.Pattern, selected.time))
 		for field := dateRangeYear; field < dateRangeFieldCount; field++ {
-			r.dateFallbacks[field] = compilePatternProgram(fallback)
+			r.dateFallbacks[field] = fallback
 		}
 		dateOptions.Era = ecma402dtf.FieldShort
 		if eraFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems); ok {

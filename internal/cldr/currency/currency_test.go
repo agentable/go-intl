@@ -26,8 +26,9 @@ func TestSupportedCodesDoesNotDecodeOtherBlobs(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedCodes", SupportedCodes,
+		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
 		testcontract.LoadProbe{Name: "fraction blob", Loaded: func() bool { return fractions != nil }},
-		testcontract.LoadProbe{Name: "names blob", Loaded: func() bool { return byLocale != nil }},
+		testcontract.LoadProbe{Name: "names blob", Loaded: namesByLocale.Loaded},
 		testcontract.LoadProbe{Name: "format blob", Loaded: func() bool { return formats != nil }},
 	)
 }
@@ -51,12 +52,7 @@ func TestCurrencyNamesDecodeOnlyRequestedLocales(t *testing.T) {
 			})
 		}
 		wg.Wait()
-		decoded := 0
-		for _, record := range byLocale {
-			if record.codes != nil {
-				decoded++
-			}
-		}
+		decoded := namesByLocale.DecodedCount()
 		if decoded != i+1 {
 			t.Fatalf("decoded %d currency locales after %s, want %d", decoded, tag, i+1)
 		}
@@ -144,7 +140,7 @@ func TestLocaleNamesMissingCodeReturnsZeroRecord(t *testing.T) {
 	}
 
 	names := localeNames(loc, "ZZZ")
-	if names.display != nil || names.canonical != "" || names.symbol != "" || names.narrow != "" {
+	if names != (currencyNames{}) {
 		t.Fatalf("localeNames(en-US, ZZZ) = %+v, want zero currencyNames", names)
 	}
 }

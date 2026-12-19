@@ -3,7 +3,7 @@ package ecma402
 import (
 	"fmt"
 	"math/big"
-	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -19,48 +19,98 @@ const (
 	ExpectedFiniteNumericValue = "a finite numeric value"
 )
 
-var decimalLiteral = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
-
 // intlSpace is ECMAScript WhiteSpace plus LineTerminator, not Go's wider IsSpace.
 func intlSpace(r rune) bool {
 	return r == '\t' || r == '\v' || r == '\f' || r == '\n' || r == '\r' ||
 		r == '\u2028' || r == '\u2029' || r == '\ufeff' || unicode.Is(unicode.Zs, r)
 }
 
+func trimIntlSpace(s string) string {
+	// Fast path for ASCII strings without leading/trailing whitespace.
+	for len(s) > 0 && s[0] < 0x80 && (s[0] == ' ' || s[0] == '\t' || s[0] == '\n' || s[0] == '\r' || s[0] == '\v' || s[0] == '\f') {
+		s = s[1:]
+	}
+	for len(s) > 0 && s[len(s)-1] < 0x80 && (s[len(s)-1] == ' ' || s[len(s)-1] == '\t' || s[len(s)-1] == '\n' || s[len(s)-1] == '\r' || s[len(s)-1] == '\v' || s[len(s)-1] == '\f') {
+		s = s[:len(s)-1]
+	}
+	if len(s) == 0 || (s[0] < 0x80 && s[len(s)-1] < 0x80) {
+		return s
+	}
+	return strings.TrimFunc(s, intlSpace)
+}
+
 // ParseDecimalInput parses an ECMA-402 decimal-string bridge value.
 func ParseDecimalInput(value string) (decimal.Decimal, error) {
-	value = strings.TrimFunc(value, intlSpace)
+	value = trimIntlSpace(value)
 	if value == "" {
 		return decimal.Zero, nil
 	}
 	switch value {
-	case "NaN", "Infinity", "+Infinity", "-Infinity":
-		return decimal.ParseString(value)
+	case "NaN":
+		return decimal.NaNValue, nil
+	case "Infinity", "+Infinity":
+		return decimal.PosInfinity, nil
+	case "-Infinity":
+		return decimal.NegInfinity, nil
 	}
 	if len(value) > 2 && value[0] == '0' {
-		base := 0
+		var base, bitsPerDigit int
 		switch value[1] {
 		case 'b', 'B':
-			base = 2
+			base, bitsPerDigit = 2, 1
 		case 'o', 'O':
-			base = 8
+			base, bitsPerDigit = 8, 3
 		case 'x', 'X':
-			base = 16
+			base, bitsPerDigit = 16, 4
 		}
 		if base != 0 {
-			digits := value[2:]
-			if digits[0] != '+' && digits[0] != '-' && !strings.ContainsRune(digits, '_') {
-				if n, ok := new(big.Int).SetString(digits, base); ok {
-					return checkStringOverflow(decimal.FromBigInt(n)), nil
-				}
-			}
+			return parseRadixIntlDecimal(value[2:], base, bitsPerDigit)
+		}
+	}
+	return parseFiniteIntlDecimal(value)
+}
+
+func parseRadixIntlDecimal(digits string, base, bitsPerDigit int) (decimal.Decimal, error) {
+	if digits == "" {
+		return decimal.Decimal{}, decimal.ErrInvalidDecimal
+	}
+	for i := range len(digits) {
+		if v := radixDigitValue(digits[i]); v < 0 || v >= base {
 			return decimal.Decimal{}, decimal.ErrInvalidDecimal
 		}
 	}
-	if !decimalLiteral.MatchString(value) {
-		return decimal.Decimal{}, decimal.ErrInvalidDecimal
+	for len(digits) > 1 && digits[0] == '0' {
+		digits = digits[1:]
 	}
-	return parseFiniteIntlDecimal(value)
+	switch {
+	case len(digits)*bitsPerDigit <= 64:
+		u, err := strconv.ParseUint(digits, base, 64)
+		if err != nil {
+			return decimal.Decimal{}, decimal.ErrInvalidDecimal
+		}
+		return decimal.FromUint64(u), nil
+	case (len(digits)-1)*bitsPerDigit >= 1024:
+		return decimal.PosInfinity, nil
+	default:
+		n, ok := new(big.Int).SetString(digits, base)
+		if !ok {
+			return decimal.Decimal{}, decimal.ErrInvalidDecimal
+		}
+		return clampIntlDecimal(decimal.FromBigInt(n)), nil
+	}
+}
+
+func radixDigitValue(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	default:
+		return -1
+	}
 }
 
 // ParseFiniteDecimalInput parses a decimal-string bridge value that must be

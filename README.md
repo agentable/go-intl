@@ -1,6 +1,6 @@
 # go-intl
 
-Format numbers, dates, lists, durations, and names with Go APIs that follow ECMA-402 Intl and use bundled CLDR data.
+Format numbers, dates, lists, durations, and names with zero-dependency Go APIs that follow ECMA-402 Intl and use bundled CLDR data.
 
 ## Install
 
@@ -115,7 +115,7 @@ To select a translated resource from the locales your application actually ships
 
 ## Development
 
-Run `task verify` from the repository root. Node and npm are required for data-backed checks. [Contributor guide](Agents.md)
+Run `task verify` from the repository root. Node and npm are required for data-backed checks. [Contributor guide](AGENTS.md)
 
 ## License
 

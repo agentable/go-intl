@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/agentable/go-intl/internal/intlerr"
-
-	"golang.org/x/text/language"
 )
 
 func TestNewWithOptions(t *testing.T) {
@@ -104,10 +102,6 @@ func TestNewLanguageIdentifierOptionsPreserveExtensions(t *testing.T) {
 	const want = "fr-Latn-CA-1901-t-en-u-ca-gregory-x-private"
 	if got := loc.String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
-	}
-	tag, err := loc.Tag()
-	if err != nil || tag.String() != want {
-		t.Fatalf("Tag() = %v, %v; want %s", tag, err, want)
 	}
 
 	if got, want := loc.BaseName(), "fr-Latn-CA-1901"; got != want {
@@ -314,47 +308,6 @@ func TestNewCanonicalizesNumericFirstDayOfWeek(t *testing.T) {
 			}
 			if got := loc.FirstDayOfWeek(); got != tc.want {
 				t.Fatalf("FirstDayOfWeek() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestFromTag(t *testing.T) {
-	t.Parallel()
-
-	loc, err := FromTag(language.Japanese, Options{Calendar: new("japanese")})
-	if err != nil {
-		t.Fatalf("FromTag err = %v", err)
-	}
-	if got, want := loc.String(), "ja-u-ca-japanese"; got != want {
-		t.Fatalf("String() = %q, want %q", got, want)
-	}
-}
-
-func TestFromTagTagRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	locales := []Locale{
-		parseLocaleForTest("en"),
-		parseLocaleForTest("en-US"),
-		parseLocaleForTest("zh-Hans-CN"),
-		parseLocaleForTest("de-AT-1901"),
-		parseLocaleForTest("ar-u-ca-islamic-hc-h12-nu-arab"),
-	}
-	for _, loc := range locales {
-		t.Run(loc.String(), func(t *testing.T) {
-			t.Parallel()
-
-			tag, err := loc.Tag()
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := FromTag(tag, Options{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !got.Equal(loc) {
-				t.Fatalf("FromTag(Tag()) = %s, want full identity %s", got, loc)
 			}
 		})
 	}

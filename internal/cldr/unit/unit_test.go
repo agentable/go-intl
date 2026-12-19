@@ -25,8 +25,9 @@ func TestSupportedLocalesDoesNotDecodePatternBlobs(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales,
-		testcontract.LoadProbe{Name: "unit pattern blob", Loaded: func() bool { return unitPatterns != nil }},
-		testcontract.LoadProbe{Name: "per-unit pattern blob", Loaded: func() bool { return perUnitPatternRows != nil }},
+		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
+		testcontract.LoadProbe{Name: "unit pattern blob", Loaded: unitPatternsByLocale.Loaded},
+		testcontract.LoadProbe{Name: "per-unit pattern blob", Loaded: perUnitPatternsByLocale.Loaded},
 		testcontract.LoadProbe{Name: "compound unit blob", Loaded: func() bool { return compoundUnitRows != nil }},
 		testcontract.LoadProbe{Name: "unit name table", Loaded: func() bool { return unitNameIDs != nil }},
 	)
@@ -126,10 +127,14 @@ func TestSmokeSupportedLocalesWithinProfile(t *testing.T) {
 // the always-on guard. The generator additionally panics on a regressing delta
 // stream at generation time; this test catches a desorted committed blob.
 func TestBinarySearchedBlobsStrictlyAscending(t *testing.T) {
-	unitPatternOnce.Do(loadUnitPatterns)
-	for i := 1; i < len(unitPatterns); i++ {
-		if unitPatterns[i].key <= unitPatterns[i-1].key {
-			t.Fatalf("unit pattern keys not strictly ascending at %d: %d then %d", i, unitPatterns[i-1].key, unitPatterns[i].key)
+	totalUnitRows := 0
+	for _, loc := range unitPatternsByLocale.Keys() {
+		rows, _ := unitPatternsByLocale.Get(loc)
+		totalUnitRows += len(rows)
+		for i := 1; i < len(rows); i++ {
+			if rows[i].key <= rows[i-1].key {
+				t.Fatalf("unit pattern keys not strictly ascending for locale %d at %d: %d then %d", loc, i, rows[i-1].key, rows[i].key)
+			}
 		}
 	}
 	compoundUnitOnce.Do(loadCompoundUnits)
@@ -138,13 +143,17 @@ func TestBinarySearchedBlobsStrictlyAscending(t *testing.T) {
 			t.Fatalf("compound unit keys not strictly ascending at %d: %d then %d", i, compoundUnitRows[i-1].key, compoundUnitRows[i].key)
 		}
 	}
-	perUnitPatternOnce.Do(loadPerUnitPatterns)
-	for i := 1; i < len(perUnitPatternRows); i++ {
-		if perUnitPatternRows[i].key <= perUnitPatternRows[i-1].key {
-			t.Fatalf("per-unit pattern keys not strictly ascending at %d: %d then %d", i, perUnitPatternRows[i-1].key, perUnitPatternRows[i].key)
+	totalPerUnitRows := 0
+	for _, loc := range perUnitPatternsByLocale.Keys() {
+		rows, _ := perUnitPatternsByLocale.Get(loc)
+		totalPerUnitRows += len(rows)
+		for i := 1; i < len(rows); i++ {
+			if rows[i].key <= rows[i-1].key {
+				t.Fatalf("per-unit pattern keys not strictly ascending for locale %d at %d: %d then %d", loc, i, rows[i-1].key, rows[i].key)
+			}
 		}
 	}
-	if len(unitPatterns) == 0 || len(compoundUnitRows) == 0 || len(perUnitPatternRows) == 0 {
+	if totalUnitRows == 0 || len(compoundUnitRows) == 0 || totalPerUnitRows == 0 {
 		t.Fatal("decoded unit blobs are empty; payload or decoder is broken")
 	}
 }

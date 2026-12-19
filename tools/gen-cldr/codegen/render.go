@@ -32,7 +32,10 @@ type generatedFile struct {
 	src  []byte
 }
 
-const localeDataFile = "locale/data.go"
+const (
+	localeDataFile    = "locale/data.go"
+	localeDataBinFile = "locale/data.bin"
+)
 
 type localeKernelLeaf struct {
 	name   string
@@ -95,15 +98,18 @@ func renderRuntimeFiles(input RuntimeInput) ([]generatedFile, error) {
 // The data manifest (CLDR/ICU/tzdata pin and locale profile) is owned by the
 // kernel too, so manifest.go is rendered here with the kernel package name.
 func renderLeafCLDRFiles(input RuntimeInput) ([]generatedFile, error) {
-	files := make([]generatedFile, 1+len(localeKernelLeaves))
+	files := make([]generatedFile, 0, 2+len(localeKernelLeaves))
 
 	localeData, err := encodeLocaleKernel(input, NewStringTable())
 	if err != nil {
 		return nil, renderCLDRFileError(localeDataFile, err)
 	}
-	files[0] = generatedFile{name: localeDataFile, src: localeData}
+	files = append(files,
+		generatedFile{name: localeDataFile, src: localeData.goSrc},
+		generatedFile{name: localeDataBinFile, src: localeData.bin},
+	)
 
-	for i, leaf := range localeKernelLeaves[:] {
+	for _, leaf := range localeKernelLeaves[:] {
 		src, err := leaf.render(input)
 		if err != nil {
 			return nil, renderCLDRFileError(leaf.name, err)
@@ -112,26 +118,26 @@ func renderLeafCLDRFiles(input RuntimeInput) ([]generatedFile, error) {
 		if err != nil {
 			return nil, renderCLDRFileError(leaf.name, err)
 		}
-		files[i+1] = generatedFile{name: leaf.name, src: src}
+		files = append(files, generatedFile{name: leaf.name, src: src})
 	}
 	return files, nil
 }
 
 func localeKernelFileNames() []string {
-	names := make([]string, 1+len(localeKernelLeaves))
-	names[0] = localeDataFile
-	for i, leaf := range localeKernelLeaves[:] {
-		names[i+1] = leaf.name
+	names := make([]string, 0, 2+len(localeKernelLeaves))
+	names = append(names, localeDataFile, localeDataBinFile)
+	for _, leaf := range localeKernelLeaves[:] {
+		names = append(names, leaf.name)
 	}
 	return names
 }
 
 func runtimeFileNames() []string {
 	kernelNames := localeKernelFileNames()
-	names := make([]string, len(kernelNames)+len(domains))
-	copy(names, kernelNames)
-	for i, d := range domains[:] {
-		names[len(kernelNames)+i] = d.payloadFile()
+	names := make([]string, 0, len(kernelNames)+len(domains)*2)
+	names = append(names, kernelNames...)
+	for _, d := range domains[:] {
+		names = append(names, d.payloadFile(), d.payloadBinFile())
 	}
 	return names
 }

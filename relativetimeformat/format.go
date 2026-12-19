@@ -3,7 +3,6 @@ package relativetimeformat
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
 	"github.com/agentable/go-intl/internal/decimal"
@@ -24,22 +23,16 @@ func (f *RelativeTimeFormat) Format(value Value, unit Unit) (string, error) {
 		return selected.literal, err
 	}
 	number := f.number.Format(value.magnitude())
-	size := 0
-	for _, part := range selected.pattern {
-		size += len(part.Value)
-		if part.Type == ecma402.PatternPartPlaceholder0 {
-			size += len(number)
-		}
-	}
-	var text strings.Builder
-	text.Grow(size)
+	var scratch [64]byte
+	out := scratch[:0]
 	for _, part := range selected.pattern {
 		if part.Type == ecma402.PatternPartPlaceholder0 {
-			part.Value = number
+			out = append(out, number...)
+		} else {
+			out = append(out, part.Value...)
 		}
-		text.WriteString(part.Value)
 	}
-	return text.String(), nil
+	return string(out), nil
 }
 
 func (f *RelativeTimeFormat) FormatToParts(value Value, unit Unit) ([]Part, error) {
@@ -65,14 +58,11 @@ func (f *RelativeTimeFormat) selectPattern(value Value, unit Unit) (selectedPatt
 			owner, "value", fmt.Sprint(value.number), f.resolved.Locale.String(), decimal.ErrInvalidDecimal,
 		)
 	}
-	resolvedUnit, ok := singularUnit(unit)
+	resolvedUnit, idx, ok := singularUnit(unit)
 	if !ok {
 		return selectedPattern{}, invalidUnit(unit, f.resolved.Locale.String())
 	}
-	field, ok := f.fields[resolvedUnit]
-	if !ok {
-		return selectedPattern{}, invalidUnit(unit, f.resolved.Locale.String())
-	}
+	field := &f.fields[idx]
 	if f.resolved.Numeric == NumericAuto {
 		if literal := value.literal(field.literals); literal != "" {
 			return selectedPattern{literal: literal}, nil
@@ -107,18 +97,34 @@ var fallbackCategories = [...]pluralrules.Category{
 	pluralrules.Many,
 }
 
-func compileFields(raw cldrrelativetime.RelativeTimeFields, style Style) (map[Unit]compiledField, error) {
-	out := make(map[Unit]compiledField, len(units))
-	for _, unit := range units {
-		field, ok := selectField(raw, unit, style)
+func compileFieldsForLocale(loc cldrrelativetime.Locale, style Style) ([len(units)]compiledField, error) {
+	var out [len(units)]compiledField
+	for i, unit := range units {
+		field, ok := cldrrelativetime.FieldFor(loc, string(unit), string(style))
 		if !ok {
-			return nil, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s missing after long fallback", unit, style)
+			return out, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s missing after long fallback", unit, style)
 		}
 		compiled, err := compileField(field)
 		if err != nil {
-			return nil, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s: %w", unit, style, err)
+			return out, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s: %w", unit, style, err)
 		}
-		out[unit] = compiled
+		out[i] = compiled
+	}
+	return out, nil
+}
+
+func compileFields(raw cldrrelativetime.RelativeTimeFields, style Style) ([len(units)]compiledField, error) {
+	var out [len(units)]compiledField
+	for i, unit := range units {
+		field, ok := selectField(raw, unit, style)
+		if !ok {
+			return out, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s missing after long fallback", unit, style)
+		}
+		compiled, err := compileField(field)
+		if err != nil {
+			return out, fmt.Errorf("relativetimeformat: CLDR relative-time unit %s style %s: %w", unit, style, err)
+		}
+		out[i] = compiled
 	}
 	return out, nil
 }
@@ -217,26 +223,26 @@ func patternParts(pattern ecma402.Pattern, unit Unit, numberParts []numberformat
 	return out
 }
 
-func singularUnit(unit Unit) (Unit, bool) {
+func singularUnit(unit Unit) (Unit, int, bool) {
 	switch unit {
 	case Second, Unit("seconds"):
-		return Second, true
+		return Second, 0, true
 	case Minute, Unit("minutes"):
-		return Minute, true
+		return Minute, 1, true
 	case Hour, Unit("hours"):
-		return Hour, true
+		return Hour, 2, true
 	case Day, Unit("days"):
-		return Day, true
+		return Day, 3, true
 	case Week, Unit("weeks"):
-		return Week, true
+		return Week, 4, true
 	case Month, Unit("months"):
-		return Month, true
+		return Month, 5, true
 	case Quarter, Unit("quarters"):
-		return Quarter, true
+		return Quarter, 6, true
 	case Year, Unit("years"):
-		return Year, true
+		return Year, 7, true
 	}
-	return "", false
+	return "", 0, false
 }
 
 func invalidUnit(unit Unit, loc string) error {

@@ -90,6 +90,90 @@ func (e *blobEncoder) appendStringRefMap(values map[string]string, table *String
 	})
 }
 
+// appendInlineString writes a length-prefixed UTF-8 string directly into the blob.
+func (e *blobEncoder) appendInlineString(s string) {
+	e.appendUvarint(uint64(len(s)))
+	e.buf = append(e.buf, s...)
+}
+
+// appendInlineStringSlice writes a count-prefixed sequence of inline strings.
+func (e *blobEncoder) appendInlineStringSlice(values []string) {
+	e.appendUvarint(uint64(len(values)))
+	for _, value := range values {
+		e.appendInlineString(value)
+	}
+}
+
+// appendInlineStringMap writes a count-prefixed, key-sorted map of inline strings.
+func (e *blobEncoder) appendInlineStringMap(values map[string]string) {
+	keys := slices.Sorted(maps.Keys(values))
+	e.appendUvarint(uint64(len(keys)))
+	for _, key := range keys {
+		e.appendInlineString(key)
+		e.appendInlineString(values[key])
+	}
+}
+
+// appendInlineStringKeyMap writes a count-prefixed, key-sorted map with inline
+// keys and caller-encoded values.
+func appendInlineStringKeyMap[V any](e *blobEncoder, values map[string]V, encode func(V)) {
+	keys := slices.Sorted(maps.Keys(values))
+	e.appendUvarint(uint64(len(keys)))
+	for _, key := range keys {
+		e.appendInlineString(key)
+		encode(values[key])
+	}
+}
+
+// appendDeduplicatedLocaleBlobs encodes one independent record per locale into
+// a shared data blob (deduplicating byte-identical locales) and writes the
+// sorted locale-delta index blob of (offset, length) spans.
+func appendDeduplicatedLocaleBlobs(locales []string, localeIndex map[string]uint64, encodeOne func(e *blobEncoder, locale string)) (indexBytes, dataBytes []byte, err error) {
+	var index, data blobEncoder
+	seen := make(map[string]StringRef, len(locales))
+	err = index.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
+		var rec blobEncoder
+		encodeOne(&rec, locale)
+		raw := rec.bytes()
+		if ref, ok := seen[string(raw)]; ok {
+			index.appendStringRef(ref)
+			return
+		}
+		ref := StringRef{start: uint32(len(data.buf)), length: uint32(len(raw))}
+		data.buf = append(data.buf, raw...)
+		seen[string(raw)] = ref
+		index.appendStringRef(ref)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return index.bytes(), data.bytes(), nil
+}
+
+// appendDeduplicatedTagBlobs encodes one independent record per sorted tag into
+// a shared data blob (deduplicating byte-identical tags) and writes an inline
+// tag -> (offset, length) index blob.
+func appendDeduplicatedTagBlobs(tags []string, encodeOne func(e *blobEncoder, tag string)) (indexBytes, dataBytes []byte) {
+	var index, data blobEncoder
+	seen := make(map[string]StringRef, len(tags))
+	index.appendUvarint(uint64(len(tags)))
+	for _, tag := range tags {
+		var rec blobEncoder
+		encodeOne(&rec, tag)
+		raw := rec.bytes()
+		index.appendInlineString(tag)
+		if ref, ok := seen[string(raw)]; ok {
+			index.appendStringRef(ref)
+			continue
+		}
+		ref := StringRef{start: uint32(len(data.buf)), length: uint32(len(raw))}
+		data.buf = append(data.buf, raw...)
+		seen[string(raw)] = ref
+		index.appendStringRef(ref)
+	}
+	return index.bytes(), data.bytes()
+}
+
 // appendStringRefKeyMap writes a count-prefixed, key-sorted map whose keys are
 // string references and whose values are written by encode.
 func appendStringRefKeyMap[V any](e *blobEncoder, values map[string]V, table *StringTable, encode func(V)) {

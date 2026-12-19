@@ -30,7 +30,6 @@ type selectedPattern struct {
 	dateTimeProgram ecma402.Pattern
 	dateFormat      ecma402dtf.Formats
 	timeFormat      ecma402dtf.Formats
-	rangeRecord     rangePatternRecord
 }
 
 func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool) selectedPattern {

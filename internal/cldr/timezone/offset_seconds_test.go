@@ -2,6 +2,15 @@ package timezone
 
 import "testing"
 
+func offsetPattern(hourFormat string, offsetMs int64, long bool, numberingSystem string) string {
+	var buf [32]byte
+	out, empty := appendOffsetPattern(buf[:0], hourFormat, offsetMs, long, numberingSystem)
+	if empty {
+		return ""
+	}
+	return string(out)
+}
+
 func TestOffsetPatternSeconds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

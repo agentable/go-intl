@@ -81,6 +81,18 @@ func InvalidStringOptionError(owner string, check StringOption, loc string) erro
 	return InvalidOptionErrorExpected(owner, check.Name, check.Value, loc, check.Expected(), nil)
 }
 
+// ValidateStringOption validates one string option against a static allowed
+// values slice without allocating variadic check slices on the happy path.
+func ValidateStringOption(owner, loc, name, value string, present bool, allowed []string) error {
+	if !present && value == "" {
+		return nil
+	}
+	if slices.Contains(allowed, value) {
+		return nil
+	}
+	return InvalidStringOptionError(owner, StringOption{Name: name, Value: value, Values: allowed}, loc)
+}
+
 // ValidateStringOptions returns an invalid-option error for the first failed
 // StringOption rule.
 func ValidateStringOptions(owner, loc string, checks ...StringOption) error {
@@ -88,6 +100,14 @@ func ValidateStringOptions(owner, loc string, checks ...StringOption) error {
 		return InvalidStringOptionError(owner, check, loc)
 	}
 	return nil
+}
+
+// ValidateIntegerOption validates one optional integer option against [minVal, maxVal].
+func ValidateIntegerOption(owner, loc, name string, value, minVal, maxVal int, set bool) error {
+	if !set || (value >= minVal && value <= maxVal) {
+		return nil
+	}
+	return InvalidIntegerOptionError(owner, IntegerOption{Name: name, Value: value, Min: minVal, Max: maxVal, Set: true}, loc)
 }
 
 // UnsupportedStringOptionError returns an unsupported-option error for a valid

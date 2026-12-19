@@ -44,11 +44,16 @@ func (p percentPatternSet) append(parts []Part) []Part {
 func compilePercentPattern(pattern string, symbols cldrnumber.NumberSymbols) numberAffixPattern {
 	start, end := numberPatternBounds(pattern)
 	if start < 0 {
-		return numberAffixPattern{prefix: compilePercentLiteral(pattern, symbols)}
+		prefix := compilePercentLiteral(pattern, symbols)
+		return numberAffixPattern{prefix: prefix, prefixText: partsText(prefix)}
 	}
+	prefix := compilePercentLiteral(pattern[:start], symbols)
+	suffix := compilePercentLiteral(pattern[end:], symbols)
 	return numberAffixPattern{
-		prefix: compilePercentLiteral(pattern[:start], symbols),
-		suffix: compilePercentLiteral(pattern[end:], symbols),
+		prefix:     prefix,
+		suffix:     suffix,
+		prefixText: partsText(prefix),
+		suffixText: partsText(suffix),
 	}
 }
 

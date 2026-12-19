@@ -92,8 +92,8 @@ func TestResolveConstructorLocaleAppliesMatcherAndRelevantExtensions(t *testing.
 	if got.DataLocale != "th" {
 		t.Fatalf("ResolveConstructorLocale().DataLocale = %q, want th", got.DataLocale)
 	}
-	if got.Extensions[UnicodeExtensionKeyNumberingSystem] != "latn" {
-		t.Fatalf("ResolveConstructorLocale().Extensions[nu] = %q, want latn", got.Extensions[UnicodeExtensionKeyNumberingSystem])
+	if got.Extension(UnicodeExtensionKeyNumberingSystem) != "latn" {
+		t.Fatalf("ResolveConstructorLocale().Extension(nu) = %q, want latn", got.Extension(UnicodeExtensionKeyNumberingSystem))
 	}
 }
 

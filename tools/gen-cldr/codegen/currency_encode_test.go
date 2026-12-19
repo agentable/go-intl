@@ -29,5 +29,5 @@ func TestAppendCurrencyNames(t *testing.T) {
 		Narrow:    "dddd",
 	}, table)
 
-	assertBytesEqual(t, "appendCurrencyNames() bytes", e.bytes(), []byte{1, 0, 3, 3, 1, 4, 2, 6, 3, 9, 4})
+	assertBytesEqual(t, "appendCurrencyNames() bytes", e.bytes(), []byte{0x0f, 0x02, 0, 1, 1, 2, 3, 3, 6, 4})
 }

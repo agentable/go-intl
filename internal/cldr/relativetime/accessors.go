@@ -1,6 +1,4 @@
-// Hand-written accessor layer for the relativetime domain. It exposes
-// relative-field data and the narrow supported-locale index over lazily decoded
-// const blobs.
+// Hand-written accessor layer for the relativetime domain.
 
 package relativetime
 
@@ -10,9 +8,7 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-// ResolveLocale resolves a tag to its kernel locale handle, forwarding to the
-// shared locale kernel so relativetime handles index identically to every other
-// domain.
+// ResolveLocale resolves a tag to its kernel locale handle.
 func ResolveLocale(tag string) (Locale, bool) {
 	return cldrlocale.ResolveLocale(tag)
 }
@@ -20,16 +16,27 @@ func ResolveLocale(tag string) (Locale, bool) {
 // FieldsFor returns a caller-owned copy of the relative-time field data for the
 // locale, or nil when the locale carries none.
 func FieldsFor(loc Locale) RelativeTimeFields {
-	fieldOnce.Do(loadFields)
-	return cloneFields(relativeTimeFieldsForLocale(loc))
-}
-
-func relativeTimeFieldsForLocale(loc Locale) RelativeTimeFields {
-	fields, ok := fieldsByLocale[loc]
+	fields, ok := fieldsByLocale.Get(loc)
 	if !ok {
 		return nil
 	}
-	return fields
+	return cloneFields(fields)
+}
+
+// FieldFor returns the read-only RelativeTimeField for (loc, unit, style),
+// falling back to "long" when the requested style is absent. Callers must not
+// mutate the returned maps.
+func FieldFor(loc Locale, unit, style string) (RelativeTimeField, bool) {
+	fields, ok := fieldsByLocale.Get(loc)
+	if !ok {
+		return RelativeTimeField{}, false
+	}
+	styles := fields[unit]
+	if field, ok := styles[style]; ok {
+		return field, true
+	}
+	field, ok := styles["long"]
+	return field, ok
 }
 
 func cloneFields(fields RelativeTimeFields) RelativeTimeFields {
@@ -63,8 +70,7 @@ func cloneField(field RelativeTimeField) RelativeTimeField {
 }
 
 // SupportedLocales returns the relative-time-supported locale tags in
-// sorted-locale order. It reads only the narrow supported blob and never
-// triggers the field blob decode.
+// sorted-locale order.
 func SupportedLocales() []string {
 	return supported.Get()
 }

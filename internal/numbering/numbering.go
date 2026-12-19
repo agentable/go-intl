@@ -2,7 +2,9 @@ package numbering
 
 import (
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // DefaultNumberingSystem is the ECMA-402 default decimal numbering system.
@@ -106,35 +108,133 @@ var simpleNumberingSystems = [...]simpleNumberingSystem{
 
 var hanidecDigits = [...]string{"〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"}
 
+// IsSimpleNumberingSystem reports whether name is in ECMA-402 Table 28.
+func IsSimpleNumberingSystem(name string) bool {
+	_, ok := slices.BinarySearchFunc(simpleNumberingSystems[:], name, func(entry simpleNumberingSystem, target string) int {
+		return strings.Compare(entry.name, target)
+	})
+	return ok
+}
+
+// DigitMapper holds pre-resolved digit mapping state for one numbering system.
+type DigitMapper struct {
+	zero    rune
+	hanidec bool
+	ascii   bool
+}
+
+// NewDigitMapper resolves numberingSystem once at formatter construction.
+func NewDigitMapper(numberingSystem string) DigitMapper {
+	if numberingSystem == "" || numberingSystem == DefaultNumberingSystem {
+		return DigitMapper{ascii: true}
+	}
+	if numberingSystem == "hanidec" {
+		return DigitMapper{hanidec: true}
+	}
+	if zero, ok := digitZeroFor(numberingSystem); ok {
+		return DigitMapper{zero: zero}
+	}
+	return DigitMapper{ascii: true}
+}
+
+// IsASCII reports whether the mapper leaves ASCII decimal digits unchanged.
+func (m DigitMapper) IsASCII() bool { return m.ascii }
+
+// AppendLocalized appends s to dst, substituting ASCII digits '0'-'9'.
+func (m DigitMapper) AppendLocalized(dst []byte, s string) []byte {
+	if m.ascii {
+		return append(dst, s...)
+	}
+	for i := 0; i < len(s); {
+		b := s[i]
+		if b >= '0' && b <= '9' {
+			d := b - '0'
+			if m.hanidec {
+				dst = append(dst, hanidecDigits[d]...)
+			} else {
+				dst = utf8.AppendRune(dst, m.zero+rune(d))
+			}
+			i++
+			continue
+		}
+		if b < 0x80 {
+			dst = append(dst, b)
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		dst = utf8.AppendRune(dst, r)
+		i += size
+	}
+	return dst
+}
+
+// AppendLocalizedBytes appends s to dst, substituting ASCII digits '0'-'9'.
+func (m DigitMapper) AppendLocalizedBytes(dst, s []byte) []byte {
+	if m.ascii {
+		return append(dst, s...)
+	}
+	for i := 0; i < len(s); {
+		b := s[i]
+		if b >= '0' && b <= '9' {
+			d := b - '0'
+			if m.hanidec {
+				dst = append(dst, hanidecDigits[d]...)
+			} else {
+				dst = utf8.AppendRune(dst, m.zero+rune(d))
+			}
+			i++
+			continue
+		}
+		if b < 0x80 {
+			dst = append(dst, b)
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(s[i:])
+		dst = utf8.AppendRune(dst, r)
+		i += size
+	}
+	return dst
+}
+
+// AppendInt appends a non-negative integer in this numbering system.
+func (m DigitMapper) AppendInt(dst []byte, value int) []byte {
+	if m.ascii {
+		return strconv.AppendInt(dst, int64(value), 10)
+	}
+	var buf [20]byte
+	raw := strconv.AppendInt(buf[:0], int64(value), 10)
+	return m.AppendLocalizedBytes(dst, raw)
+}
+
+// AppendTwoDigit appends a 0..99 integer zero-padded to two digits.
+func (m DigitMapper) AppendTwoDigit(dst []byte, value int) []byte {
+	tens := value / 10 % 10
+	ones := value % 10
+	if m.ascii {
+		return append(dst, byte('0'+tens), byte('0'+ones))
+	}
+	if m.hanidec {
+		dst = append(dst, hanidecDigits[tens]...)
+		return append(dst, hanidecDigits[ones]...)
+	}
+	dst = utf8.AppendRune(dst, m.zero+rune(tens))
+	return utf8.AppendRune(dst, m.zero+rune(ones))
+}
+
 // LocalizeDigits replaces ASCII decimal digits with the ECMA-402 simple digit
 // set for numberingSystem. Unsupported systems are left unchanged.
 func LocalizeDigits(s, numberingSystem string) string {
 	if numberingSystem == "" || numberingSystem == DefaultNumberingSystem || !strings.ContainsAny(s, "0123456789") {
 		return s
 	}
-	hanidec := numberingSystem == "hanidec"
-	var zero rune
-	var contiguous bool
-	if !hanidec {
-		zero, contiguous = digitZeroFor(numberingSystem)
+	mapper := NewDigitMapper(numberingSystem)
+	if mapper.ascii {
+		return s
 	}
-
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if r >= '0' && r <= '9' {
-			digit := r - '0'
-			switch {
-			case hanidec:
-				b.WriteString(hanidecDigits[digit])
-				continue
-			case contiguous:
-				r = zero + digit
-			}
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
+	var scratch [64]byte
+	return string(mapper.AppendLocalized(scratch[:0], s))
 }
 
 func digitZeroFor(numberingSystem string) (rune, bool) {

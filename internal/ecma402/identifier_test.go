@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/agentable/go-intl/internal/ecma402"
-	"github.com/agentable/go-intl/internal/testcontract"
 )
 
 func TestIsWellFormedCurrencyCode(t *testing.T) {
@@ -269,33 +268,4 @@ func TestIsWellFormedUnitIdentifier(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestSanctionedUnitsCount(t *testing.T) {
-	t.Parallel()
-	if got := len(ecma402.SanctionedUnitIdentifiers()); got != 45 {
-		t.Errorf("SanctionedUnitIdentifiers() count = %d, want 45", got)
-	}
-}
-
-func TestSanctionedSimpleUnitIdentifiers(t *testing.T) {
-	t.Parallel()
-
-	got := ecma402.SanctionedSimpleUnitIdentifiers()
-	namespaced := ecma402.SanctionedUnitIdentifiers()
-	if len(got) != len(namespaced) {
-		t.Fatalf("SanctionedSimpleUnitIdentifiers() length = %d, want %d", len(got), len(namespaced))
-	}
-	testcontract.AssertStringSliceSortedUnique(t, "SanctionedSimpleUnitIdentifiers", got)
-	testcontract.AssertStringSliceContainsAll(t, "SanctionedSimpleUnitIdentifiers()", got,
-		"celsius", "meter", "mile-scandinavian", "percent",
-	)
-
-	testcontract.AssertStringSliceReturnsCopy(t, "SanctionedSimpleUnitIdentifiers", ecma402.SanctionedSimpleUnitIdentifiers)
-}
-
-func TestSanctionedUnitIdentifiersReturnsCopy(t *testing.T) {
-	t.Parallel()
-
-	testcontract.AssertStringSliceReturnsCopy(t, "SanctionedUnitIdentifiers", ecma402.SanctionedUnitIdentifiers)
 }

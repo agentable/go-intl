@@ -42,22 +42,18 @@ func TestRunGeneratesNumbersAndCurrencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read number/data.go: %v", err)
 	}
-	if !containsAll(string(number), "package number", "const _data", "_numberBlob", "_numberSupportedBlob") {
+	if !containsAll(string(number), "package number", "//go:embed data.bin", "_data", "_numberIndexBlob", "_numberBlob", "_numberSupportedBlob") {
 		t.Fatalf("number/data.go missing expected generated content:\n%s", number)
 	}
-	// Search the decoded const payload so a chunk boundary cannot split a pattern.
 	numberData := readGeneratedStringTable(t, filepath.Join(out, "number", "data.go"))
 	if !containsAll(numberData, "#,##0.###", "¤#,##0.00", "¤#,##0.00;(¤#,##0.00)", "0K", "0 thousand") {
 		t.Fatalf("number/data.go missing expected number pattern strings:\n%s", numberData)
 	}
-	// Currency data is now a const-only domain payload: a private _data string
-	// table plus the fraction/names/supported blobs. The display names live in
-	// that domain-private _data, not the shared strings.go table.
 	currency, err := os.ReadFile(filepath.Join(out, "currency", "data.go"))
 	if err != nil {
 		t.Fatalf("read currency/data.go: %v", err)
 	}
-	if !containsAll(string(currency), "package currency", "const _data", "_currencyFractionBlob", "_currencyNamesBlob", "_currencySupportedBlob") {
+	if !containsAll(string(currency), "package currency", "//go:embed data.bin", "_data", "_currencyFractionBlob", "_currencyNamesIndexBlob", "_currencyNamesBlob", "_currencySupportedBlob") {
 		t.Fatalf("currency/data.go missing expected generated content:\n%s", currency)
 	}
 	// Search the decoded const payload so a chunk boundary cannot split a name.

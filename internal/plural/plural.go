@@ -70,6 +70,9 @@ func NewOperandValue(formatted string) OperandValue {
 	if !hasFraction {
 		return newOperandDigits(integerPart, 0)
 	}
+	if small, ok := parseUintTwoStrings(integerPart, fractionPart); ok {
+		return newSmallOperand(small, len(fractionPart))
+	}
 	return newOperandDigits(integerPart+fractionPart, len(fractionPart))
 }
 
@@ -163,18 +166,25 @@ func (v OperandValue) String() string {
 }
 
 func GetOperands(formatted string, exponent int) OperandsRecord {
+	formatted = strings.TrimPrefix(formatted, "-")
 	integerPart, fractionPart, hasFraction := strings.Cut(formatted, ".")
-	integerPart = strings.TrimPrefix(integerPart, "-")
+	zero := newSmallOperand(0, 0)
+	intOp := newOperandDigits(integerPart, 0)
 	ops := OperandsRecord{
-		N: NewOperandValue(formatted),
-		I: newOperandDigits(integerPart, 0),
-		F: newOperandDigits("0", 0),
-		T: newOperandDigits("0", 0),
+		N: intOp,
+		I: intOp,
+		F: zero,
+		T: zero,
 		C: exponent,
 		E: exponent,
 	}
 	if !hasFraction {
 		return ops
+	}
+	if small, ok := parseUintTwoStrings(integerPart, fractionPart); ok {
+		ops.N = newSmallOperand(small, len(fractionPart))
+	} else {
+		ops.N = newOperandDigits(integerPart+fractionPart, len(fractionPart))
 	}
 	ops.V = len(fractionPart)
 	ops.F = newOperandDigits(fractionPart, 0)
@@ -184,6 +194,254 @@ func GetOperands(formatted string, exponent int) OperandsRecord {
 		ops.T = newOperandDigits(trimmed, 0)
 	}
 	return ops
+}
+
+// GetBytesOperands builds plural operands directly from formatted ASCII decimal
+// bytes without allocating intermediate strings when the value fits in uint64.
+func GetBytesOperands(formatted []byte, exponent int) OperandsRecord {
+	if len(formatted) > 0 && formatted[0] == '-' {
+		formatted = formatted[1:]
+	}
+	dot := -1
+	for i, b := range formatted {
+		if b == '.' {
+			dot = i
+			break
+		}
+	}
+	var intPart, fracPart []byte
+	if dot < 0 {
+		intPart = formatted
+	} else {
+		intPart = formatted[:dot]
+		fracPart = formatted[dot+1:]
+	}
+	zero := newSmallOperand(0, 0)
+	intOp := newOperandBytes(intPart, 0)
+	ops := OperandsRecord{
+		N: intOp,
+		I: intOp,
+		F: zero,
+		T: zero,
+		C: exponent,
+		E: exponent,
+	}
+	if dot < 0 {
+		return ops
+	}
+	if small, ok := parseUintTwoBytes(intPart, fracPart); ok {
+		ops.N = newSmallOperand(small, len(fracPart))
+	} else {
+		combined := make([]byte, len(intPart)+len(fracPart))
+		copy(combined, intPart)
+		copy(combined[len(intPart):], fracPart)
+		ops.N = newOperandBytes(combined, len(fracPart))
+	}
+	ops.V = len(fracPart)
+	ops.F = newOperandBytes(fracPart, 0)
+	w := len(fracPart)
+	for w > 0 && fracPart[w-1] == '0' {
+		w--
+	}
+	ops.W = w
+	if w > 0 {
+		ops.T = newOperandBytes(fracPart[:w], 0)
+	}
+	return ops
+}
+
+// GetShiftedBytesOperands shifts the decimal point of formatted by exponent
+// (for unit/currency-name plural selection on compact/scientific notations)
+// without heap allocations for typical values.
+func GetShiftedBytesOperands(formatted []byte, exponent int) OperandsRecord {
+	if exponent == 0 {
+		return GetBytesOperands(formatted, 0)
+	}
+	if len(formatted) > 0 && formatted[0] == '-' {
+		formatted = formatted[1:]
+	}
+	dot := -1
+	for i, b := range formatted {
+		if b == '.' {
+			dot = i
+			break
+		}
+	}
+	var intPart, fracPart []byte
+	if dot < 0 {
+		intPart = formatted
+	} else {
+		intPart = formatted[:dot]
+		fracPart = formatted[dot+1:]
+	}
+	totalDigits := len(intPart) + len(fracPart)
+	decimalIndex := len(intPart) + exponent
+	var scratch [64]byte
+	var buf []byte
+	switch {
+	case decimalIndex <= 0:
+		need := 2 + (-decimalIndex) + totalDigits
+		if need <= len(scratch) {
+			buf = scratch[:0]
+		} else {
+			buf = make([]byte, 0, need)
+		}
+		buf = append(buf, '0', '.')
+		for range -decimalIndex {
+			buf = append(buf, '0')
+		}
+		buf = append(buf, intPart...)
+		buf = append(buf, fracPart...)
+	case decimalIndex >= totalDigits:
+		need := decimalIndex
+		if need <= len(scratch) {
+			buf = scratch[:0]
+		} else {
+			buf = make([]byte, 0, need)
+		}
+		buf = append(buf, intPart...)
+		buf = append(buf, fracPart...)
+		for range decimalIndex - totalDigits {
+			buf = append(buf, '0')
+		}
+	default:
+		need := totalDigits + 1
+		if need <= len(scratch) {
+			buf = scratch[:0]
+		} else {
+			buf = make([]byte, 0, need)
+		}
+		if decimalIndex <= len(intPart) {
+			buf = append(buf, intPart[:decimalIndex]...)
+			buf = append(buf, '.')
+			buf = append(buf, intPart[decimalIndex:]...)
+			buf = append(buf, fracPart...)
+		} else {
+			split := decimalIndex - len(intPart)
+			buf = append(buf, intPart...)
+			buf = append(buf, fracPart[:split]...)
+			buf = append(buf, '.')
+			buf = append(buf, fracPart[split:]...)
+		}
+	}
+	return GetBytesOperands(buf, exponent)
+}
+
+func newOperandBytes(digits []byte, scale int) OperandValue {
+	for len(digits) > 0 && digits[0] == '0' {
+		digits = digits[1:]
+	}
+	if len(digits) == 0 {
+		return newSmallOperand(0, scale)
+	}
+	if small, ok := parseUintBytes(digits); ok {
+		return newSmallOperand(small, scale)
+	}
+	return OperandValue{
+		digits: string(digits),
+		scale:  scale,
+	}
+}
+
+func parseUintBytes(b []byte) (uint64, bool) {
+	if len(b) == 0 || len(b) > 20 {
+		return 0, false
+	}
+	var n uint64
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		d := uint64(c - '0')
+		if n > (maxUint64-d)/10 {
+			return 0, false
+		}
+		n = n*10 + d
+	}
+	return n, true
+}
+
+func parseUintTwoBytes(a, b []byte) (uint64, bool) {
+	for len(a) > 0 && a[0] == '0' {
+		a = a[1:]
+	}
+	if len(a) == 0 {
+		for len(b) > 0 && b[0] == '0' {
+			b = b[1:]
+		}
+		if len(b) == 0 {
+			return 0, true
+		}
+		return parseUintBytes(b)
+	}
+	if len(a)+len(b) > 20 {
+		return 0, false
+	}
+	var n uint64
+	for _, c := range a {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		d := uint64(c - '0')
+		if n > (maxUint64-d)/10 {
+			return 0, false
+		}
+		n = n*10 + d
+	}
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		d := uint64(c - '0')
+		if n > (maxUint64-d)/10 {
+			return 0, false
+		}
+		n = n*10 + d
+	}
+	return n, true
+}
+
+func parseUintTwoStrings(a, b string) (uint64, bool) {
+	for len(a) > 0 && a[0] == '0' {
+		a = a[1:]
+	}
+	if len(a) == 0 {
+		for len(b) > 0 && b[0] == '0' {
+			b = b[1:]
+		}
+		if len(b) == 0 {
+			return 0, true
+		}
+		small, err := strconv.ParseUint(b, 10, 64)
+		return small, err == nil
+	}
+	if len(a)+len(b) > 20 {
+		return 0, false
+	}
+	var n uint64
+	for i := range len(a) {
+		c := a[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		d := uint64(c - '0')
+		if n > (maxUint64-d)/10 {
+			return 0, false
+		}
+		n = n*10 + d
+	}
+	for i := range len(b) {
+		c := b[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		d := uint64(c - '0')
+		if n > (maxUint64-d)/10 {
+			return 0, false
+		}
+		n = n*10 + d
+	}
+	return n, true
 }
 
 func GetIntegerOperands(n int64) OperandsRecord {

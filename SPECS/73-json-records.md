@@ -119,5 +119,4 @@ A successful `FormatToParts` result with no parts encodes as `[]`. This includes
 
 Locale options include `Variants *string`: nil preserves the source variants;
 an explicit empty string is invalid. Locale JSON remains the full canonical
-string, including grammatical unknown subtags. x/text bridge failure does not
-restrict text or JSON serialization.
+string, including grammatical unknown subtags.

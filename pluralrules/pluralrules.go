@@ -2,7 +2,6 @@ package pluralrules
 
 import (
 	"fmt"
-	"strings"
 	"sync"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
@@ -100,7 +99,8 @@ func (f *PluralRules) Select(v Value) Category {
 		case ecma402.NumericValueDecimal:
 		}
 	}
-	_, category := f.resolveDecimal(numeric.Decimal)
+	var scratch [64]byte
+	_, category := f.resolveDecimalAppend(scratch[:0], numeric.ToDecimal())
 	return category
 }
 
@@ -112,25 +112,38 @@ func selectUnsignedInteger(n uint64, rule pluralRuleFunc) Category {
 	return Category(rule(pluralop.GetUnsignedIntegerOperands(n)))
 }
 
-func (f *PluralRules) resolveDecimal(d decimal.Decimal) (string, Category) {
+func (f *PluralRules) resolveDecimalAppend(dst []byte, d decimal.Decimal) ([]byte, Category) {
 	if !d.IsFinite() {
-		return d.String(), Other
+		return append(dst, d.String()...), Other
 	}
-	result := ecma402nf.FormatNumericToString(d, f.digitOptions)
-	formatted := strings.TrimPrefix(result.Formatted, "-")
+	formatted, rounded := ecma402nf.FormatNumericAppend(dst, d, f.digitOptions)
+	unsigned := formatted
+	if len(unsigned) > 0 && unsigned[0] == '-' {
+		unsigned = unsigned[1:]
+	}
 	exponent := 0
 	notation := f.resolved.Notation
 	switch notation {
 	case CompactNotation:
-		integer, _, _ := strings.Cut(formatted, ".")
-		magnitude := len(strings.TrimLeft(integer, "0")) - 1
+		intEnd := len(unsigned)
+		for i, b := range unsigned {
+			if b == '.' {
+				intEnd = i
+				break
+			}
+		}
+		intStart := 0
+		for intStart < intEnd && unsigned[intStart] == '0' {
+			intStart++
+		}
+		magnitude := (intEnd - intStart) - 1
 		exponent = f.compact.exponentForMagnitude(magnitude)
 	case ScientificNotation, EngineeringNotation:
-		exponent, _ = ecma402nf.ScientificExponent(result.Rounded, f.digitOptions, notation == EngineeringNotation)
+		exponent, _ = ecma402nf.ScientificExponent(rounded, f.digitOptions, notation == EngineeringNotation)
 	case StandardNotation:
 	}
-	ops := pluralop.GetOperands(formatted, exponent)
-	return formatted, Category(f.rule(ops))
+	ops := pluralop.GetBytesOperands(unsigned, exponent)
+	return unsigned, Category(f.rule(ops))
 }
 
 type compactExponentSet []compactExponentEntry

@@ -8,6 +8,17 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
+func BenchmarkDisplayNames_New(b *testing.B) {
+	locales := locale.List{intltest.Locale(b, "en")}
+	opts := displaynames.Options{Type: stringPtr(displaynames.Language)}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := displaynames.New(locales, opts); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkDisplayNames_OfLanguage_Cached(b *testing.B) {
 	dn := benchmarkDisplayNames(b, displaynames.Options{Type: stringPtr(displaynames.Language)})
 

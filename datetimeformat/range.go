@@ -8,6 +8,30 @@ import (
 	"github.com/agentable/go-intl/internal/ecma402"
 )
 
+func (f *DateTimeFormat) ensureRangeRecord() *rangePatternRecord {
+	if f.patterns == nil {
+		return &f.rangeRecord
+	}
+	f.rangeOnce.Do(func() {
+		record := newRangePatternRecord(f.pattern, f.patterns, f.formatMatcher)
+		if f.fractionalDecimal != "" {
+			for i, program := range record.dateFallbacks {
+				if i > 0 && len(program) > 0 && len(record.dateFallbacks[i-1]) > 0 && &program[0] == &record.dateFallbacks[i-1][0] {
+					continue
+				}
+				program.localizeFractionalSeparators(f.fractionalDecimal)
+			}
+			for _, program := range record.timeFields {
+				for i := 1; i < len(program); i++ {
+					localizeFractionalSeparator(&program[i-1].token, program[i].token, f.fractionalDecimal)
+				}
+			}
+		}
+		f.rangeRecord = record
+	})
+	return &f.rangeRecord
+}
+
 func (f *DateTimeFormat) FormatRange(start, end time.Time) (string, error) {
 	start, err := normalizeInstant(start, "start")
 	if err != nil {
@@ -78,7 +102,7 @@ func (f *DateTimeFormat) appendRange(dst []byte, r normalizedRange) []byte {
 		start = pattern.appendTo(f, startScratch[:0], r.startLocal)
 		end = pattern.appendTo(f, endScratch[:0], r.endLocal)
 	}
-	return pattern.rangeRecord.fallback.appendTo(dst, start, end)
+	return f.ensureRangeRecord().fallback.appendTo(dst, start, end)
 }
 
 type normalizedRange struct {
@@ -94,11 +118,12 @@ func (f *DateTimeFormat) selectRange(start, end time.Time) normalizedRange {
 	}
 	_, endLocal := gregoryTimeInLocation(end, f.location)
 	var relation rangeRelation
+	record := f.ensureRangeRecord()
 	switch f.pattern.kind {
 	case patternDate:
-		relation = f.pattern.rangeRecord.dateRelation(startLocal, endLocal)
+		relation = record.dateRelation(startLocal, endLocal)
 	case patternTime, patternDateTime:
-		relation = f.pattern.rangeRecord.timeRelation(f, startLocal, endLocal)
+		relation = record.timeRelation(f, startLocal, endLocal)
 	case patternNone:
 	}
 	return normalizedRange{
@@ -133,10 +158,9 @@ func (p intervalProgram) appendTo(f *DateTimeFormat, dst []byte, start, end loca
 			dst = append(dst, token.literal...)
 			continue
 		}
-		part, ok := f.patternTokenPart(token, step.time(start, end))
-		if ok {
-			dst = append(dst, part.Value...)
-		} else {
+		var ok bool
+		dst, ok = f.appendPatternToken(dst, token, step.time(start, end))
+		if !ok {
 			dst = trimTrailingSpaceBytes(dst)
 		}
 	}
@@ -168,22 +192,29 @@ func (s intervalStep) time(start, end localTime) localTime {
 func compileIntervalPattern(pattern string) intervalProgram {
 	tokens := compilePatternProgram(pattern)
 	steps := make(intervalProgram, len(tokens))
-	counts := map[rune]int{}
+	var counts [128]uint8
 	for i, token := range tokens {
 		steps[i].token = token
 		if token.field != 0 {
-			counts[intervalFieldKey(token.field)]++
+			if key := intervalFieldKey(token.field); key >= 0 && key < 128 {
+				counts[key]++
+			}
 		}
 	}
-	seen := map[rune]int{}
+	var seen [128]uint8
 	previousSource := SourceShared
 	previousOK := false
 	for i := range steps {
 		token := steps[i].token
 		if token.field != 0 {
 			key := intervalFieldKey(token.field)
-			seen[key]++
-			source := intervalOccurrenceSource(counts[key], seen[key])
+			var count, occ int
+			if key >= 0 && key < 128 {
+				seen[key]++
+				count = int(counts[key])
+				occ = int(seen[key])
+			}
+			source := intervalOccurrenceSource(count, occ)
 			steps[i].source = source
 			steps[i].endpoint = intervalStart
 			if source == SourceEndRange {
@@ -193,20 +224,23 @@ func compileIntervalPattern(pattern string) intervalProgram {
 			continue
 		}
 
-		nextSource, nextOK := nextIntervalFieldSource(steps[i+1:], counts, seen)
+		nextSource, nextOK := nextIntervalFieldSource(steps[i+1:], &counts, &seen)
 		steps[i].source = surroundingIntervalSource(previousSource, previousOK, nextSource, nextOK)
 	}
 	return steps
 }
 
-func nextIntervalFieldSource(steps []intervalStep, counts, seen map[rune]int) (RangeSource, bool) {
+func nextIntervalFieldSource(steps []intervalStep, counts, seen *[128]uint8) (RangeSource, bool) {
 	for _, step := range steps {
 		token := step.token
 		if token.field == 0 {
 			continue
 		}
 		key := intervalFieldKey(token.field)
-		return intervalOccurrenceSource(counts[key], seen[key]+1), true
+		if key >= 0 && key < 128 {
+			return intervalOccurrenceSource(int(counts[key]), int(seen[key])+1), true
+		}
+		return intervalOccurrenceSource(0, 1), true
 	}
 	return "", false
 }
@@ -317,7 +351,7 @@ func compileRangeFallbackProgram(text string) rangeFallbackProgram {
 }
 
 func (f *DateTimeFormat) fallbackRangeParts(start, end []Part) []RangePart {
-	return f.pattern.rangeRecord.fallback.parts(start, end)
+	return f.ensureRangeRecord().fallback.parts(start, end)
 }
 
 func (p rangeFallbackProgram) parts(start, end []Part) []RangePart {

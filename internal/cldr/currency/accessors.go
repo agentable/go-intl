@@ -1,6 +1,6 @@
 // Hand-written accessor layer for the currency domain. It exposes fraction
 // metadata, localized names, and the narrow supported-code index over lazily
-// decoded const blobs.
+// decoded embedded blobs.
 
 package currency
 
@@ -25,14 +25,13 @@ func Digits(code string) Data {
 // falling back to the "other" plural form. An empty plural is treated as
 // "other".
 func DisplayName(loc Locale, code, plural string) string {
-	if plural == "" {
-		plural = "other"
-	}
 	names := localeNames(loc, code)
-	if name := names.display[plural]; name != "" {
-		return name
+	if idx := pluralIndex(plural); idx >= 0 {
+		if name := names.display[idx]; name != "" {
+			return name
+		}
 	}
-	return names.display["other"]
+	return names.display[pluralOther]
 }
 
 // CanonicalName returns the canonical currency name for a code, falling back to
@@ -42,10 +41,10 @@ func CanonicalName(loc Locale, code string) string {
 	if names.canonical != "" {
 		return names.canonical
 	}
-	if name := names.display["other"]; name != "" {
+	if name := names.display[pluralOther]; name != "" {
 		return name
 	}
-	return names.display["one"]
+	return names.display[pluralOne]
 }
 
 // Symbol returns the standard localized currency symbol for a code.
@@ -70,13 +69,29 @@ func SupportedCodes() []string {
 	return supported.Get()
 }
 
-// localeNames decodes only the requested locale. Missing entries yield the zero record.
 func localeNames(loc Locale, code string) currencyNames {
-	namesOnce.Do(loadNamesIndex)
-	record := byLocale[loc]
-	if record == nil {
+	codes, ok := namesByLocale.Get(loc)
+	if !ok {
 		return currencyNames{}
 	}
-	record.once.Do(record.decode)
-	return record.codes[code]
+	return codes[code]
+}
+
+func pluralIndex(plural string) int {
+	switch plural {
+	case "zero":
+		return pluralZero
+	case "one":
+		return pluralOne
+	case "two":
+		return pluralTwo
+	case "few":
+		return pluralFew
+	case "many":
+		return pluralMany
+	case "", "other":
+		return pluralOther
+	default:
+		return -1
+	}
 }

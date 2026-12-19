@@ -10,17 +10,24 @@ import (
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/localematcher"
+	"github.com/agentable/go-intl/internal/numbering"
 	"github.com/agentable/go-intl/internal/tz"
 	"github.com/agentable/go-intl/locale"
 )
 
 type DateTimeFormat struct {
-	resolved   ResolvedOptions
-	cldrLoc    cldrdate.Locale
-	gregorian  *cldrdate.Gregorian
-	location   *time.Location
-	uses24Hour bool
-	pattern    selectedPattern
+	resolved          ResolvedOptions
+	cldrLoc           cldrdate.Locale
+	gregorian         *cldrdate.Gregorian
+	patterns          *patternData
+	formatMatcher     FormatMatcher
+	fractionalDecimal string
+	location          *time.Location
+	digits            numbering.DigitMapper
+	uses24Hour        bool
+	pattern           selectedPattern
+	rangeOnce         sync.Once
+	rangeRecord       rangePatternRecord
 }
 
 const timeZoneExpected = "a supported IANA time-zone name or UTC offset identifier"
@@ -81,22 +88,27 @@ func New(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	pattern := selectPattern(patterns, FormatMatcher(cfg.formatMatcher), resolved, uses24Hour)
 	pattern.applyResolvedComponents(&resolved)
 	uses24Hour = resolvedUses24HourTime(resolved)
-	pattern.rangeRecord = newRangePatternRecord(pattern, patterns, FormatMatcher(cfg.formatMatcher))
 	pattern.compilePrograms()
+	fractionalDecimal := ""
 	if resolved.FractionalSecondDigits != nil {
 		decimal := cldrnumber.Locale(cldrLoc).NumberSymbols(numberingSystem).Decimal
 		if decimal == "" {
 			return nil, ecma402.UnsupportedOptionErrorExpected(dateTimeFormatOwner, "numberingSystem", numberingSystem, resolution.locale.String(), "generated decimal symbols", nil)
 		}
-		pattern.localizeFractionalSeparators(decimal)
+		fractionalDecimal = decimal
+		pattern.timeProgram.localizeFractionalSeparators(decimal)
 	}
 	return &DateTimeFormat{
-		resolved:   resolved,
-		cldrLoc:    cldrLoc,
-		gregorian:  patterns.gregorian,
-		location:   location,
-		uses24Hour: uses24Hour,
-		pattern:    pattern,
+		resolved:          resolved,
+		cldrLoc:           cldrLoc,
+		gregorian:         patterns.gregorian,
+		patterns:          patterns,
+		formatMatcher:     FormatMatcher(cfg.formatMatcher),
+		fractionalDecimal: fractionalDecimal,
+		location:          location,
+		digits:            numbering.NewDigitMapper(numberingSystem),
+		uses24Hour:        uses24Hour,
+		pattern:           pattern,
 	}, nil
 }
 
@@ -108,17 +120,34 @@ type localeResolution struct {
 	hourCycle       string
 }
 
-func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) localeResolution {
-	options := []ecma402.UnicodeExtensionOption{
-		{Key: ecma402.UnicodeExtensionKeyCalendar, Value: cfg.calendar},
-		{Key: ecma402.UnicodeExtensionKeyHourCycle, Value: cfg.hourCycle},
-		{Key: ecma402.UnicodeExtensionKeyNumberingSystem, Value: cfg.numberingSystem},
+var (
+	dateExtensionKeysAll = [...]ecma402.UnicodeExtensionKey{
+		ecma402.UnicodeExtensionKeyCalendar,
+		ecma402.UnicodeExtensionKeyHourCycle,
+		ecma402.UnicodeExtensionKeyNumberingSystem,
 	}
-	keys := []ecma402.UnicodeExtensionKey{ecma402.UnicodeExtensionKeyCalendar, ecma402.UnicodeExtensionKeyHourCycle, ecma402.UnicodeExtensionKeyNumberingSystem}
+	dateExtensionKeysNoHC = [...]ecma402.UnicodeExtensionKey{
+		ecma402.UnicodeExtensionKeyCalendar,
+		ecma402.UnicodeExtensionKeyNumberingSystem,
+	}
+)
+
+func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) localeResolution {
+	var options [3]ecma402.UnicodeExtensionOption
+	var optionSlice []ecma402.UnicodeExtensionOption
+	var keys []ecma402.UnicodeExtensionKey
 	if cfg.hasHour12 {
 		// hour12 makes hc irrelevant, including an equal Unicode hc value.
-		options = []ecma402.UnicodeExtensionOption{options[0], options[2]}
-		keys = []ecma402.UnicodeExtensionKey{ecma402.UnicodeExtensionKeyCalendar, ecma402.UnicodeExtensionKeyNumberingSystem}
+		options[0] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyCalendar, Value: cfg.calendar}
+		options[1] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyNumberingSystem, Value: cfg.numberingSystem}
+		optionSlice = options[:2]
+		keys = dateExtensionKeysNoHC[:]
+	} else {
+		options[0] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyCalendar, Value: cfg.calendar}
+		options[1] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyHourCycle, Value: cfg.hourCycle}
+		options[2] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyNumberingSystem, Value: cfg.numberingSystem}
+		optionSlice = options[:]
+		keys = dateExtensionKeysAll[:]
 	}
 	resolution := ecma402.ResolveConstructorLocale(ecma402.ConstructorLocaleOptions{
 		Locales:               locales,
@@ -126,15 +155,15 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) loca
 		LocaleMatcher:         cfg.localeMatcher,
 		Matcher:               dateLocaleMatcher(),
 		RelevantExtensionKeys: keys,
-		OptionValues:          options,
+		OptionValues:          optionSlice,
 		LocaleData:            dateLocaleData{},
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrdate.ResolveLocale)
-	calendar := resolution.Extensions[ecma402.UnicodeExtensionKeyCalendar]
+	calendar := resolution.Extension(ecma402.UnicodeExtensionKeyCalendar)
 	if calendar == "" {
 		calendar = "gregory"
 	}
-	numberingSystem := resolution.Extensions[ecma402.UnicodeExtensionKeyNumberingSystem]
+	numberingSystem := resolution.Extension(ecma402.UnicodeExtensionKeyNumberingSystem)
 	if numberingSystem == "" {
 		numberingSystem = cldrLoc.DefaultNumberingSystem()
 	}
@@ -143,7 +172,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) loca
 		cldrLoc:         cldrLoc,
 		calendar:        calendar,
 		numberingSystem: numberingSystem,
-		hourCycle:       resolution.Extensions[ecma402.UnicodeExtensionKeyHourCycle],
+		hourCycle:       resolution.Extension(ecma402.UnicodeExtensionKeyHourCycle),
 	}
 }
 

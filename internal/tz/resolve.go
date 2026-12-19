@@ -3,6 +3,7 @@ package tz
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,11 +19,29 @@ type ZoneInfo struct {
 // spaces are disjoint because offset keys begin with '+' or '-'.
 var locationCache sync.Map
 
+const (
+	minCachedOffsetMinutes = -14 * 60
+	maxCachedOffsetMinutes = 14 * 60
+)
+
+var fixedOffsetLocations [maxCachedOffsetMinutes - minCachedOffsetMinutes + 1]atomic.Pointer[time.Location]
+
 func Resolve(name string) (*time.Location, error) {
 	if isOffsetName(name) {
 		minutes, err := parseOffsetMinutes(name)
 		if err != nil {
 			return nil, err
+		}
+		if minutes >= minCachedOffsetMinutes && minutes <= maxCachedOffsetMinutes {
+			slot := &fixedOffsetLocations[minutes-minCachedOffsetMinutes]
+			if loc := slot.Load(); loc != nil {
+				return loc, nil
+			}
+			loc := time.FixedZone(canonicalOffsetString(minutes), minutes*60)
+			if slot.CompareAndSwap(nil, loc) {
+				return loc, nil
+			}
+			return slot.Load(), nil
 		}
 		canonical := canonicalOffsetString(minutes)
 		return cachedLocation(canonical, func() (*time.Location, error) {
@@ -64,7 +83,10 @@ func CanonicalLink(name string) string {
 }
 
 func LookupAt(loc *time.Location, t time.Time) ZoneInfo {
-	local := t.In(loc)
+	local := t
+	if local.Location() != loc {
+		local = t.In(loc)
+	}
 	name, offset := local.Zone()
 	return ZoneInfo{Name: loc.String(), OffsetMs: int64(offset) * 1000, IsDST: local.IsDST(), Abbrv: name}
 }

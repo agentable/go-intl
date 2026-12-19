@@ -19,7 +19,7 @@ func mustFormatRange(t *testing.T, f *NumberFormat, start, end Value) string {
 
 	out, err := f.FormatRange(start, end)
 	if err != nil {
-		t.Fatalf("FormatRange(%v, %v) error = %v", start.numeric.Decimal, end.numeric.Decimal, err)
+		t.Fatalf("FormatRange(%v, %v) error = %v", start.numeric.ToDecimal(), end.numeric.ToDecimal(), err)
 	}
 	return out
 }
@@ -29,7 +29,7 @@ func mustFormatRangeToParts(t *testing.T, f *NumberFormat, start, end Value) []R
 
 	parts, err := f.FormatRangeToParts(start, end)
 	if err != nil {
-		t.Fatalf("FormatRangeToParts(%v, %v) error = %v", start.numeric.Decimal, end.numeric.Decimal, err)
+		t.Fatalf("FormatRangeToParts(%v, %v) error = %v", start.numeric.ToDecimal(), end.numeric.ToDecimal(), err)
 	}
 	return parts
 }

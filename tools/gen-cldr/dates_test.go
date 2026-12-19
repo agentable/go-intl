@@ -46,10 +46,10 @@ func TestRunGeneratesDatesAndPreference(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read date/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package date", "const _data", "_dateGregorianBlob", "_dateDayPeriodBlob", "_dateSupportedBlob", "_dateCalendarBlob") {
-		t.Fatalf("date/data.go missing expected const payload:\n%s", payload)
+	if !containsAll(string(payload), "package date", "//go:embed data.bin", "_data", "_dateGregorianBlob", "_dateDayPeriodBlob", "_dateSupportedBlob", "_dateCalendarBlob") {
+		t.Fatalf("date/data.go missing expected embedded payload:\n%s", payload)
 	}
-	joined := dewrapStringLiterals(string(payload))
+	joined := readGeneratedStringTable(t, filepath.Join(out, "date", "data.go"))
 	if !containsAll(joined, "Anno Domini", "EEEE, MMMM d, y", "morning1", "afternoon1", "midnight") {
 		t.Fatalf("date/data.go _data missing expected date strings:\n%s", payload)
 	}
@@ -97,10 +97,7 @@ func TestRunAcceptsUnwrappedDayPeriodRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read date/data.go: %v", err)
 	}
-	// The _data const is emitted as line-wrapped concatenated string literals, so a
-	// rule-type string can straddle a wrap boundary. Join the literal chunks before
-	// asserting the unwrapped day-period rule types reached the payload.
-	joined := dewrapStringLiterals(string(payload))
+	joined := readGeneratedStringTable(t, filepath.Join(out, "date", "data.go"))
 	if !containsAll(joined, "morning1", "afternoon1", "midnight", "noon") {
 		t.Fatalf("date/data.go missing unwrapped day period rule types:\n%s", payload)
 	}

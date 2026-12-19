@@ -53,3 +53,28 @@ func TestFormatEqualsConcatOfParts(t *testing.T) {
 		})
 	}
 }
+
+func TestLargeFractionalDurationPreservesLeadingZeros(t *testing.T) {
+	t.Parallel()
+
+	f, err := New(locale.List{intltest.Locale(t, "en")}, Options{
+		Style: stringPtr(DigitalStyle),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Milliseconds >= 2^53 forces the big.Int overflow path in decimalText while
+	// remaining well within the ECMA-402 normalized-seconds limit.
+	got, err := f.Format(Duration{
+		Seconds:      1,
+		Milliseconds: 1e16,
+		Nanoseconds:  5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "0:00:10000000000001.000000005"
+	if got != want {
+		t.Fatalf("Format() = %q, want %q", got, want)
+	}
+}

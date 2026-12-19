@@ -47,12 +47,12 @@ func groupingFromPattern(pattern string) digitGrouping {
 	}
 	numberPattern := positive[start:end]
 	integerPattern, _, _ := strings.Cut(numberPattern, ".")
-	patternGroups := strings.Split(integerPattern, ",")
-	if len(patternGroups) > 1 {
-		grouping.primary = len(patternGroups[len(patternGroups)-1])
-	}
-	if len(patternGroups) > 2 {
-		grouping.secondary = len(patternGroups[len(patternGroups)-2])
+	lastComma := strings.LastIndexByte(integerPattern, ',')
+	if lastComma >= 0 {
+		grouping.primary = len(integerPattern) - lastComma - 1
+		if prevComma := strings.LastIndexByte(integerPattern[:lastComma], ','); prevComma >= 0 {
+			grouping.secondary = lastComma - prevComma - 1
+		}
 	}
 	if grouping.primary <= 0 {
 		grouping.primary = 3

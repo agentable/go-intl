@@ -48,9 +48,9 @@ func TestQuantizeToIncrement(t *testing.T) {
 		want      string
 	}{
 		{name: "rounds up", x: "1.24", increment: 5, exp: -2, mode: RoundHalfExpand, want: "1.25"},
-		{name: "rounds down", x: "1.22", increment: 5, exp: -2, mode: RoundHalfExpand, want: "1.20"},
-		{name: "half even lower", x: "1.225", increment: 5, exp: -2, mode: RoundHalfEven, want: "1.20"},
-		{name: "half even upper", x: "1.275", increment: 5, exp: -2, mode: RoundHalfEven, want: "1.30"},
+		{name: "rounds down", x: "1.22", increment: 5, exp: -2, mode: RoundHalfExpand, want: "1.2"},
+		{name: "half even lower", x: "1.225", increment: 5, exp: -2, mode: RoundHalfEven, want: "1.2"},
+		{name: "half even upper", x: "1.275", increment: 5, exp: -2, mode: RoundHalfEven, want: "1.3"},
 		{name: "exact finer scale", x: "1.2500", increment: 5, exp: -2, mode: RoundExpand, want: "1.25"},
 		{name: "exact coarser scale", x: "1.2", increment: 5, exp: -2, mode: RoundExpand, want: "1.2"},
 		{name: "fraction below one", x: "0.5", increment: 1, exp: 0, mode: RoundHalfExpand, want: "1"},
@@ -112,17 +112,17 @@ func TestQuantizeToIncrementBoundsWorkForExtremeExponents(t *testing.T) {
 	huge := New(false, big.NewInt(1), 1_000_000_000)
 	for _, increment := range RoundingIncrements() {
 		if got := QuantizeToIncrement(huge, increment, -3, RoundHalfEven); got.Cmp(huge) != 0 {
-			t.Fatalf("exact huge exponent changed for increment %d: got exponent %d", increment, got.inner.Exponent)
+			t.Fatalf("exact huge exponent changed for increment %d: got exponent %d", increment, got.exp)
 		}
 	}
 
 	tiny := New(false, big.NewInt(1), -1_000_000_000)
 	if got := QuantizeToIncrement(tiny, 1, -3, RoundTrunc); !got.IsZero() {
-		t.Fatalf("truncated tiny exponent = exponent %d, want zero", got.inner.Exponent)
+		t.Fatalf("truncated tiny exponent = exponent %d, want zero", got.exp)
 	}
 	wantExpanded := New(false, big.NewInt(1), -3)
 	if got := QuantizeToIncrement(tiny, 1, -3, RoundExpand); got.Cmp(wantExpanded) != 0 {
-		t.Fatalf("expanded tiny exponent = exponent %d, want -3", got.inner.Exponent)
+		t.Fatalf("expanded tiny exponent = exponent %d, want -3", got.exp)
 	}
 }
 

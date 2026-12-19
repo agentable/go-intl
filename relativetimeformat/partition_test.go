@@ -22,7 +22,8 @@ func TestFormatAmountPlaceholders(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.fields[Day] = compiledField{future: patterns}
+		_, dayIdx, _ := singularUnit(Day)
+		f.fields[dayIdx] = compiledField{future: patterns}
 		got, err := f.Format(Float(1234.5), Day)
 		if err != nil || got != tc.want {
 			t.Fatalf("Format with %q = %q, %v, want %q", tc.pattern, got, err, tc.want)

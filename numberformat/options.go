@@ -105,16 +105,65 @@ func applyOptions(cfg *config, opts Options) {
 	ecma402.ApplyOptionInput(&cfg.numberingSystem, &cfg.hasNumberingSystem, opts.NumberingSystem)
 }
 
+var (
+	numberLocaleMatcherValues = [...]string{
+		string(LookupLocaleMatcher),
+		string(BestFitLocaleMatcher),
+	}
+	numberStyleValues = [...]string{
+		string(DecimalStyle),
+		string(PercentStyle),
+		string(CurrencyStyle),
+		string(UnitStyle),
+	}
+	numberCurrencyDisplayValues = [...]string{
+		string(CurrencyDisplayCode),
+		string(CurrencyDisplaySymbol),
+		string(CurrencyDisplayNarrowSymbol),
+		string(CurrencyDisplayName),
+	}
+	numberCurrencySignValues = [...]string{
+		string(StandardCurrencySign),
+		string(AccountingCurrencySign),
+	}
+	numberUnitDisplayValues = [...]string{
+		string(ShortUnitDisplay),
+		string(NarrowUnitDisplay),
+		string(LongUnitDisplay),
+	}
+	numberNotationValues = [...]string{
+		string(StandardNotation),
+		string(ScientificNotation),
+		string(EngineeringNotation),
+		string(CompactNotation),
+	}
+	numberCompactDisplayValues = [...]string{
+		string(ShortCompactDisplay),
+		string(LongCompactDisplay),
+	}
+	numberUseGroupingValues = [...]string{
+		string(UseGroupingMin2),
+		string(UseGroupingAuto),
+		string(UseGroupingAlways),
+		string(UseGroupingFalse),
+	}
+	numberSignDisplayValues = [...]string{
+		string(AutoSignDisplay),
+		string(AlwaysSignDisplay),
+		string(ExceptZeroSignDisplay),
+		string(NegativeSignDisplay),
+		string(NeverSignDisplay),
+	}
+)
+
 func (c config) validateBeforeDigits(locName string) error {
-	if err := ecma402.ValidateStringOptions(numberFormatOwner, locName,
-		ecma402.LocaleMatcherOptionInput(c.localeMatcher, c.hasLocaleMatcher),
-	); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "localeMatcher", c.localeMatcher, c.hasLocaleMatcher, numberLocaleMatcherValues[:]); err != nil {
 		return err
 	}
 	if err := ecma402.ValidateUnicodeTypeOptionInput(numberFormatOwner, "numberingSystem", c.numberingSystem, locName, c.hasNumberingSystem); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateStringOptions(numberFormatOwner, locName, styleOption(c.style)); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "style", c.style, true, numberStyleValues[:]); err != nil {
 		return err
 	}
 	if c.hasCurrency && !IsWellFormedCurrencyCode(c.currency) {
@@ -123,9 +172,10 @@ func (c config) validateBeforeDigits(locName string) error {
 	if c.style == string(CurrencyStyle) && !c.hasCurrency {
 		return missingStyleOptionError("currency", `a currency code when style is "currency"`, locName)
 	}
-	if err := ecma402.ValidateStringOptions(numberFormatOwner, locName,
-		currencyDisplayOption(c.currencyDisplay), currencySignOption(c.currencySign),
-	); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencyDisplay", c.currencyDisplay, true, numberCurrencyDisplayValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencySign", c.currencySign, true, numberCurrencySignValues[:]); err != nil {
 		return err
 	}
 	if c.hasUnit && !IsWellFormedUnitIdentifier(c.unit) {
@@ -134,73 +184,20 @@ func (c config) validateBeforeDigits(locName string) error {
 	if c.style == string(UnitStyle) && !c.hasUnit {
 		return missingStyleOptionError("unit", `a sanctioned unit identifier when style is "unit"`, locName)
 	}
-	return ecma402.ValidateStringOptions(numberFormatOwner, locName,
-		unitDisplayOption(c.unitDisplay), ecma402nf.NotationOption(c.notation),
-	)
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "unitDisplay", c.unitDisplay, true, numberUnitDisplayValues[:]); err != nil {
+		return err
+	}
+	return ecma402.ValidateStringOption(numberFormatOwner, locName, "notation", c.notation, true, numberNotationValues[:])
 }
 
-func styleOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(
-		"style",
-		value,
-		string(DecimalStyle),
-		string(PercentStyle),
-		string(CurrencyStyle),
-		string(UnitStyle),
-	)
-}
-
-func currencyDisplayOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(
-		"currencyDisplay",
-		value,
-		string(CurrencyDisplayCode),
-		string(CurrencyDisplaySymbol),
-		string(CurrencyDisplayNarrowSymbol),
-		string(CurrencyDisplayName),
-	)
-}
-
-func currencySignOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(
-		"currencySign",
-		value,
-		string(StandardCurrencySign),
-		string(AccountingCurrencySign),
-	)
-}
-
-func unitDisplayOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(
-		"unitDisplay",
-		value,
-		string(ShortUnitDisplay),
-		string(NarrowUnitDisplay),
-		string(LongUnitDisplay),
-	)
-}
-
-func signDisplayOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(
-		"signDisplay",
-		value,
-		string(AutoSignDisplay),
-		string(AlwaysSignDisplay),
-		string(ExceptZeroSignDisplay),
-		string(NegativeSignDisplay),
-		string(NeverSignDisplay),
-	)
-}
-
-func useGroupingOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(
-		"useGrouping",
-		value,
-		string(UseGroupingMin2),
-		string(UseGroupingAuto),
-		string(UseGroupingAlways),
-		string(UseGroupingFalse),
-	)
+func (c config) validateAfterDigits(locName string) error {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "compactDisplay", c.compactDisplay, true, numberCompactDisplayValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "useGrouping", c.useGrouping, true, numberUseGroupingValues[:]); err != nil {
+		return err
+	}
+	return ecma402.ValidateStringOption(numberFormatOwner, locName, "signDisplay", c.signDisplay, true, numberSignDisplayValues[:])
 }
 
 func missingStyleOptionError(name, expected, loc string) error {

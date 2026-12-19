@@ -1,56 +1,41 @@
-// Hand-written decode layer for the relativetime domain. It expands
-// domain-private const blobs from data.go into relative-field records consumed by
-// accessors.go, behind per-blob sync.Once gates.
-//
-// Locale handle ownership: the field blob packs the locale index assigned by the
-// cldr/locale kernel. Borrowing that handle keeps generated relative-time data
-// and formatter locale resolution on one stable index space while the dependency
-// stays one-way (relativetime -> cldr/locale).
+// Hand-written decode layer for the relativetime domain. Each locale decodes
+// lazily on first access via codec.LazyLocaleTable.
 
 package relativetime
 
 import (
-	"sync"
-
 	"github.com/agentable/go-intl/internal/cldr/codec"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-// Locale is the borrowed locale handle (see file header).
+// Locale is the borrowed locale handle.
 type Locale = cldrlocale.Locale
 
 // RelativeTimeField holds the future, past, and relative pattern maps for one
-// (unit, style) combination. Future/Past are keyed by plural category; Relative
-// is keyed by the numeric offset string.
+// (unit, style) combination.
 type RelativeTimeField struct{ Future, Past, Relative map[string]string }
 
 // RelativeTimeFields maps unit -> style -> RelativeTimeField.
 type RelativeTimeFields map[string]map[string]RelativeTimeField
 
 var (
-	fieldOnce      sync.Once
-	fieldsByLocale map[Locale]RelativeTimeFields
+	fieldsByLocale = codec.NewLazyLocaleTable[Locale, RelativeTimeFields](
+		_relativeTimeIndexBlob,
+		_relativeTimeFieldBlob.Get,
+		_data.Get,
+		decodeFields,
+	)
+	supported = codec.NewLazyInlineStrings(_relativeTimeSupportedBlob)
 )
 
-func loadFields() {
-	r := codec.NewReader(_relativeTimeFieldBlob)
-	fieldsByLocale = codec.Uint16DeltaMap[Locale, RelativeTimeFields](&r, decodeFields)
+func decodeFields(r *codec.Reader, pool string) RelativeTimeFields {
+	return codec.StringRefKeyMap[map[string]RelativeTimeField](r, pool, func(r *codec.Reader) map[string]RelativeTimeField {
+		return codec.StringRefKeyMap[RelativeTimeField](r, pool, func(r *codec.Reader) RelativeTimeField {
+			return RelativeTimeField{
+				Future:   r.StringRefMap(pool),
+				Past:     r.StringRefMap(pool),
+				Relative: r.StringRefMap(pool),
+			}
+		})
+	})
 }
-
-func decodeFields(r *codec.Reader) RelativeTimeFields {
-	return codec.StringRefKeyMap[map[string]RelativeTimeField](r, _data, decodeFieldStyles)
-}
-
-func decodeFieldStyles(r *codec.Reader) map[string]RelativeTimeField {
-	return codec.StringRefKeyMap[RelativeTimeField](r, _data, decodeRelativeTimeField)
-}
-
-func decodeRelativeTimeField(r *codec.Reader) RelativeTimeField {
-	return RelativeTimeField{
-		Future:   r.StringRefMap(_data),
-		Past:     r.StringRefMap(_data),
-		Relative: r.StringRefMap(_data),
-	}
-}
-
-var supported = codec.NewLazyStrings(_relativeTimeSupportedBlob, _data)

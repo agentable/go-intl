@@ -12,12 +12,10 @@ package codegen
 // from the typed extract input.
 type domain struct {
 	// pkg is the package directory under internal/cldr/ (also the payload path
-	// stem: internal/cldr/<pkg>/data.go).
+	// stem: internal/cldr/<pkg>/data.go + data.bin).
 	pkg string
-	// emit renders the const-only payload (data.go) for this domain. A fresh
-	// per-domain StringTable is created by the caller so the _data table holds
-	// only this domain's strings.
-	emit func(input RuntimeInput, table *StringTable) ([]byte, error)
+	// emit renders the embedded payload (data.go + data.bin) for this domain.
+	emit func(input RuntimeInput, table *StringTable) (payloadOutput, error)
 }
 
 // domains is the domain registry. New domains are migrated in one row at a
@@ -33,25 +31,30 @@ var domains = [...]domain{
 	{pkg: "displaynames", emit: encodeDisplayNames},
 }
 
-// payloadFile returns the internal/cldr-relative payload file for a domain.
+// payloadFile returns the internal/cldr-relative Go payload file for a domain.
 func (d domain) payloadFile() string {
 	return d.pkg + "/data.go"
 }
 
-// renderDomainFiles renders the const-only payload (data.go) for every
-// registered domain. Each domain gets a fresh StringTable so its _data holds
-// only its own strings — the representation invariant that dissolves the shared
-// global string table.
+// payloadBinFile returns the internal/cldr-relative binary payload file for a domain.
+func (d domain) payloadBinFile() string {
+	return d.pkg + "/data.bin"
+}
+
+// renderDomainFiles renders data.go and data.bin for every registered domain.
 func renderDomainFiles(input RuntimeInput) ([]generatedFile, error) {
-	files := make([]generatedFile, len(domains))
-	for i, d := range domains[:] {
+	files := make([]generatedFile, 0, len(domains)*2)
+	for _, d := range domains[:] {
 		table := NewStringTable()
-		src, err := d.emit(input, table)
+		out, err := d.emit(input, table)
 		name := d.payloadFile()
 		if err != nil {
 			return nil, renderCLDRFileError(name, err)
 		}
-		files[i] = generatedFile{name: name, src: src}
+		files = append(files,
+			generatedFile{name: name, src: out.goSrc},
+			generatedFile{name: d.payloadBinFile(), src: out.bin},
+		)
 	}
 	return files, nil
 }

@@ -11,7 +11,6 @@ package number
 import (
 	"slices"
 
-	"github.com/agentable/go-intl/internal/cldr/codec"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/numbering"
@@ -206,21 +205,39 @@ func (l Locale) dataForResolvedNumberingSystem(numberingSystem string) (numberDa
 }
 
 func numberDataForLocale(loc Locale) numberData {
-	numbersOnce.Do(loadNumbers)
-	record, ok := byLocale[loc]
-	if !ok {
-		return numberData{}
-	}
-	record.once.Do(func() {
-		r := codec.NewReader(record.blob)
-		record.numberData = decodeNumberLocale(&r)
-	})
-	return record.numberData
+	data, _ := byLocale.Get(loc)
+	return data
 }
 
 // NumberLocaleData exposes the relevant extension keys used by
 // Intl.NumberFormat ResolveLocale.
 type NumberLocaleData struct{}
+
+// DefaultExtension returns the default value for key in locale without
+// allocating the full candidate list.
+func (NumberLocaleData) DefaultExtension(locale, key string) string {
+	if key != "nu" {
+		return ""
+	}
+	if loc, ok := ResolveLocale(locale); ok {
+		if ns := loc.DefaultNumberingSystem(); ns != "" {
+			return ns
+		}
+	}
+	return numbering.DefaultNumberingSystem
+}
+
+// SupportsExtension reports whether value is supported for key in locale
+// without allocating the full candidate list.
+func (NumberLocaleData) SupportsExtension(locale, key, value string) bool {
+	if key != "nu" || value == "" {
+		return false
+	}
+	if numbering.IsSimpleNumberingSystem(value) {
+		return true
+	}
+	return value == (NumberLocaleData{}).DefaultExtension(locale, key)
+}
 
 // For returns the candidate values for a relevant extension key. Only "nu"
 // (numbering system) is meaningful for the number domain.

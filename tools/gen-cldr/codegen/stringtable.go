@@ -41,6 +41,11 @@ func (t *StringTable) Add(s string) StringRef {
 	return ref
 }
 
+// Bytes returns the raw accumulated string-table bytes.
+func (t *StringTable) Bytes() []byte {
+	return []byte(t.data.String())
+}
+
 // EmitDataConst writes only the string table body as a chunked const with the
 // given name. It emits no package clause, type, or method: the caller owns
 // those. This is the const-only payload form a domain data.go uses, where the

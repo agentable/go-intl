@@ -18,10 +18,12 @@ const (
 	UnicodeExtensionKeyCaseFirst       UnicodeExtensionKey = "kf"
 )
 
+var numberingSystemKeys = [...]UnicodeExtensionKey{UnicodeExtensionKeyNumberingSystem}
+
 // NumberingSystemExtensionKeys returns the constructor locale keys for services
 // whose only relevant Unicode extension key is "nu".
 func NumberingSystemExtensionKeys() []UnicodeExtensionKey {
-	return []UnicodeExtensionKey{UnicodeExtensionKeyNumberingSystem}
+	return numberingSystemKeys[:]
 }
 
 // UnicodeExtensionOption is a constructor option value that overrides a
@@ -34,6 +36,9 @@ type UnicodeExtensionOption struct {
 // NumberingSystemExtensionOptions returns the constructor locale option value
 // for a formatter-owned numberingSystem option.
 func NumberingSystemExtensionOptions(value string) []UnicodeExtensionOption {
+	if value == "" {
+		return nil
+	}
 	return []UnicodeExtensionOption{{Key: UnicodeExtensionKeyNumberingSystem, Value: value}}
 }
 
@@ -54,31 +59,106 @@ type ConstructorLocaleOptions struct {
 type ConstructorLocaleResolution struct {
 	Locale     locale.Locale
 	DataLocale string
-	Extensions map[UnicodeExtensionKey]string
+	extInline  [3]UnicodeExtensionOption
+	extCount   int
+	extraExt   map[UnicodeExtensionKey]string
+}
+
+// Extension returns the resolved Unicode extension value for key without heap
+// map lookups for the common <=3 extension keys.
+func (r ConstructorLocaleResolution) Extension(key UnicodeExtensionKey) string {
+	for i := range r.extCount {
+		if r.extInline[i].Key == key {
+			return r.extInline[i].Value
+		}
+	}
+	if r.extraExt != nil {
+		return r.extraExt[key]
+	}
+	return ""
 }
 
 // ResolveConstructorLocale applies the ECMA-402 ResolveLocale path used by Intl
 // service constructors after each formatter has validated its typed options.
 func ResolveConstructorLocale(opts ConstructorLocaleOptions) ConstructorLocaleResolution {
 	algorithm, _ := LocaleMatcherAlgorithm(opts.LocaleMatcher)
-	result := localematcher.ResolveLocale(localematcher.ResolveOptions{
+	var reqBuf [1]string
+	requested := appendRequestedLocaleStrings(reqBuf[:0], opts.Locales)
+	var keyBuf [3]string
+	var keys []string
+	if len(opts.RelevantExtensionKeys) <= len(keyBuf) {
+		for i, key := range opts.RelevantExtensionKeys {
+			keyBuf[i] = string(key)
+		}
+		keys = keyBuf[:len(opts.RelevantExtensionKeys)]
+	} else {
+		keys = make([]string, len(opts.RelevantExtensionKeys))
+		for i, key := range opts.RelevantExtensionKeys {
+			keys[i] = string(key)
+		}
+	}
+	var optBuf [3]localematcher.Option
+	var optionValues []localematcher.Option
+	if len(opts.OptionValues) <= len(optBuf) {
+		for i, option := range opts.OptionValues {
+			optBuf[i] = localematcher.Option{Key: string(option.Key), Value: option.Value}
+		}
+		optionValues = optBuf[:len(opts.OptionValues)]
+	} else {
+		optionValues = make([]localematcher.Option, len(opts.OptionValues))
+		for i, option := range opts.OptionValues {
+			optionValues[i] = localematcher.Option{Key: string(option.Key), Value: option.Value}
+		}
+	}
+	result := localematcher.ResolveLocaleCompact(localematcher.ResolveOptions{
 		Algorithm:             algorithm,
 		Matcher:               opts.Matcher,
-		Requested:             RequestedLocaleStrings(opts.Locales),
+		Requested:             requested,
 		DefaultLocale:         DefaultLocale(),
-		RelevantExtensionKeys: extensionKeyStrings(opts.RelevantExtensionKeys),
-		OptionValues:          extensionOptions(opts.OptionValues),
+		RelevantExtensionKeys: keys,
+		OptionValues:          optionValues,
 		LocaleData:            opts.LocaleData,
 	})
-	resolvedLocale, err := locale.Parse(result.Locale)
-	if err != nil {
-		resolvedLocale = opts.Fallback
+	resolvedLocale, reused := reuseResolvedLocale(result.Locale, opts.Locales, opts.Fallback)
+	if !reused {
+		parsed, err := locale.Parse(result.Locale)
+		if err != nil {
+			resolvedLocale = opts.Fallback
+		} else {
+			resolvedLocale = parsed
+		}
 	}
-	return ConstructorLocaleResolution{
+	out := ConstructorLocaleResolution{
 		Locale:     resolvedLocale,
 		DataLocale: result.DataLocale,
-		Extensions: extensionValues(result.Extensions),
 	}
+	if len(opts.RelevantExtensionKeys) <= len(out.extInline) {
+		for i, key := range opts.RelevantExtensionKeys {
+			out.extInline[i] = UnicodeExtensionOption{Key: key, Value: result.ExtensionValue(string(key))}
+		}
+		out.extCount = len(opts.RelevantExtensionKeys)
+	} else {
+		out.extraExt = make(map[UnicodeExtensionKey]string, len(opts.RelevantExtensionKeys))
+		for _, key := range opts.RelevantExtensionKeys {
+			out.extraExt[key] = result.ExtensionValue(string(key))
+		}
+	}
+	return out
+}
+
+func reuseResolvedLocale(resolved string, requested locale.List, fallback locale.Locale) (locale.Locale, bool) {
+	if resolved == "" {
+		return locale.Locale{}, false
+	}
+	for _, loc := range requested {
+		if loc.String() == resolved {
+			return loc, true
+		}
+	}
+	if fallback.String() == resolved {
+		return fallback, true
+	}
+	return locale.Locale{}, false
 }
 
 // ResolveDataLocale resolves a formatter-owned data locale from a constructor
@@ -99,37 +179,4 @@ func ResolveDataLocaleTag(resolution ConstructorLocaleResolution) string {
 		return resolution.DataLocale
 	}
 	return DefaultLocale()
-}
-
-func extensionKeyStrings(keys []UnicodeExtensionKey) []string {
-	if len(keys) == 0 {
-		return nil
-	}
-	out := make([]string, len(keys))
-	for i, key := range keys {
-		out[i] = string(key)
-	}
-	return out
-}
-
-func extensionOptions(options []UnicodeExtensionOption) []localematcher.Option {
-	if len(options) == 0 {
-		return nil
-	}
-	out := make([]localematcher.Option, len(options))
-	for i, option := range options {
-		out[i] = localematcher.Option{Key: string(option.Key), Value: option.Value}
-	}
-	return out
-}
-
-func extensionValues(values map[string]string) map[UnicodeExtensionKey]string {
-	if len(values) == 0 {
-		return nil
-	}
-	out := make(map[UnicodeExtensionKey]string, len(values))
-	for key, value := range values {
-		out[UnicodeExtensionKey(key)] = value
-	}
-	return out
 }

@@ -9,6 +9,12 @@ import (
 // while preserving request order. Raw string parsing has already happened at
 // the public Go boundary.
 func CanonicalLocaleList(locales locale.List) locale.List {
+	if len(locales) <= 1 {
+		if len(locales) == 0 {
+			return locale.List{}
+		}
+		return locale.List{locales[0]}
+	}
 	seen := make(map[string]bool, len(locales))
 	out := make(locale.List, 0, len(locales))
 	for _, loc := range locales {
@@ -30,12 +36,26 @@ func RequestedLocaleStrings(locales locale.List) []string {
 	if len(locales) == 0 {
 		return nil
 	}
+	if len(locales) == 1 {
+		return []string{locales[0].String()}
+	}
 	canonical := CanonicalLocaleList(locales)
 	out := make([]string, len(canonical))
 	for i, loc := range canonical {
 		out[i] = loc.String()
 	}
 	return out
+}
+
+func appendRequestedLocaleStrings(dst []string, locales locale.List) []string {
+	switch len(locales) {
+	case 0:
+		return nil
+	case 1:
+		return append(dst, locales[0].String())
+	default:
+		return RequestedLocaleStrings(locales)
+	}
 }
 
 // ValidationLocale returns the locale used when option validation needs a

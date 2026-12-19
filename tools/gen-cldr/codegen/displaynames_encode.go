@@ -1,67 +1,121 @@
 package codegen
 
-import "github.com/agentable/go-intl/tools/gen-cldr/cldr"
+import (
+	"maps"
+	"strings"
 
-// encodeDisplayNames renders the const-only payload for the displaynames domain.
-// It emits a private _data string table plus seven independent blobs, each split
-// along an accessor-reachable boundary so that importing displaynames and
-// querying only one kind never decodes the others:
-//
-//   - _dnLanguageBlob:      language names shared by both display modes, plus
-//     the locale pattern and separator used to compose qualifiers.
-//   - _dnTerritoryBlob:     per-locale region display names (long/short/narrow).
-//   - _dnScriptBlob:        per-locale script display names.
-//   - _dnVariantBlob:       per-locale variant display names.
-//   - _dnCalendarBlob:      per-locale calendar display names.
-//   - _dnDateTimeFieldBlob: per-locale date-time-field display names.
-//   - _dnSupportedBlob:     the supported locale tags in sorted order, a narrow
-//     index so SupportedLocales never decodes any names blob.
-//
-// Every names blob is keyed by the locale tag itself (a StringRef into _data),
-// written in sorted-tag order. The decoder rebuilds each per-kind
-// map[string]styledNames behind a per-blob sync.Once. The language accessor's
-// region composition reads the territory blob, so a language lookup may also
-// gate the territory decode; that is a genuine data dependency, not a shared
-// Once.
-func encodeDisplayNames(input RuntimeInput, table *StringTable) ([]byte, error) {
+	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
+)
+
+// encodeDisplayNames renders the embedded payload for the displaynames domain
+// with per-locale lazy tag tables, deduplicated byte records, parent-identical
+// delta stripping on non-language kinds, and inline supported-locale strings.
+func encodeDisplayNames(input RuntimeInput, table *StringTable) (payloadOutput, error) {
 	data := input.DisplayNames
 	locales := sortedLocaleKeys(data)
 
-	var language blobEncoder
-	appendStringRefKeyMap(&language, data, table, func(d cldr.DisplayNames) {
-		encodeLanguageDisplayNames(&language, d, table)
+	langIndex, langData := appendDeduplicatedTagBlobs(locales, func(e *blobEncoder, tag string) {
+		encodeLanguageDisplayNames(e, data[tag], table)
 	})
 
-	territory := encodeStyledLocales(table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Territories }, data)
-	variant := encodeStyledLocales(table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Variants }, data)
-	script := encodeStyledLocales(table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Scripts }, data)
-	calendar := encodeStyledLocales(table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Calendars }, data)
-	field := encodeStyledLocales(table, func(d cldr.DisplayNames) cldr.StyledNames { return d.DateTimeFields }, data)
+	territoryIndex, territoryData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Territories })
+	variantIndex, variantData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Variants })
+	scriptIndex, scriptData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Scripts })
+	calendarIndex, calendarData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Calendars })
+	fieldIndex, fieldData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.DateTimeFields })
 
 	var supported blobEncoder
-	supported.appendStringRefSlice(locales, table)
+	supported.appendInlineStringSlice(locales)
 
-	return renderPayloadFile("displaynames", table,
-		payloadBlob{"_dnLanguageBlob", language.bytes()},
-		payloadBlob{"_dnTerritoryBlob", territory.bytes()},
-		payloadBlob{"_dnScriptBlob", script.bytes()},
-		payloadBlob{"_dnVariantBlob", variant.bytes()},
-		payloadBlob{"_dnCalendarBlob", calendar.bytes()},
-		payloadBlob{"_dnDateTimeFieldBlob", field.bytes()},
-		payloadBlob{"_dnSupportedBlob", supported.bytes()},
+	return renderPayloadFiles("displaynames", table, true,
+		payloadBlob{name: "_dnLanguageIndexBlob", bytes: langIndex},
+		payloadBlob{name: "_dnLanguageBlob", bytes: langData, flate: true},
+		payloadBlob{name: "_dnTerritoryIndexBlob", bytes: territoryIndex},
+		payloadBlob{name: "_dnTerritoryBlob", bytes: territoryData, flate: true},
+		payloadBlob{name: "_dnScriptIndexBlob", bytes: scriptIndex},
+		payloadBlob{name: "_dnScriptBlob", bytes: scriptData, flate: true},
+		payloadBlob{name: "_dnVariantIndexBlob", bytes: variantIndex},
+		payloadBlob{name: "_dnVariantBlob", bytes: variantData, flate: true},
+		payloadBlob{name: "_dnCalendarIndexBlob", bytes: calendarIndex},
+		payloadBlob{name: "_dnCalendarBlob", bytes: calendarData, flate: true},
+		payloadBlob{name: "_dnDateTimeFieldIndexBlob", bytes: fieldIndex},
+		payloadBlob{name: "_dnDateTimeFieldBlob", bytes: fieldData, flate: true},
+		payloadBlob{name: "_dnSupportedBlob", bytes: supported.bytes()},
 	)
 }
 
-// encodeStyledLocales serializes one styled-name kind for every locale: the
-// locale-tag StringRef followed by the long/short/narrow string maps selected by
-// pick. Locales are written in the caller's sorted order, matching the decode
-// loop.
-func encodeStyledLocales(table *StringTable, pick func(cldr.DisplayNames) cldr.StyledNames, data map[string]cldr.DisplayNames) blobEncoder {
-	var e blobEncoder
-	appendStringRefKeyMap(&e, data, table, func(d cldr.DisplayNames) {
-		encodeStyledNames(&e, pick(d), table)
+func encodeStyledLocalesDelta(locales []string, data map[string]cldr.DisplayNames, table *StringTable, pick func(cldr.DisplayNames) cldr.StyledNames) ([]byte, []byte) {
+	return appendDeduplicatedTagBlobs(locales, func(e *blobEncoder, tag string) {
+		cur := pick(data[tag])
+		if parentTag, ok := immediateParentIn(tag, data); ok {
+			cur = stripParentIdenticalStyledNames(cur, pick(data[parentTag]))
+		}
+		encodeStyledNames(e, cur, table)
 	})
-	return e
+}
+
+func immediateParentIn(tag string, data map[string]cldr.DisplayNames) (string, bool) {
+	for {
+		parent, _, found := strings.CutLast(tag, "-")
+		if !found {
+			return "", false
+		}
+		if _, ok := data[parent]; ok {
+			return parent, true
+		}
+		tag = parent
+	}
+}
+
+// stripParentIdenticalStyledNames removes a code from child only when all three
+// style slots (long, short, narrow) match parent identically, preserving
+// intra-locale narrow->short->long fallback semantics losslessly.
+func stripParentIdenticalStyledNames(child, parent cldr.StyledNames) cldr.StyledNames {
+	codes := make(map[string]struct{}, len(child.Long))
+	for k := range child.Long {
+		codes[k] = struct{}{}
+	}
+	for k := range child.Short {
+		codes[k] = struct{}{}
+	}
+	for k := range child.Narrow {
+		codes[k] = struct{}{}
+	}
+	var out cldr.StyledNames
+	for code := range codes {
+		cl, hasCL := child.Long[code]
+		cs, hasCS := child.Short[code]
+		cn, hasCN := child.Narrow[code]
+		pl, hasPL := parent.Long[code]
+		ps, hasPS := parent.Short[code]
+		pn, hasPN := parent.Narrow[code]
+		if hasCL == hasPL && cl == pl && hasCS == hasPS && cs == ps && hasCN == hasPN && cn == pn {
+			continue
+		}
+		if hasCL {
+			if out.Long == nil {
+				out.Long = make(map[string]string)
+			}
+			out.Long[code] = cl
+		}
+		if hasCS {
+			if out.Short == nil {
+				out.Short = make(map[string]string)
+			}
+			out.Short[code] = cs
+		}
+		if hasCN {
+			if out.Narrow == nil {
+				out.Narrow = make(map[string]string)
+			}
+			out.Narrow[code] = cn
+		}
+	}
+	if len(out.Long) == len(child.Long) && len(out.Short) == len(child.Short) && len(out.Narrow) == len(child.Narrow) &&
+		maps.Equal(out.Long, child.Long) && maps.Equal(out.Short, child.Short) && maps.Equal(out.Narrow, child.Narrow) {
+		return child
+	}
+	return out
 }
 
 func encodeLanguageDisplayNames(e *blobEncoder, d cldr.DisplayNames, table *StringTable) {
@@ -70,8 +124,6 @@ func encodeLanguageDisplayNames(e *blobEncoder, d cldr.DisplayNames, table *Stri
 	e.appendStringRef(table.Add(d.LocaleSeparator))
 }
 
-// encodeStyledNames serializes a StyledNames as three string maps in
-// long/short/narrow order, the order the decoder reads them back.
 func encodeStyledNames(e *blobEncoder, s cldr.StyledNames, table *StringTable) {
 	e.appendStringRefMap(s.Long, table)
 	e.appendStringRefMap(s.Short, table)

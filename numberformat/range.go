@@ -13,7 +13,7 @@ import (
 
 // FormatRange formats a numeric range.
 func (f *NumberFormat) FormatRange(start, end Value) (string, error) {
-	parts, err := partitionNumberRange(start.numeric.Decimal, end.numeric.Decimal, &f.formatState)
+	parts, err := partitionNumberRange(start.numeric.ToDecimal(), end.numeric.ToDecimal(), &f.formatState)
 	if err != nil {
 		return "", err
 	}
@@ -22,7 +22,7 @@ func (f *NumberFormat) FormatRange(start, end Value) (string, error) {
 
 // FormatRangeToParts formats a numeric range into ECMA-402 range parts.
 func (f *NumberFormat) FormatRangeToParts(start, end Value) ([]RangePart, error) {
-	return partitionNumberRange(start.numeric.Decimal, end.numeric.Decimal, &f.formatState)
+	return partitionNumberRange(start.numeric.ToDecimal(), end.numeric.ToDecimal(), &f.formatState)
 }
 
 func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormatState) ([]RangePart, error) {

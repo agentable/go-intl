@@ -4,6 +4,8 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -693,5 +695,149 @@ func TestLazyStrings(t *testing.T) {
 	again[0] = "mutated"
 	if lazy.Get()[0] != "ab" {
 		t.Fatal("Get() did not return a defensive clone")
+	}
+}
+
+func appendInlineString(dst []byte, s string) []byte {
+	dst = appendUvarint(dst, uint64(len(s)))
+	return append(dst, s...)
+}
+
+func TestLazyLocaleTableConcurrentAndEmpty(t *testing.T) {
+	t.Parallel()
+
+	// Empty table: Loaded() becomes true after first access.
+	empty := NewLazyLocaleTable[uint16, string](
+		string(appendUvarint(nil, 0)),
+		func() string { return "" },
+		func() string { return "" },
+		func(r *Reader, _ string) string { return r.InlineString() },
+	)
+	if empty.Loaded() {
+		t.Fatal("empty table Loaded() = true before access")
+	}
+	if _, ok := empty.Get(0); ok {
+		t.Fatal("empty table Get(0) = true, want false")
+	}
+	if !empty.Loaded() {
+		t.Fatal("empty table Loaded() = false after Get")
+	}
+	if got := empty.DecodedCount(); got != 0 {
+		t.Fatalf("empty table DecodedCount() = %d, want 0", got)
+	}
+
+	// Shared-span table exercised concurrently across Get, Keys, Loaded, Decoded, DecodedCount.
+	payload := appendInlineString(nil, "alpha")
+	betaOff := uint64(len(payload))
+	payload = appendInlineString(payload, "beta")
+
+	var index []byte
+	index = appendUvarint(index, 3)
+	// loc 1 -> alpha
+	index = appendUvarint(index, 1)
+	index = appendUvarint(index, 0)
+	index = appendUvarint(index, betaOff)
+	// loc 2 -> shares span with loc 1
+	index = appendUvarint(index, 1)
+	index = appendUvarint(index, 0)
+	index = appendUvarint(index, betaOff)
+	// loc 5 -> beta
+	index = appendUvarint(index, 3)
+	index = appendUvarint(index, betaOff)
+	index = appendUvarint(index, uint64(len(payload))-betaOff)
+
+	var decodeCalls atomic.Int32
+	table := NewLazyLocaleTable[uint16, string](
+		string(index),
+		func() string { return string(payload) },
+		func() string { return "" },
+		func(r *Reader, _ string) string {
+			decodeCalls.Add(1)
+			return r.InlineString()
+		},
+	)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_ = table.Loaded()
+			_ = table.Decoded(1)
+			_ = table.DecodedCount()
+			if v, ok := table.Get(1); !ok || v != "alpha" {
+				t.Errorf("Get(1) = (%q, %v), want (alpha, true)", v, ok)
+			}
+			if v, ok := table.Get(2); !ok || v != "alpha" {
+				t.Errorf("Get(2) = (%q, %v), want (alpha, true)", v, ok)
+			}
+			_ = table.Keys()
+			_ = table.Decoded(2)
+			_ = table.DecodedCount()
+		})
+	}
+	wg.Wait()
+
+	if !table.Loaded() || !table.Decoded(1) || !table.Decoded(2) || table.Decoded(5) {
+		t.Fatalf("unexpected state: loaded=%v dec1=%v dec2=%v dec5=%v",
+			table.Loaded(), table.Decoded(1), table.Decoded(2), table.Decoded(5))
+	}
+	if got := table.DecodedCount(); got != 1 {
+		t.Fatalf("DecodedCount() = %d, want 1 (shared slot)", got)
+	}
+	if got := decodeCalls.Load(); got != 1 {
+		t.Fatalf("decodeCalls = %d, want 1", got)
+	}
+	if v, ok := table.Get(5); !ok || v != "beta" {
+		t.Fatalf("Get(5) = (%q, %v), want (beta, true)", v, ok)
+	}
+	if got := table.DecodedCount(); got != 2 {
+		t.Fatalf("DecodedCount() after Get(5) = %d, want 2", got)
+	}
+}
+
+func TestLazyTagTableConcurrent(t *testing.T) {
+	t.Parallel()
+
+	payload := appendInlineString(nil, "shared")
+	var index []byte
+	index = appendUvarint(index, 2)
+	index = appendInlineString(index, "en")
+	index = appendUvarint(index, 0)
+	index = appendUvarint(index, uint64(len(payload)))
+	index = appendInlineString(index, "en-US")
+	index = appendUvarint(index, 0)
+	index = appendUvarint(index, uint64(len(payload)))
+
+	var decodeCalls atomic.Int32
+	table := NewLazyTagTable[string](
+		string(index),
+		func() string { return string(payload) },
+		func() string { return "" },
+		func(r *Reader, _ string) string {
+			decodeCalls.Add(1)
+			return r.InlineString()
+		},
+	)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_ = table.Loaded()
+			_ = table.Decoded("en")
+			if v, ok := table.Get("en"); !ok || v != "shared" {
+				t.Errorf("Get(en) = (%q, %v), want (shared, true)", v, ok)
+			}
+			if v, ok := table.Get("en-US"); !ok || v != "shared" {
+				t.Errorf("Get(en-US) = (%q, %v), want (shared, true)", v, ok)
+			}
+			_ = table.Decoded("en-US")
+		})
+	}
+	wg.Wait()
+
+	if !table.Loaded() || !table.Decoded("en") || !table.Decoded("en-US") || table.Decoded("fr") {
+		t.Fatalf("unexpected tag table state")
+	}
+	if got := decodeCalls.Load(); got != 1 {
+		t.Fatalf("decodeCalls = %d, want 1", got)
 	}
 }

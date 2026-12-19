@@ -149,18 +149,26 @@ func (p compactPatternEntry) pattern(plural pluralop.Category) compactAffixPatte
 }
 
 type compactAffixPattern struct {
-	prefix    []Part
-	suffix    []Part
-	hasNumber bool
-	set       bool
+	prefix      []Part
+	suffix      []Part
+	prefixText  string
+	suffixText  string
+	hasNumber   bool
+	hasCurrency bool
+	set         bool
 }
 
 func compileCompactAffixPattern(pattern cldrpattern.CompactPattern, currency Part) compactAffixPattern {
+	prefix := compileCompactAffixParts(pattern.Prefix, currency)
+	suffix := compileCompactAffixParts(pattern.Suffix, currency)
 	return compactAffixPattern{
-		prefix:    compileCompactAffixParts(pattern.Prefix, currency),
-		suffix:    compileCompactAffixParts(pattern.Suffix, currency),
-		hasNumber: pattern.HasNumber,
-		set:       true,
+		prefix:      prefix,
+		suffix:      suffix,
+		prefixText:  partsText(prefix),
+		suffixText:  partsText(suffix),
+		hasNumber:   pattern.HasNumber,
+		hasCurrency: currency.Type == PartCurrency && (containsPartType(prefix, PartCurrency) || containsPartType(suffix, PartCurrency)),
+		set:         true,
 	}
 }
 

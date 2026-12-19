@@ -6,41 +6,6 @@ import (
 	"github.com/agentable/go-intl/internal/decimal"
 )
 
-// TestUnchangedFixedStringAgreesWithFullPath guards against silent drift between
-// the unchangedFixedString fast path and the general fixed path. Input literal
-// scale is not part of an Intl mathematical value, so trailing-zero spellings are
-// subject to the same byte-equality requirement as every other input.
-func TestUnchangedFixedStringAgreesWithFullPath(t *testing.T) {
-	t.Parallel()
-
-	opts := DigitOptions{
-		MinimumIntegerDigits:  1,
-		MinimumFractionDigits: 0,
-		MaximumFractionDigits: 5,
-		RoundingIncrement:     1,
-		RoundingMode:          "halfExpand",
-		RoundingPriority:      "auto",
-		TrailingZeroDisplay:   "auto",
-	}
-
-	inputs := []string{
-		"0", "1", "-1", "42", "1.5", "-2.25", "123.456", "0.001",
-		"1000000", "-0.5", "3.14159", "999.99", "0.12345",
-		"1.0", "1.00", "1.50", "-0.00",
-	}
-	for _, in := range inputs {
-		d, err := decimal.ParseString(in)
-		if err != nil {
-			t.Fatalf("ParseString(%q): %v", in, err)
-		}
-		formatted := FormatNumericToString(d, inferredResolvedDigits(opts)).Formatted
-		full, _ := formatFixedCandidate(d, opts)
-		if formatted != full {
-			t.Errorf("FormatNumericToString(%q) = %q, full path = %q", in, formatted, full)
-		}
-	}
-}
-
 func TestFormatNumericToStringIgnoresInputLiteralScale(t *testing.T) {
 	t.Parallel()
 

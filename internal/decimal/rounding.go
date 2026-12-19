@@ -1,9 +1,6 @@
 package decimal
 
-import (
-	"fmt"
-	"math/big"
-)
+import "fmt"
 
 type RoundingMode string
 
@@ -86,16 +83,4 @@ func UnsignedRoundingMode(mode RoundingMode, isNegative bool) RoundingMode {
 		return RoundHalfEven
 	}
 	return RoundHalfEven
-}
-
-// roundUp implements ApplyUnsignedRoundingMode for a nonzero remainder.
-// In units of the divisor, the adjacent multiples are count and count+1.
-func roundUp(mode RoundingMode, count, remainder, divisor *big.Int) bool {
-	if mode == RoundTrunc || mode == RoundExpand {
-		return mode == RoundExpand
-	}
-	if cmp := remainder.Lsh(remainder, 1).Cmp(divisor); cmp != 0 {
-		return cmp > 0
-	}
-	return mode == RoundHalfExpand || mode == RoundHalfEven && count.Bit(0) != 0
 }

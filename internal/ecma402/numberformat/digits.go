@@ -1,10 +1,6 @@
 package ecma402nf
 
-import (
-	"strings"
-
-	"github.com/agentable/go-intl/internal/decimal"
-)
+import "github.com/agentable/go-intl/internal/decimal"
 
 // DigitOptions is the resolved ECMA-402 digit-formatting state consumed by
 // FormatNumericToString-style operations.
@@ -31,24 +27,44 @@ func FormatNumericToString(d decimal.Decimal, resolved ResolvedDigitOptions) For
 	if !d.IsFinite() {
 		return FormattedNumeric{Formatted: d.String(), Rounded: d}
 	}
-	opts := resolved.DigitOptions
-	if formatted, ok := unchangedFixedString(d, opts); ok {
-		return FormattedNumeric{Formatted: formatted, Rounded: d}
+	var scratch [64]byte
+	formatted, rounded := FormatNumericAppend(scratch[:0], d, resolved)
+	return FormattedNumeric{Formatted: string(formatted), Rounded: rounded}
+}
+
+// FormatNumericAppend appends the ECMA-402 formatted numeric string (including
+// leading '-' when negative, including negative zero) to dst and returns the
+// extended buffer and the rounded decimal.
+func FormatNumericAppend(dst []byte, d decimal.Decimal, resolved ResolvedDigitOptions) ([]byte, decimal.Decimal) {
+	if !d.IsFinite() {
+		return d.AppendString(dst), d
 	}
-	switch resolved.RoundingType {
-	case RoundingTypeSignificantDigits:
-		formatted, rounded := formatSignificantCandidate(d, opts)
-		return FormattedNumeric{Formatted: formatted, Rounded: rounded}
+	opts := resolved.DigitOptions
+	roundingType := resolved.RoundingType
+	switch roundingType {
 	case RoundingTypeMorePrecision:
-		formatted, rounded := formatPriorityCandidate(d, opts, true)
-		return FormattedNumeric{Formatted: formatted, Rounded: rounded}
+		fixedRounded, fixedNeg := roundFixed(d, opts)
+		sigRounded, sigNeg := roundSignificant(d, opts)
+		fixedIsMorePrecise := -opts.MaximumFractionDigits < significantRoundingMagnitude(sigRounded, opts)
+		if fixedIsMorePrecise {
+			return appendFixed(dst, fixedRounded, fixedNeg, opts)
+		}
+		return appendSignificant(dst, sigRounded, sigNeg, opts)
 	case RoundingTypeLessPrecision:
-		formatted, rounded := formatPriorityCandidate(d, opts, false)
-		return FormattedNumeric{Formatted: formatted, Rounded: rounded}
+		fixedRounded, fixedNeg := roundFixed(d, opts)
+		sigRounded, sigNeg := roundSignificant(d, opts)
+		fixedIsMorePrecise := -opts.MaximumFractionDigits < significantRoundingMagnitude(sigRounded, opts)
+		if !fixedIsMorePrecise {
+			return appendFixed(dst, fixedRounded, fixedNeg, opts)
+		}
+		return appendSignificant(dst, sigRounded, sigNeg, opts)
+	case RoundingTypeSignificantDigits:
+		rounded, negative := roundSignificant(d, opts)
+		return appendSignificant(dst, rounded, negative, opts)
 	case RoundingTypeFractionDigits:
 	}
-	formatted, rounded := formatFixedCandidate(d, opts)
-	return FormattedNumeric{Formatted: formatted, Rounded: rounded}
+	rounded, negative := roundFixed(d, opts)
+	return appendFixed(dst, rounded, negative, opts)
 }
 
 // FormatDecimal is the public typed bridge for callers that only need the
@@ -57,80 +73,47 @@ func FormatDecimal(d decimal.Decimal, opts ResolvedDigitOptions) string {
 	return FormatNumericToString(d, opts).Formatted
 }
 
-// formatPriorityCandidate resolves ECMA-402 roundingPriority by comparing the two
-// candidates' rounding magnitudes (the decimal place each rounds at), not their
-// numeric distance to the source. Per the spec, the fixed (fraction) candidate is
-// "more precise" when it rounds at a deeper place: fixedMagnitude < sigMagnitude.
-// morePrecision keeps the fixed candidate exactly when it is more precise;
-// lessPrecision when it is not. On a distance tie the magnitudes still discriminate.
-func formatPriorityCandidate(d decimal.Decimal, opts DigitOptions, more bool) (string, decimal.Decimal) {
-	fixedFormatted, fixedRounded := formatFixedCandidate(d, opts)
-	sigFormatted, sigRounded := formatSignificantCandidate(d, opts)
-	fixedIsMorePrecise := -opts.MaximumFractionDigits < significantRoundingMagnitude(sigRounded, opts)
-	if more == fixedIsMorePrecise {
-		return fixedFormatted, fixedRounded
-	}
-	return sigFormatted, sigRounded
-}
-
 // significantRoundingMagnitude is ToRawPrecision's [[RoundingMagnitude]] = e-p+1,
 // where p is the maximum significant digits and e is the decimal exponent of the
 // most significant digit of the rounded value (0 when the value rounds to zero).
 func significantRoundingMagnitude(sigRounded decimal.Decimal, opts DigitOptions) int {
 	e := 0
-	if abs := decimal.Abs(sigRounded); !abs.IsZero() {
-		if magnitude, err := decimal.Log10Floor(abs); err == nil {
-			e = int(magnitude)
-		}
+	if !sigRounded.IsZero() {
+		e = int(sigRounded.Exp() - 1)
 	}
 	return e - opts.MaximumSignificantDigits + 1
 }
 
-func formatFixedCandidate(d decimal.Decimal, opts DigitOptions) (string, decimal.Decimal) {
-	rounded, negative := roundFixed(d, opts)
-	formatted := trimFraction(roundedFixedString(rounded, opts.MaximumFractionDigits), opts)
-	formatted = padMinimumIntegerDigits(formatted, opts.MinimumIntegerDigits)
+func appendFixed(dst []byte, rounded decimal.Decimal, negative bool, opts DigitOptions) ([]byte, decimal.Decimal) {
 	if negative {
-		return "-" + formatted, signedDecimal(rounded, true)
+		dst = append(dst, '-')
 	}
-	return formatted, rounded
+	dst = rounded.AppendUnsigned(
+		dst,
+		opts.MinimumIntegerDigits,
+		opts.MinimumFractionDigits,
+		opts.TrailingZeroDisplay == "stripIfInteger",
+	)
+	return dst, signedDecimal(rounded, negative)
 }
 
-func formatSignificantCandidate(d decimal.Decimal, opts DigitOptions) (string, decimal.Decimal) {
-	rounded, negative := roundSignificant(d, opts)
-	formatted := trimSignificantFraction(rounded.String(), opts.MinimumSignificantDigits)
-	formatted = padMinimumSignificantDigits(formatted, opts.MinimumSignificantDigits)
-	if opts.TrailingZeroDisplay == "stripIfInteger" {
-		formatted = stripIntegerFraction(formatted)
-	}
-	formatted = padMinimumIntegerDigits(formatted, opts.MinimumIntegerDigits)
+func appendSignificant(dst []byte, rounded decimal.Decimal, negative bool, opts DigitOptions) ([]byte, decimal.Decimal) {
 	if negative {
-		return "-" + formatted, signedDecimal(rounded, true)
+		dst = append(dst, '-')
 	}
-	return formatted, rounded
-}
-
-// unchangedFixedString returns the input text only when it is already
-// byte-identical to the general fixed path. Input literal scale is not part of an
-// Intl mathematical value, so fractional trailing zeros and negative zero must
-// go through that path even when no rounding is otherwise needed.
-func unchangedFixedString(d decimal.Decimal, opts DigitOptions) (string, bool) {
-	switch {
-	case opts.MinimumIntegerDigits != 1,
-		opts.MinimumFractionDigits != 0,
-		opts.RoundingIncrement != 1,
-		opts.RoundingMode != decimal.RoundHalfExpand,
-		opts.TrailingZeroDisplay != "auto",
-		opts.MaximumSignificantDigits > 0,
-		opts.RoundingPriority != "auto":
-		return "", false
+	var minFrac int
+	if rounded.IsZero() {
+		minFrac = max(0, opts.MinimumSignificantDigits-1)
+	} else {
+		minFrac = max(0, max(rounded.SignificantDigitCount(), opts.MinimumSignificantDigits)-int(rounded.Exp()))
 	}
-	if d.IsZero() && d.Negative() {
-		return "", false
-	}
-	formatted := d.String()
-	_, fraction, ok := strings.Cut(strings.TrimPrefix(formatted, "-"), ".")
-	return formatted, !ok || len(fraction) <= opts.MaximumFractionDigits && !strings.HasSuffix(fraction, "0")
+	dst = rounded.AppendUnsigned(
+		dst,
+		opts.MinimumIntegerDigits,
+		minFrac,
+		opts.TrailingZeroDisplay == "stripIfInteger",
+	)
+	return dst, signedDecimal(rounded, negative)
 }
 
 func roundFixed(d decimal.Decimal, opts DigitOptions) (decimal.Decimal, bool) {
@@ -143,129 +126,16 @@ func roundFixed(d decimal.Decimal, opts DigitOptions) (decimal.Decimal, bool) {
 
 func roundSignificant(d decimal.Decimal, opts DigitOptions) (decimal.Decimal, bool) {
 	unsigned, negative := unsignedDecimal(d)
-	if unsigned.IsZero() {
-		return unsigned, negative
-	}
-	if significantDigitCount(unsigned.String()) <= opts.MaximumSignificantDigits {
-		return unsigned, negative
-	}
-	magnitude, err := decimal.Log10Floor(unsigned)
-	if err != nil {
+	if unsigned.IsZero() || unsigned.SignificantDigitCount() <= opts.MaximumSignificantDigits {
 		return unsigned, negative
 	}
 	mode := decimal.UnsignedRoundingMode(opts.RoundingMode, negative)
-	scale := magnitude - int32(opts.MaximumSignificantDigits) + 1 // #nosec G115 -- validated significant digit range is 1..21.
+	scale := unsigned.Exp() - 1 - int32(opts.MaximumSignificantDigits) + 1 // #nosec G115 -- validated significant digit range is 1..21.
 	return decimal.QuantizeToIncrement(unsigned, 1, scale, mode), negative
-}
-
-func roundedFixedString(d decimal.Decimal, maximumFractionDigits int) string {
-	formatted := strings.TrimPrefix(d.String(), "-")
-	integer, fraction, ok := strings.Cut(formatted, ".")
-	if maximumFractionDigits == 0 {
-		return integer
-	}
-	if !ok {
-		return integer + "." + strings.Repeat("0", maximumFractionDigits)
-	}
-	if len(fraction) < maximumFractionDigits {
-		fraction += strings.Repeat("0", maximumFractionDigits-len(fraction))
-	} else if len(fraction) > maximumFractionDigits {
-		fraction = fraction[:maximumFractionDigits]
-	}
-	return integer + "." + fraction
 }
 
 func unsignedDecimal(d decimal.Decimal) (decimal.Decimal, bool) {
 	return decimal.Abs(d), d.Negative()
-}
-
-func trimFraction(formatted string, opts DigitOptions) string {
-	cut := opts.MaximumFractionDigits - opts.MinimumFractionDigits
-	for cut > 0 && strings.HasSuffix(formatted, "0") {
-		formatted = strings.TrimSuffix(formatted, "0")
-		cut--
-	}
-	formatted = strings.TrimSuffix(formatted, ".")
-	if opts.TrailingZeroDisplay == "stripIfInteger" {
-		return stripIntegerFraction(formatted)
-	}
-	return formatted
-}
-
-func stripIntegerFraction(formatted string) string {
-	integer, fraction, ok := strings.Cut(formatted, ".")
-	if ok && strings.Trim(fraction, "0") == "" {
-		return integer
-	}
-	return formatted
-}
-
-func padMinimumIntegerDigits(formatted string, minimum int) string {
-	integer, fraction, ok := strings.Cut(formatted, ".")
-	if len(integer) < minimum {
-		integer = strings.Repeat("0", minimum-len(integer)) + integer
-	}
-	if !ok {
-		return integer
-	}
-	return integer + "." + fraction
-}
-
-func trimSignificantFraction(formatted string, minimum int) string {
-	for strings.Contains(formatted, ".") && strings.HasSuffix(formatted, "0") && significantDigitCount(formatted) > minimum {
-		formatted = strings.TrimSuffix(formatted, "0")
-	}
-	return strings.TrimSuffix(formatted, ".")
-}
-
-func padMinimumSignificantDigits(formatted string, minimum int) string {
-	for significantDigitCount(formatted) < minimum {
-		if !strings.Contains(formatted, ".") {
-			formatted += "."
-		}
-		formatted += "0"
-	}
-	return formatted
-}
-
-func significantDigitCount(formatted string) int {
-	formatted = strings.TrimPrefix(formatted, "-")
-	hasNonZero := strings.IndexFunc(formatted, isNonZeroDigit) >= 0
-	if !hasNonZero {
-		digits := 0
-		for _, r := range formatted {
-			if isDigit(r) {
-				digits++
-			}
-		}
-		if digits == 0 {
-			return 1
-		}
-		return digits
-	}
-	count := 0
-	started := false
-	for _, r := range formatted {
-		if !isDigit(r) {
-			continue
-		}
-		if r != '0' || started {
-			started = true
-			count++
-		}
-	}
-	if count == 0 {
-		return 1
-	}
-	return count
-}
-
-func isDigit(r rune) bool {
-	return r >= '0' && r <= '9'
-}
-
-func isNonZeroDigit(r rune) bool {
-	return r >= '1' && r <= '9'
 }
 
 func signedDecimal(d decimal.Decimal, negative bool) decimal.Decimal {

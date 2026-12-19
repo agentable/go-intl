@@ -57,7 +57,7 @@ func generatedFileShapeViolation(t *testing.T, path, rel string) string {
 	t.Helper()
 
 	const (
-		ruleA = "A (const-only payload)"
+		ruleA = "A (embed-only payload)"
 		ruleB = "B (no call or index expressions in composite literals)"
 	)
 
@@ -68,7 +68,7 @@ func generatedFileShapeViolation(t *testing.T, path, rel string) string {
 	}
 
 	if isPayloadDataFile(rel) {
-		if !isConstOnly(f) {
+		if !isEmbedPayloadOnly(f) {
 			return ruleA
 		}
 		return ""
@@ -93,19 +93,28 @@ func isPayloadDataFile(rel string) bool {
 	return domain != "" && !strings.Contains(domain, "/")
 }
 
-// isConstOnly reports whether the file contains only const GenDecls: no
-// imports, no var, no type, no func — the const-only representation shape.
-func isConstOnly(f *ast.File) bool {
+// isEmbedPayloadOnly reports whether the payload file contains only embed/codec
+// imports, consts, and flat var declarations (zero funcs, zero types, zero
+// composite literals) — preventing any compile-memory blowup.
+func isEmbedPayloadOnly(f *ast.File) bool {
 	for _, decl := range f.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok {
 			return false // FuncDecl
 		}
-		if gen.Tok != token.CONST {
-			return false // import, var, or type
+		if gen.Tok != token.IMPORT && gen.Tok != token.CONST && gen.Tok != token.VAR {
+			return false // type
 		}
 	}
-	return true
+	hasCompLit := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if _, ok := n.(*ast.CompositeLit); ok {
+			hasCompLit = true
+			return false
+		}
+		return true
+	})
+	return !hasCompLit
 }
 
 // compositeLiteralHasCallOrIndex reports whether any composite literal in the

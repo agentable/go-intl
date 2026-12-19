@@ -27,7 +27,8 @@ func TestNarrowIndexDoesNotDecodeMainBlobs(t *testing.T) {
 		return
 	}
 	probes := []testcontract.LoadProbe{
-		{Name: "gregorian blob", Loaded: func() bool { return gregorianData != nil }},
+		{Name: "data pool", Loaded: _data.Loaded},
+		{Name: "gregorian blob", Loaded: gregorianData.Loaded},
 		{Name: "day-period blob", Loaded: func() bool { return dayPeriodRules != nil }},
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales, probes...)
@@ -148,21 +149,6 @@ func TestGregorianForMissingLocaleReturnsEmptyView(t *testing.T) {
 	}
 	if g.IntervalFallback != "" {
 		t.Errorf("GregorianFor(missing).IntervalFallback = %q, want empty", g.IntervalFallback)
-	}
-}
-
-func TestStyleArraySlotOrder(t *testing.T) {
-	t.Parallel()
-
-	got := styleArray(map[string]string{
-		"full":   "full style",
-		"long":   "long style",
-		"medium": "medium style",
-		"short":  "short style",
-	})
-	want := [4]string{"full style", "long style", "medium style", "short style"}
-	if got != want {
-		t.Fatalf("styleArray() = %v, want %v", got, want)
 	}
 }
 
@@ -391,20 +377,14 @@ func TestGregorianFirstAccessDecodesOnlyRequestedLocale(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	decoded := 0
-	for _, record := range gregorianData {
-		if record.data.names != nil {
-			decoded++
-		}
-	}
-	if decoded != 1 {
+	if decoded := gregorianData.DecodedCount(); decoded != 1 {
 		t.Fatalf("decoded %d Gregorian records for one locale, want 1", decoded)
 	}
 	for _, tag := range SupportedLocales() {
 		GregorianFor(resolveSmoke(t, tag))
 	}
-	for handle, record := range gregorianData {
-		if record.data.names == nil {
+	for _, handle := range gregorianData.Keys() {
+		if !gregorianData.Decoded(handle) {
 			t.Errorf("locale %d was not decoded", handle)
 		}
 	}

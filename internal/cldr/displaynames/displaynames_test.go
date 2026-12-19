@@ -24,11 +24,12 @@ func TestSupportedLocalesDoesNotDecodeNameBlobs(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales,
-		testcontract.LoadProbe{Name: "language blob", Loaded: func() bool { return languageByLocale != nil }},
-		testcontract.LoadProbe{Name: "territory blob", Loaded: func() bool { return territoryByLocale != nil }},
-		testcontract.LoadProbe{Name: "script blob", Loaded: func() bool { return scriptByLocale != nil }},
-		testcontract.LoadProbe{Name: "calendar blob", Loaded: func() bool { return calendarByLocale != nil }},
-		testcontract.LoadProbe{Name: "date-time-field blob", Loaded: func() bool { return fieldByLocale != nil }},
+		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
+		testcontract.LoadProbe{Name: "language blob", Loaded: languageByLocale.Loaded},
+		testcontract.LoadProbe{Name: "territory blob", Loaded: territoryByLocale.Loaded},
+		testcontract.LoadProbe{Name: "script blob", Loaded: scriptByLocale.Loaded},
+		testcontract.LoadProbe{Name: "calendar blob", Loaded: calendarByLocale.Loaded},
+		testcontract.LoadProbe{Name: "date-time-field blob", Loaded: fieldByLocale.Loaded},
 	)
 }
 

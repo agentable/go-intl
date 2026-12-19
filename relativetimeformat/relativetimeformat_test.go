@@ -106,7 +106,7 @@ func TestSingularUnitAliases(t *testing.T) {
 		t.Run(string(tc.input), func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := singularUnit(tc.input)
+			got, _, ok := singularUnit(tc.input)
 			if ok != tc.ok {
 				t.Fatalf("singularUnit(%q) ok = %v, want %v", tc.input, ok, tc.ok)
 			}
@@ -214,8 +214,12 @@ func TestCompileFieldsFallsBackToLongStyle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile relative time fields: %v", err)
 	}
-	field, ok := fields[Day]
+	_, dayIdx, ok := singularUnit(Day)
 	if !ok {
+		t.Fatal("singularUnit(Day) failed")
+	}
+	field := fields[dayIdx]
+	if field.future[pluralrules.One] == nil {
 		t.Fatal("compileFields(short) omitted day field with long fallback data")
 	}
 	parts := patternParts(field.future[pluralrules.One], Day, []numberformat.Part{

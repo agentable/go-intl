@@ -5,6 +5,7 @@ package codec
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 // Reader walks a generated blob string by byte index.
@@ -214,4 +215,293 @@ func NewLazyStrings(blob, data string) *LazyStrings {
 func (l *LazyStrings) Get() []string {
 	l.once.Do(func() { l.value = StringRefSlice(l.blob, l.data) })
 	return slices.Clone(l.value)
+}
+
+// Byte reads a single byte and advances the cursor.
+func (r *Reader) Byte() byte {
+	b := r.data[r.pos]
+	r.pos++
+	return b
+}
+
+// InlineString reads a length-prefixed UTF-8 string stored directly in the
+// cursor's blob without referencing a separate _data string table.
+func (r *Reader) InlineString() string {
+	length := int(r.Uvarint()) // #nosec G115 -- trusted generated length bounded by blob size.
+	start := r.pos
+	r.pos += length
+	return r.data[start:r.pos]
+}
+
+// InlineStringSlice reads a count-prefixed sequence of inline strings.
+func (r *Reader) InlineStringSlice() []string {
+	count := r.Uvarint()
+	out := make([]string, count)
+	for i := range out {
+		out[i] = r.InlineString()
+	}
+	return out
+}
+
+// InlineStringMap reads a count-prefixed map of inline key and value strings.
+func (r *Reader) InlineStringMap() map[string]string {
+	count := r.Uvarint()
+	if count == 0 {
+		return nil
+	}
+	out := make(map[string]string, count)
+	for range count {
+		key := r.InlineString()
+		out[key] = r.InlineString()
+	}
+	return out
+}
+
+// InlineStringKeyMap reads a count-prefixed map whose keys are inline strings
+// and whose values are decoded by decode.
+func InlineStringKeyMap[V any](r *Reader, decode func(*Reader) V) map[string]V {
+	count := r.Uvarint()
+	if count == 0 {
+		return nil
+	}
+	out := make(map[string]V, count)
+	for range count {
+		key := r.InlineString()
+		out[key] = decode(r)
+	}
+	return out
+}
+
+// LazyInlineStrings decodes an inline-string slice blob on first access without
+// touching a domain's compressed _data pool.
+type LazyInlineStrings struct {
+	once  sync.Once
+	blob  string
+	value []string
+}
+
+// NewLazyInlineStrings returns a LazyInlineStrings for an inline-string blob.
+func NewLazyInlineStrings(blob string) *LazyInlineStrings {
+	return &LazyInlineStrings{blob: blob}
+}
+
+// Get returns a defensive clone of the decoded strings.
+func (l *LazyInlineStrings) Get() []string {
+	l.once.Do(func() {
+		r := NewReader(l.blob)
+		l.value = r.InlineStringSlice()
+	})
+	return slices.Clone(l.value)
+}
+
+type localeSlot[T any] struct {
+	once   sync.Once
+	off    uint32
+	len    uint32
+	loaded atomic.Bool
+	value  T
+}
+
+// LazyLocaleTable indexes per-locale payload spans in a dense slice keyed by
+// uint16 locale ID, decoding each locale at most once on first Get. Locales
+// sharing the exact same (offset, length) share one slot and decode only once.
+type LazyLocaleTable[K ~uint16, T any] struct {
+	indexOnce   sync.Once
+	indexLoaded atomic.Bool
+	indexBlob   string
+	getData     func() string
+	getPool     func() string
+	decode      func(r *Reader, pool string) T
+	slots       []*localeSlot[T]
+}
+
+// NewLazyLocaleTable constructs a per-locale lazy table.
+func NewLazyLocaleTable[K ~uint16, T any](indexBlob string, getData, getPool func() string, decode func(r *Reader, pool string) T) *LazyLocaleTable[K, T] {
+	return &LazyLocaleTable[K, T]{
+		indexBlob: indexBlob,
+		getData:   getData,
+		getPool:   getPool,
+		decode:    decode,
+	}
+}
+
+func (t *LazyLocaleTable[K, T]) loadIndex() {
+	defer t.indexLoaded.Store(true)
+	r := NewReader(t.indexBlob)
+	count := r.Uvarint()
+	if count == 0 {
+		return
+	}
+	type entry struct {
+		loc uint16
+		off uint32
+		len uint32
+	}
+	entries := make([]entry, count)
+	keys := Delta(&r)
+	var maxLoc uint16
+	for i := range count {
+		loc := uint16(keys.Next() & 0xFFFF)
+		off := uint32(r.Uvarint() & 0xFFFFFFFF)
+		length := uint32(r.Uvarint() & 0xFFFFFFFF)
+		entries[i] = entry{loc: loc, off: off, len: length}
+		if loc > maxLoc {
+			maxLoc = loc
+		}
+	}
+	slots := make([]*localeSlot[T], int(maxLoc)+1)
+	type span struct{ off, len uint32 }
+	shared := make(map[span]*localeSlot[T], count)
+	for _, e := range entries {
+		sp := span{off: e.off, len: e.len}
+		slot := shared[sp]
+		if slot == nil {
+			slot = &localeSlot[T]{off: e.off, len: e.len}
+			shared[sp] = slot
+		}
+		slots[e.loc] = slot
+	}
+	t.slots = slots
+}
+
+// Get returns the decoded record for loc, decoding only loc on first access.
+func (t *LazyLocaleTable[K, T]) Get(loc K) (T, bool) {
+	t.indexOnce.Do(t.loadIndex)
+	idx := int(loc)
+	if idx >= len(t.slots) {
+		var zero T
+		return zero, false
+	}
+	slot := t.slots[idx]
+	if slot == nil {
+		var zero T
+		return zero, false
+	}
+	slot.once.Do(func() {
+		data := t.getData()
+		pool := t.getPool()
+		r := NewReader(data[slot.off : slot.off+slot.len])
+		slot.value = t.decode(&r, pool)
+		slot.loaded.Store(true)
+	})
+	return slot.value, true
+}
+
+// Loaded reports whether the locale index has been parsed.
+func (t *LazyLocaleTable[K, T]) Loaded() bool {
+	return t.indexLoaded.Load()
+}
+
+// Decoded reports whether loc's record has been decoded.
+func (t *LazyLocaleTable[K, T]) Decoded(loc K) bool {
+	if !t.indexLoaded.Load() {
+		return false
+	}
+	idx := int(loc)
+	if idx >= len(t.slots) || t.slots[idx] == nil {
+		return false
+	}
+	return t.slots[idx].loaded.Load()
+}
+
+// DecodedCount returns the number of unique locale payload slots decoded so far.
+func (t *LazyLocaleTable[K, T]) DecodedCount() int {
+	if !t.indexLoaded.Load() {
+		return 0
+	}
+	seen := make(map[*localeSlot[T]]struct{})
+	for _, slot := range t.slots {
+		if slot != nil && slot.loaded.Load() {
+			seen[slot] = struct{}{}
+		}
+	}
+	return len(seen)
+}
+
+// Keys returns all locale handles present in the index in ascending order.
+func (t *LazyLocaleTable[K, T]) Keys() []K {
+	t.indexOnce.Do(t.loadIndex)
+	out := make([]K, 0, len(t.slots))
+	for i, slot := range t.slots {
+		if slot != nil {
+			out = append(out, K(i))
+		}
+	}
+	return out
+}
+
+// LazyTagTable indexes per-locale-tag payload spans and decodes each tag at
+// most once on first Get. Tags sharing the same (offset, length) share one slot.
+type LazyTagTable[T any] struct {
+	indexOnce   sync.Once
+	indexLoaded atomic.Bool
+	indexBlob   string
+	getData     func() string
+	getPool     func() string
+	decode      func(r *Reader, pool string) T
+	slots       map[string]*localeSlot[T]
+}
+
+// NewLazyTagTable constructs a per-tag lazy table.
+func NewLazyTagTable[T any](indexBlob string, getData, getPool func() string, decode func(r *Reader, pool string) T) *LazyTagTable[T] {
+	return &LazyTagTable[T]{
+		indexBlob: indexBlob,
+		getData:   getData,
+		getPool:   getPool,
+		decode:    decode,
+	}
+}
+
+func (t *LazyTagTable[T]) loadIndex() {
+	defer t.indexLoaded.Store(true)
+	r := NewReader(t.indexBlob)
+	count := r.Uvarint()
+	slots := make(map[string]*localeSlot[T], count)
+	type span struct{ off, len uint32 }
+	shared := make(map[span]*localeSlot[T], count)
+	for range count {
+		tag := r.InlineString()
+		off := uint32(r.Uvarint() & 0xFFFFFFFF)
+		length := uint32(r.Uvarint() & 0xFFFFFFFF)
+		sp := span{off: off, len: length}
+		slot := shared[sp]
+		if slot == nil {
+			slot = &localeSlot[T]{off: off, len: length}
+			shared[sp] = slot
+		}
+		slots[tag] = slot
+	}
+	t.slots = slots
+}
+
+// Get returns the decoded record for tag, decoding only tag on first access.
+func (t *LazyTagTable[T]) Get(tag string) (T, bool) {
+	t.indexOnce.Do(t.loadIndex)
+	slot := t.slots[tag]
+	if slot == nil {
+		var zero T
+		return zero, false
+	}
+	slot.once.Do(func() {
+		data := t.getData()
+		pool := t.getPool()
+		r := NewReader(data[slot.off : slot.off+slot.len])
+		slot.value = t.decode(&r, pool)
+		slot.loaded.Store(true)
+	})
+	return slot.value, true
+}
+
+// Loaded reports whether the tag index has been parsed.
+func (t *LazyTagTable[T]) Loaded() bool {
+	return t.indexLoaded.Load()
+}
+
+// Decoded reports whether tag's record has been decoded.
+func (t *LazyTagTable[T]) Decoded(tag string) bool {
+	if !t.indexLoaded.Load() {
+		return false
+	}
+	slot := t.slots[tag]
+	return slot != nil && slot.loaded.Load()
 }

@@ -8,15 +8,16 @@ import "github.com/agentable/go-intl/internal/decimal"
 type exponentForMagnitude func(magnitude int) (exponent int, ok bool)
 
 type exponentResult struct {
-	exponent  int
-	magnitude int
-	preview   string
+	exponent   int
+	magnitude  int
+	preview    []byte
+	hasPreview bool
 }
 
-// computeExponent rounds the signed mantissa so directed rounding also governs
-// the carry check. A carry can change the compact pattern without changing the
-// exponent. Only a new exponent invalidates the formatted mantissa.
-func computeExponent(d decimal.Decimal, digitOptions ResolvedDigitOptions, toExponent exponentForMagnitude) (exponentResult, bool) {
+// computeExponentAppend rounds the signed mantissa so directed rounding also
+// governs the carry check. A carry can change the compact pattern without
+// changing the exponent. Only a new exponent invalidates the formatted mantissa.
+func computeExponentAppend(dst []byte, d decimal.Decimal, digitOptions ResolvedDigitOptions, toExponent exponentForMagnitude) (exponentResult, bool) {
 	abs := decimal.Abs(d)
 	if abs.IsZero() {
 		exponent, ok := toExponent(0)
@@ -32,9 +33,9 @@ func computeExponent(d decimal.Decimal, digitOptions ResolvedDigitOptions, toExp
 		exponent = 0
 	}
 	scaled := decimal.Scale10(d, -int32(exponent)) // #nosec G115 -- notation exponents come from Log10Floor int32 / small generated keys.
-	preview := FormatNumericToString(scaled, digitOptions)
-	result := exponentResult{exponent: exponent, magnitude: magnitude, preview: preview.Formatted}
-	rounded := decimal.Abs(preview.Rounded)
+	preview, roundedVal := FormatNumericAppend(dst, scaled, digitOptions)
+	result := exponentResult{exponent: exponent, magnitude: magnitude, preview: preview, hasPreview: true}
+	rounded := decimal.Abs(roundedVal)
 	if rounded.IsZero() {
 		return result, ok
 	}
@@ -46,34 +47,47 @@ func computeExponent(d decimal.Decimal, digitOptions ResolvedDigitOptions, toExp
 		result.magnitude++
 		if nextExponent != exponent {
 			result.exponent = nextExponent
-			result.preview = ""
+			result.hasPreview = false
 		}
 		return result, true
 	}
 	return result, ok
 }
 
-func (r exponentResult) mantissa(d decimal.Decimal, options ResolvedDigitOptions) string {
-	if r.preview != "" {
+func (r exponentResult) appendMantissa(dst []byte, d decimal.Decimal, options ResolvedDigitOptions) []byte {
+	if r.hasPreview {
 		return r.preview
 	}
 	scaled := decimal.Scale10(d, -int32(r.exponent)) // #nosec G115 -- bounded by Log10Floor or compact data.
-	return FormatDecimal(scaled, options)
+	out, _ := FormatNumericAppend(dst, scaled, options)
+	return out
 }
 
 // FormatScientific returns the formatted mantissa and its final exponent.
 func FormatScientific(d decimal.Decimal, options ResolvedDigitOptions, engineering bool) (string, int, bool) {
-	result, ok := computeExponent(d, options, scientificExponentForMagnitude(engineering))
+	var scratch [64]byte
+	out, exponent, ok := FormatScientificAppend(scratch[:0], d, options, engineering)
 	if !ok {
 		return "", 0, false
 	}
-	return result.mantissa(d, options), result.exponent, true
+	return string(out), exponent, true
+}
+
+// FormatScientificAppend appends the formatted mantissa to dst and returns its
+// final exponent without intermediate string allocations.
+func FormatScientificAppend(dst []byte, d decimal.Decimal, options ResolvedDigitOptions, engineering bool) ([]byte, int, bool) {
+	result, ok := computeExponentAppend(dst, d, options, scientificExponentForMagnitude(engineering))
+	if !ok {
+		return dst, 0, false
+	}
+	return result.appendMantissa(dst, d, options), result.exponent, true
 }
 
 // ScientificExponent returns the decimal exponent used by scientific and
 // engineering notation, including the post-rounding carry recheck.
 func ScientificExponent(d decimal.Decimal, digitOptions ResolvedDigitOptions, engineering bool) (int, bool) {
-	result, ok := computeExponent(d, digitOptions, scientificExponentForMagnitude(engineering))
+	var scratch [64]byte
+	result, ok := computeExponentAppend(scratch[:0], d, digitOptions, scientificExponentForMagnitude(engineering))
 	return result.exponent, ok
 }
 

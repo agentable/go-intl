@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agentable/go-intl/internal/cldr/codec"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/numbering"
@@ -74,57 +73,30 @@ func dayPeriodRulesForLocale(loc Locale) []DayPeriodRange {
 	return rules
 }
 
-// GregorianFor returns the resolved gregorian calendar view for the locale,
-// assembled from the per-locale calendar data.
-func GregorianFor(loc Locale) Gregorian {
-	gregorianOnce.Do(loadGregorian)
-	data := gregorianCalendarData(loc)
-	var gregorian Gregorian
-	wideFormat := data.names[calendarNameKey{width: "wide", context: "format"}]
-	abbrFormat := data.names[calendarNameKey{width: "abbreviated", context: "format"}]
-	narrowFormat := data.names[calendarNameKey{width: "narrow", context: "format"}]
-	wideStandalone := data.names[calendarNameKey{width: "wide", context: "stand-alone"}]
-	abbrStandalone := data.names[calendarNameKey{width: "abbreviated", context: "stand-alone"}]
-	narrowStandalone := data.names[calendarNameKey{width: "narrow", context: "stand-alone"}]
-	copy(gregorian.Eras.Wide[:], wideFormat.eras)
-	copy(gregorian.Eras.Abbr[:], abbrFormat.eras)
-	copy(gregorian.Eras.Narrow[:], narrowFormat.eras)
-	copy(gregorian.Months.Wide[:], wideFormat.months)
-	copy(gregorian.Months.Abbr[:], abbrFormat.months)
-	copy(gregorian.Months.Narrow[:], narrowFormat.months)
-	copy(gregorian.Months.StandWide[:], wideStandalone.months)
-	copy(gregorian.Months.StandAbbr[:], abbrStandalone.months)
-	copy(gregorian.Months.StandNarrow[:], narrowStandalone.months)
-	copy(gregorian.Weekdays.Wide[:], wideFormat.weekdays)
-	copy(gregorian.Weekdays.Abbr[:], abbrFormat.weekdays)
-	copy(gregorian.Weekdays.Narrow[:], narrowFormat.weekdays)
-	copy(gregorian.Weekdays.StandWide[:], wideStandalone.weekdays)
-	copy(gregorian.Weekdays.StandAbbr[:], abbrStandalone.weekdays)
-	copy(gregorian.Weekdays.StandNarrow[:], narrowStandalone.weekdays)
-	gregorian.DayPeriods.AM = dayPeriodNamesAt(wideFormat.dayPeriods, abbrFormat.dayPeriods, narrowFormat.dayPeriods, dayPeriodAMSlot)
-	gregorian.DayPeriods.PM = dayPeriodNamesAt(wideFormat.dayPeriods, abbrFormat.dayPeriods, narrowFormat.dayPeriods, dayPeriodPMSlot)
-	gregorian.DayPeriods.Flex = flexibleDayPeriodNames(wideFormat.dayPeriods, abbrFormat.dayPeriods, narrowFormat.dayPeriods)
-	gregorian.DateFormats = styleArray(data.date)
-	gregorian.TimeFormats = styleArray(data.time)
-	gregorian.DateTimeFormats = styleArray(data.dateTime)
-	gregorian.DateTimeAtFormats = styleArray(data.dateTimeAt)
-	gregorian.AvailableFormats = maps.Clone(data.available)
-	gregorian.IntervalFormats = cloneIntervalFormats(data.intervals)
-	gregorian.IntervalFallback = data.intervalFallback
-	gregorian.AppendItems = maps.Clone(data.appendItems)
-	return gregorian
+// GregorianView returns a shared read-only pointer to the locale's Gregorian
+// calendar data without cloning its maps. Callers must not mutate the returned
+// struct or maps.
+func GregorianView(loc Locale) *Gregorian {
+	g, ok := gregorianData.Get(loc)
+	if !ok || g == nil {
+		return &Gregorian{}
+	}
+	return g
 }
 
-func gregorianCalendarData(loc Locale) calendarData {
-	record, ok := gregorianData[loc]
-	if !ok {
-		return calendarData{}
+// GregorianFor returns a caller-owned copy of the resolved gregorian calendar
+// view for the locale.
+func GregorianFor(loc Locale) Gregorian {
+	g, ok := gregorianData.Get(loc)
+	if !ok || g == nil {
+		return Gregorian{}
 	}
-	record.once.Do(func() {
-		r := codec.NewReader(record.blob)
-		record.data = decodeCalendar(&r)
-	})
-	return record.data
+	out := *g
+	out.DayPeriods.Flex = maps.Clone(g.DayPeriods.Flex)
+	out.AvailableFormats = maps.Clone(g.AvailableFormats)
+	out.IntervalFormats = cloneIntervalFormats(g.IntervalFormats)
+	out.AppendItems = maps.Clone(g.AppendItems)
+	return out
 }
 
 // nameAt indexes a day-period name list, returning "" when the index is past the
@@ -142,16 +114,6 @@ func dayPeriodNamesAt(wide, abbr, narrow []string, index int) dayPeriodNames {
 		Abbr:   nameAt(abbr, index),
 		Narrow: nameAt(narrow, index),
 	}
-}
-
-var dateStyleSlotOrder = [...]string{"full", "long", "medium", "short"}
-
-func styleArray(values map[string]string) [4]string {
-	var styles [4]string
-	for i, key := range dateStyleSlotOrder {
-		styles[i] = values[key]
-	}
-	return styles
 }
 
 const (

@@ -4,8 +4,8 @@ import (
 	cldrcurrency "github.com/agentable/go-intl/internal/cldr/currency"
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
-	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/tz"
+	"github.com/agentable/go-intl/internal/unitid"
 )
 
 // SupportedCalendars returns the calendar identifiers for
@@ -45,5 +45,5 @@ func SupportedTimeZones() []string {
 //
 // The returned slice is sorted, canonical, and independent.
 func SupportedUnits() []string {
-	return ecma402.SanctionedSimpleUnitIdentifiers()
+	return unitid.SanctionedSimpleUnitIdentifiers()
 }

@@ -190,33 +190,6 @@ func TestSubdivisionGettersAcceptUnknownRegion(t *testing.T) {
 	}
 }
 
-func TestCompleteTagBridge(t *testing.T) {
-	t.Parallel()
-	for _, input := range []string{"en-US-u-ca-gregory", "no-Latn-NO-t-en-u-nu-latn-x-private", "en-Zzzz-ZZ"} {
-		loc, err := Parse(input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tag, err := loc.Tag()
-		if err != nil {
-			t.Fatal(err)
-		}
-		roundtrip, err := FromTag(tag, Options{})
-		if err != nil || !roundtrip.Equal(loc) {
-			t.Fatalf("lossy bridge: %s -> %s -> %s, %v", loc, tag, roundtrip, err)
-		}
-	}
-	for _, input := range []string{"und-Gara", "sjc", "abcdefgh", "en-foobar"} {
-		loc, err := Parse(input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := loc.Tag(); !errors.Is(err, intlerr.ErrInvalidValue) {
-			t.Fatalf("unrepresentable bridge %s: %v", loc, err)
-		}
-	}
-}
-
 func TestCanonicalIdentityGrammarAndAliases(t *testing.T) {
 	t.Parallel()
 	for input, want := range map[string]string{

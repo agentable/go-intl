@@ -116,35 +116,56 @@ func (t Tag) String() string {
 
 // ParseLanguageID accepts only a Unicode language identifier without extensions.
 func ParseLanguageID(s string, maximize SubtagMaximizer) (Tag, error) {
-	parts := strings.Split(asciiLower(s), "-")
+	lower := asciiLower(s)
+	var partsBuf [16]string
+	parts := splitDash(partsBuf[:0], lower)
 	if unicodeLanguageIDLength(parts) != len(parts) {
 		return "", ErrInvalidLanguageTag
 	}
-	base, err := canonicalLanguageID(parts, maximize)
+	base, err := canonicalLanguageID(parts, s, maximize)
 	return Tag(base), err
 }
 
 // ParseTag validates syntax before canonicalization can erase duplicate subtags.
 func ParseTag(s string, maximize SubtagMaximizer) (Tag, error) {
-	parts := strings.Split(asciiLower(s), "-")
+	lower := asciiLower(s)
+	var partsBuf [16]string
+	parts := splitDash(partsBuf[:0], lower)
 	n := unicodeLanguageIDLength(parts)
 	if n == 0 {
 		return "", ErrInvalidLanguageTag
 	}
-	base, err := canonicalLanguageID(parts[:n], maximize)
+	origBase := ""
+	if n == len(parts) {
+		origBase = s
+	}
+	base, err := canonicalLanguageID(parts[:n], origBase, maximize)
 	if err != nil {
 		return "", err
 	}
-	extensions := map[string]string{}
+	if n == len(parts) {
+		return Tag(base), nil
+	}
+	type extEntry struct {
+		key   byte
+		value string
+	}
+	var extBuf [4]extEntry
+	exts := extBuf[:0]
+	var seenMask uint64
+	var privateUse string
+	hasPrivate := false
 	for i := n; i < len(parts); {
 		key := parts[i]
 		i++
 		if len(key) != 1 || !asciiAlnum(key) {
 			return "", ErrInvalidLanguageTag
 		}
-		if _, exists := extensions[key]; exists {
+		bit := singletonBit(key[0])
+		if seenMask&bit != 0 {
 			return "", ErrInvalidLanguageTag
 		}
+		seenMask |= bit
 		start := i
 		if key == "x" {
 			for ; i < len(parts); i++ {
@@ -163,33 +184,64 @@ func ParseTag(s string, maximize SubtagMaximizer) (Tag, error) {
 		if start == i {
 			return "", ErrInvalidLanguageTag
 		}
-		value := strings.Join(parts[start:i], "-")
+		var value string
 		switch key {
 		case "u":
 			ext, err := parseUnicodeExtensionParts(parts[start:i])
 			if err != nil {
 				return "", err
 			}
-			value = strings.Join(ext.Parts(), "-")
+			var uBuf [64]byte
+			value = string(ext.appendJoined(uBuf[:0]))
 		case "t":
 			value, err = canonicalTransformed(parts[start:i], maximize)
 			if err != nil {
 				return "", err
 			}
+		default:
+			value = strings.Join(parts[start:i], "-")
 		}
-		extensions[key] = value
-	}
-	var result strings.Builder
-	result.WriteString(base)
-	for _, key := range slices.Sorted(maps.Keys(extensions)) {
-		if key != "x" {
-			result.WriteString("-" + key + "-" + extensions[key])
+		if key == "x" {
+			privateUse = value
+			hasPrivate = true
+		} else {
+			exts = append(exts, extEntry{key: key[0], value: value})
 		}
 	}
-	if value, ok := extensions["x"]; ok {
-		result.WriteString("-x-" + value)
+	if len(exts) > 1 {
+		slices.SortFunc(exts, func(a, b extEntry) int {
+			return int(a.key) - int(b.key)
+		})
 	}
-	return Tag(result.String()), nil
+	var outBuf [128]byte
+	out := append(outBuf[:0], base...)
+	for _, e := range exts {
+		out = append(out, '-', e.key, '-')
+		out = append(out, e.value...)
+	}
+	if hasPrivate {
+		out = append(out, '-', 'x', '-')
+		out = append(out, privateUse...)
+	}
+	return Tag(out), nil
+}
+
+func splitDash(dst []string, s string) []string {
+	for {
+		part, rest, ok := strings.Cut(s, "-")
+		dst = append(dst, part)
+		if !ok {
+			return dst
+		}
+		s = rest
+	}
+}
+
+func singletonBit(b byte) uint64 {
+	if b >= 'a' && b <= 'z' {
+		return uint64(1) << (b - 'a')
+	}
+	return uint64(1) << (26 + (b - '0'))
 }
 
 func canonicalTransformed(parts []string, maximize SubtagMaximizer) (string, error) {
@@ -200,7 +252,7 @@ func canonicalTransformed(parts []string, maximize SubtagMaximizer) (string, err
 		if i == 0 {
 			return "", ErrInvalidLanguageTag
 		}
-		base, err := canonicalLanguageID(parts[:i], maximize)
+		base, err := canonicalLanguageID(parts[:i], "", maximize)
 		if err != nil {
 			return "", err
 		}
@@ -246,7 +298,16 @@ func Parts(tag Tag) (lang, script, region string) {
 	return lang, script, region
 }
 func Join(lang, script, region string) string {
-	return strings.Join(languageSubtags(lang, script, region), "-")
+	switch {
+	case script == "" && region == "":
+		return lang
+	case script != "" && region != "":
+		return lang + "-" + script + "-" + region
+	case script != "":
+		return lang + "-" + script
+	default:
+		return lang + "-" + region
+	}
 }
 func languageSubtags(lang, script, region string) []string {
 	parts := []string{lang}
@@ -271,18 +332,31 @@ func BaseName(tag Tag) string {
 	return text
 }
 func VariantSubtags(tag Tag) []string {
-	parts := strings.Split(BaseName(tag), "-")
-	i := 1
-	if i < len(parts) && IsUnicodeScriptSubtag(parts[i]) {
-		i++
-	}
-	if i < len(parts) && IsUnicodeRegionSubtag(parts[i]) {
-		i++
-	}
-	if i == len(parts) {
+	base := BaseName(tag)
+	_, rest, ok := strings.Cut(base, "-")
+	if !ok {
 		return nil
 	}
-	return parts[i:]
+	subtag, tail, hasTail := strings.Cut(rest, "-")
+	if IsUnicodeScriptSubtag(subtag) {
+		if !hasTail {
+			return nil
+		}
+		subtag, tail, hasTail = strings.Cut(tail, "-")
+	}
+	if IsUnicodeRegionSubtag(subtag) {
+		if !hasTail {
+			return nil
+		}
+		rest = tail
+	} else {
+		if hasTail {
+			rest = subtag + "-" + tail
+		} else {
+			rest = subtag
+		}
+	}
+	return strings.Split(rest, "-")
 }
 
 // ReplaceLanguageSubtags projects already canonical LSR values, retaining the suffix.
@@ -296,19 +370,39 @@ func ReplaceLanguageID(tag Tag, lang, script, region string, variants []string, 
 	return ParseTag(strings.Join(append(languageSubtags(lang, script, region), variants...), "-")+suffix, maximize)
 }
 
-func canonicalLanguageID(parts []string, maximize SubtagMaximizer) (string, error) {
-	tag := Tag(strings.Join(parts, "-"))
-	lang, script, region := Parts(tag)
-	script = asciiTitle(script)
-	region = asciiUpper(region)
-	variants := VariantSubtags(tag)
-	seen := map[string]bool{}
-	for {
-		before := strings.Join(append(languageSubtags(lang, script, region), variants...), "-")
-		if seen[before] {
-			return "", ErrInvalidLanguageTag
+func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaximizer) (string, error) {
+	lang := parts[0]
+	var script, region string
+	idx := 1
+	if idx < len(parts) && IsUnicodeScriptSubtag(parts[idx]) {
+		script = asciiTitle(parts[idx])
+		idx++
+	}
+	if idx < len(parts) && IsUnicodeRegionSubtag(parts[idx]) {
+		region = asciiUpper(parts[idx])
+		idx++
+	}
+	var variants []string
+	if idx < len(parts) {
+		variants = slices.Clone(parts[idx:])
+	}
+	var seen map[string]bool
+	for iter := 0; ; iter++ {
+		prevLang, prevScript, prevRegion := lang, script, region
+		var prevVariants []string
+		if len(variants) > 0 {
+			prevVariants = slices.Clone(variants)
 		}
-		seen[before] = true
+		if iter > 0 {
+			if seen == nil {
+				seen = make(map[string]bool, 4)
+			}
+			key := joinLanguageID(lang, script, region, variants)
+			if seen[key] {
+				return "", ErrInvalidLanguageTag
+			}
+			seen[key] = true
+		}
 		if best := bestLanguageAlias(lang, script, region, variants); best != nil {
 			if best.from.lang != "und" || lang == "und" {
 				lang = best.to.lang
@@ -326,36 +420,100 @@ func canonicalLanguageID(parts []string, maximize SubtagMaximizer) (string, erro
 				}
 			}
 		} else {
-			region = CanonicalRegion(lang, script, region, maximize)
-			if alias, ok := scriptAlias[script]; ok {
-				script = alias
+			if region != "" {
+				region = CanonicalRegion(lang, script, region, maximize)
 			}
-			for i, v := range variants {
-				if alias, ok := variantAlias[v]; ok {
-					variants[i] = alias
+			if script != "" {
+				if alias, ok := scriptAlias[script]; ok {
+					script = alias
 				}
 			}
-			slices.Sort(variants)
-			variants = slices.Compact(variants)
+			if len(variants) > 0 {
+				for i, v := range variants {
+					if alias, ok := variantAlias[v]; ok {
+						variants[i] = alias
+					}
+				}
+				slices.Sort(variants)
+				variants = slices.Compact(variants)
+			}
 		}
-		after := strings.Join(append(languageSubtags(lang, script, region), variants...), "-")
-		if before == after {
-			return after, nil
+		if lang == prevLang && script == prevScript && region == prevRegion && slices.Equal(variants, prevVariants) {
+			if rawOriginal != "" && len(variants) == 0 && matchesRawLanguageID(rawOriginal, lang, script, region) {
+				return rawOriginal, nil
+			}
+			return joinLanguageID(lang, script, region, variants), nil
+		}
+		if iter == 0 {
+			seen = map[string]bool{joinLanguageID(prevLang, prevScript, prevRegion, prevVariants): true}
 		}
 	}
 }
 
+func matchesRawLanguageID(raw, lang, script, region string) bool {
+	n := len(lang)
+	if script != "" {
+		n += 1 + len(script)
+	}
+	if region != "" {
+		n += 1 + len(region)
+	}
+	if len(raw) != n || !strings.HasPrefix(raw, lang) {
+		return false
+	}
+	pos := len(lang)
+	if script != "" {
+		if raw[pos] != '-' || raw[pos+1:pos+1+len(script)] != script {
+			return false
+		}
+		pos += 1 + len(script)
+	}
+	if region != "" {
+		if raw[pos] != '-' || raw[pos+1:pos+1+len(region)] != region {
+			return false
+		}
+	}
+	return true
+}
+
+func joinLanguageID(lang, script, region string, variants []string) string {
+	if len(variants) == 0 {
+		return Join(lang, script, region)
+	}
+	var buf [64]byte
+	out := append(buf[:0], lang...)
+	if script != "" {
+		out = append(out, '-')
+		out = append(out, script...)
+	}
+	if region != "" {
+		out = append(out, '-')
+		out = append(out, region...)
+	}
+	for _, v := range variants {
+		out = append(out, '-')
+		out = append(out, v...)
+	}
+	return string(out)
+}
+
 // CanonicalRegion retains unregistered, grammatical regions and resolves CLDR aliases.
 func CanonicalRegion(lang, script, region string, maximize SubtagMaximizer) string {
-	aliases := strings.Fields(territoryAlias[region])
-	if len(aliases) == 0 {
+	raw, ok := territoryAlias[region]
+	if !ok {
 		return region
 	}
+	first, rest, hasSpace := strings.Cut(raw, " ")
+	if !hasSpace {
+		return first
+	}
+	aliases := strings.Fields(raw)
 	if len(aliases) > 1 && maximize != nil {
 		_, _, likely, ok := maximize(lang, script, "")
 		if ok && slices.Contains(aliases, likely) {
 			return likely
 		}
 	}
+	_ = rest
 	return aliases[0]
 }

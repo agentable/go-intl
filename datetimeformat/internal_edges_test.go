@@ -215,10 +215,8 @@ func TestDateTimeFormatFallbackRangeParts(t *testing.T) {
 	start := []Part{{Type: PartHour, Value: "9"}}
 	end := []Part{{Type: PartHour, Value: "10"}}
 	format := DateTimeFormat{
-		pattern: selectedPattern{
-			rangeRecord: rangePatternRecord{
-				fallback: compileRangeFallbackProgram("{1} <- {0}"),
-			},
+		rangeRecord: rangePatternRecord{
+			fallback: compileRangeFallbackProgram("{1} <- {0}"),
 		},
 	}
 	got := format.fallbackRangeParts(start, end)
@@ -231,7 +229,7 @@ func TestDateTimeFormatFallbackRangeParts(t *testing.T) {
 		t.Fatalf("fallbackRangeParts(custom) = %#v, want %#v", got, want)
 	}
 
-	format.pattern.rangeRecord.fallback = compileRangeFallbackProgram("")
+	format.rangeRecord.fallback = compileRangeFallbackProgram("")
 	got = format.fallbackRangeParts(start, end)
 	if joined := joinRangePartValues(got); joined != "9 – 10" {
 		t.Fatalf("fallbackRangeParts(default) = %q, want 9 – 10", joined)

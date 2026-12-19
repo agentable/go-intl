@@ -51,8 +51,8 @@ func TestRunGeneratesListPatterns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read list/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package list", "const _data", "_listPatternBlob", "_listSupportedBlob") {
-		t.Fatalf("list/data.go missing expected const payload:\n%s", payload)
+	if !containsAll(string(payload), "package list", "//go:embed data.bin", "_data", "_listIndexBlob", "_listPatternBlob", "_listSupportedBlob") {
+		t.Fatalf("list/data.go missing expected embedded payload:\n%s", payload)
 	}
 	// The _data const is emitted in 64-byte chunks, so human-readable patterns can
 	// straddle a chunk boundary. Reconstruct the concatenated string literals

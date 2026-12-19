@@ -28,12 +28,14 @@ func TestUnitRoundTrip(t *testing.T) {
 	units := extract.ExtractUnits(input.source.Units, input.profile)
 
 	// Simple unit patterns.
-	for _, row := range unitPatternRows(units) {
-		loc := resolveKernelLocale(t, row.locale)
-		got := unit.UnitPattern(loc, row.unit, row.width, row.plural)
-		if got != row.pattern {
-			t.Errorf("UnitPattern(%q, %q, %q, %q) = %q, want %q",
-				row.locale, row.unit, row.width, row.plural, got, row.pattern)
+	for _, localeTag := range sortedLocaleKeys(units) {
+		loc := resolveKernelLocale(t, localeTag)
+		for _, row := range unitPatternRowsForLocale(units[localeTag]) {
+			got := unit.UnitPattern(loc, row.unit, row.width, row.plural)
+			if got != row.pattern {
+				t.Errorf("UnitPattern(%q, %q, %q, %q) = %q, want %q",
+					localeTag, row.unit, row.width, row.plural, got, row.pattern)
+			}
 		}
 	}
 
@@ -48,12 +50,14 @@ func TestUnitRoundTrip(t *testing.T) {
 	}
 
 	// Optional specialized per-unit patterns.
-	for _, row := range perUnitPatternRows(units) {
-		loc := resolveKernelLocale(t, row.locale)
-		got := unit.PerUnitPattern(loc, row.unit, row.width)
-		if got != row.pattern {
-			t.Errorf("PerUnitPattern(%q, %q, %q) = %q, want %q",
-				row.locale, row.unit, row.width, got, row.pattern)
+	for _, localeTag := range sortedLocaleKeys(units) {
+		loc := resolveKernelLocale(t, localeTag)
+		for _, row := range perUnitPatternRowsForLocale(units[localeTag]) {
+			got := unit.PerUnitPattern(loc, row.unit, row.width)
+			if got != row.pattern {
+				t.Errorf("PerUnitPattern(%q, %q, %q) = %q, want %q",
+					localeTag, row.unit, row.width, got, row.pattern)
+			}
 		}
 	}
 	missingPerUnit := 0
@@ -151,7 +155,6 @@ func TestUnitPatternKeyLayout(t *testing.T) {
 		got  int
 		want int
 	}{
-		{name: "locale shift", got: unitPatternLocaleShift, want: 16},
 		{name: "unit shift", got: unitPatternUnitShift, want: 8},
 		{name: "width shift", got: unitPatternWidthShift, want: 4},
 		{name: "unit id max", got: unitPatternUnitIDMax, want: 255},
@@ -164,16 +167,15 @@ func TestUnitPatternKeyLayout(t *testing.T) {
 		}
 	}
 
-	got, err := unitPatternKeyValue(
-		map[string]uint64{"en": 2},
+	got, err := localUnitPatternKey(
 		map[string]int{"meter": 7},
-		unitPatternRow{locale: "en", unit: "meter", width: "narrow", plural: "other"},
+		unitPatternRow{unit: "meter", width: "narrow", plural: "other"},
 	)
 	if err != nil {
-		t.Fatalf("unitPatternKeyValue() error = %v", err)
+		t.Fatalf("localUnitPatternKey() error = %v", err)
 	}
-	if want := uint32(0x00020724); got != want {
-		t.Fatalf("unitPatternKeyValue() = %#08x, want %#08x", got, want)
+	if want := uint32(0x00000724); got != want {
+		t.Fatalf("localUnitPatternKey() = %#08x, want %#08x", got, want)
 	}
 
 	compound, err := compoundUnitKeyValue(
@@ -187,16 +189,15 @@ func TestUnitPatternKeyLayout(t *testing.T) {
 		t.Fatalf("compoundUnitKeyValue() = %#08x, want %#08x", compound, want)
 	}
 
-	perUnit, err := perUnitPatternKeyValue(
-		map[string]uint64{"en": 2},
+	perUnit, err := localPerUnitPatternKey(
 		map[string]int{"meter": 7},
-		perUnitPatternRow{locale: "en", unit: "meter", width: "narrow"},
+		perUnitPatternRow{unit: "meter", width: "narrow"},
 	)
 	if err != nil {
-		t.Fatalf("perUnitPatternKeyValue() error = %v", err)
+		t.Fatalf("localPerUnitPatternKey() error = %v", err)
 	}
-	if want := uint32(0x00020720); perUnit != want {
-		t.Fatalf("perUnitPatternKeyValue() = %#08x, want %#08x", perUnit, want)
+	if want := uint32(0x00000720); perUnit != want {
+		t.Fatalf("localPerUnitPatternKey() = %#08x, want %#08x", perUnit, want)
 	}
 }
 

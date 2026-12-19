@@ -1,27 +1,14 @@
-// Hand-written decode layer for the displaynames domain. It expands
-// domain-private const blobs from data.go into per-locale styled-name maps,
-// behind per-kind sync.Once gates.
-//
-// Each display-name kind (language, territory, script, calendar, date-time
-// field) rides its own blob and its own Once, so querying one kind never decodes
-// the others. The language record additionally carries the locale pattern,
-// because the language accessor composes language-with-region names from it; that
-// composition also reads the territory map, so a language lookup may gate the
-// territory decode as well. That is a genuine data dependency between two blobs,
-// not a shared gate.
+// Hand-written decode layer for the displaynames domain. Each display-name kind
+// decodes lazily per locale tag via codec.LazyTagTable.
 
 package displaynames
 
 import (
-	"sync"
-
 	"github.com/agentable/go-intl/internal/cldr/codec"
 )
 
-// styledNames holds long/short/narrow code maps for one display-name kind.
 type styledNames struct{ long, short, narrow map[string]string }
 
-// Both display modes use the same names for bare languages.
 type languageRecord struct {
 	display         styledNames
 	localePattern   string
@@ -29,77 +16,39 @@ type languageRecord struct {
 }
 
 var (
-	languageOnce      sync.Once
-	languageByLocale  map[string]languageRecord
-	territoryOnce     sync.Once
-	territoryByLocale map[string]styledNames
-	variantOnce       sync.Once
-	variantByLocale   map[string]styledNames
-	scriptOnce        sync.Once
-	scriptByLocale    map[string]styledNames
-	calendarOnce      sync.Once
-	calendarByLocale  map[string]styledNames
-	fieldOnce         sync.Once
-	fieldByLocale     map[string]styledNames
+	languageByLocale = codec.NewLazyTagTable[languageRecord](
+		_dnLanguageIndexBlob, _dnLanguageBlob.Get, _data.Get, decodeLanguageRecord,
+	)
+	territoryByLocale = codec.NewLazyTagTable[styledNames](
+		_dnTerritoryIndexBlob, _dnTerritoryBlob.Get, _data.Get, decodeStyledNames,
+	)
+	variantByLocale = codec.NewLazyTagTable[styledNames](
+		_dnVariantIndexBlob, _dnVariantBlob.Get, _data.Get, decodeStyledNames,
+	)
+	scriptByLocale = codec.NewLazyTagTable[styledNames](
+		_dnScriptIndexBlob, _dnScriptBlob.Get, _data.Get, decodeStyledNames,
+	)
+	calendarByLocale = codec.NewLazyTagTable[styledNames](
+		_dnCalendarIndexBlob, _dnCalendarBlob.Get, _data.Get, decodeStyledNames,
+	)
+	fieldByLocale = codec.NewLazyTagTable[styledNames](
+		_dnDateTimeFieldIndexBlob, _dnDateTimeFieldBlob.Get, _data.Get, decodeStyledNames,
+	)
+	supported = codec.NewLazyInlineStrings(_dnSupportedBlob)
 )
 
-func languageData() map[string]languageRecord {
-	languageOnce.Do(loadLanguage)
-	return languageByLocale
-}
-
-func territoryData() map[string]styledNames {
-	territoryOnce.Do(loadTerritory)
-	return territoryByLocale
-}
-
-func variantData() map[string]styledNames { variantOnce.Do(loadVariant); return variantByLocale }
-
-func scriptData() map[string]styledNames {
-	scriptOnce.Do(loadScript)
-	return scriptByLocale
-}
-
-func calendarData() map[string]styledNames {
-	calendarOnce.Do(loadCalendar)
-	return calendarByLocale
-}
-
-func fieldData() map[string]styledNames {
-	fieldOnce.Do(loadField)
-	return fieldByLocale
-}
-
-func loadLanguage() {
-	r := codec.NewReader(_dnLanguageBlob)
-	languageByLocale = codec.StringRefKeyMap[languageRecord](&r, _data, decodeLanguageRecord)
-}
-
-func decodeLanguageRecord(r *codec.Reader) languageRecord {
+func decodeLanguageRecord(r *codec.Reader, pool string) languageRecord {
 	return languageRecord{
-		display:         decodeStyledNames(r),
-		localePattern:   r.StringRef(_data),
-		localeSeparator: r.StringRef(_data),
+		display:         decodeStyledNames(r, pool),
+		localePattern:   r.StringRef(pool),
+		localeSeparator: r.StringRef(pool),
 	}
 }
 
-func loadTerritory() { territoryByLocale = decodeStyledBlob(_dnTerritoryBlob) }
-func loadVariant()   { variantByLocale = decodeStyledBlob(_dnVariantBlob) }
-func loadScript()    { scriptByLocale = decodeStyledBlob(_dnScriptBlob) }
-func loadCalendar()  { calendarByLocale = decodeStyledBlob(_dnCalendarBlob) }
-func loadField()     { fieldByLocale = decodeStyledBlob(_dnDateTimeFieldBlob) }
-
-func decodeStyledBlob(blob string) map[string]styledNames {
-	r := codec.NewReader(blob)
-	return codec.StringRefKeyMap[styledNames](&r, _data, decodeStyledNames)
-}
-
-func decodeStyledNames(r *codec.Reader) styledNames {
+func decodeStyledNames(r *codec.Reader, pool string) styledNames {
 	return styledNames{
-		long:   r.StringRefMap(_data),
-		short:  r.StringRefMap(_data),
-		narrow: r.StringRefMap(_data),
+		long:   r.StringRefMap(pool),
+		short:  r.StringRefMap(pool),
+		narrow: r.StringRefMap(pool),
 	}
 }
-
-var supported = codec.NewLazyStrings(_dnSupportedBlob, _data)

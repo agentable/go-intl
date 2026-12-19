@@ -61,7 +61,13 @@ func canonicalLocation(name string) (string, *time.Location, error) {
 	return canonical, loc, nil
 }
 
+var cachedLocaltimeLink = sync.OnceValue(readLocaltimeLinkName)
+
 func localtimeLinkName() string {
+	return cachedLocaltimeLink()
+}
+
+func readLocaltimeLinkName() string {
 	link, err := os.Readlink("/etc/localtime")
 	if err != nil {
 		return ""

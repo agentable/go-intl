@@ -1,12 +1,5 @@
-// Hand-written decode layer for the date domain. It expands domain-private
-// const blobs from data.go into the calendar, day-period, and supported-index
-// records consumed by accessors.go. Gregorian records decode once per locale;
-// the other indexes and rules decode once per blob.
-//
-// Locale handle ownership: the date blobs pack the locale index assigned by the
-// cldr/locale kernel. Borrowing that handle keeps generated date data and
-// formatter locale resolution on one stable index space while the dependency
-// stays one-way (date -> cldr/locale).
+// Hand-written decode layer for the date domain. Gregorian records decode
+// directly into *Gregorian once per locale via codec.LazyLocaleTable.
 
 package date
 
@@ -18,20 +11,15 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-// Locale is the borrowed locale handle (see file header).
+// Locale is the borrowed locale handle.
 type Locale = cldrlocale.Locale
 
-// Undefined is the "und" sentinel locale, re-exported for callers that compare a
-// resolved handle against it.
+// Undefined is the "und" sentinel locale.
 const Undefined = cldrlocale.Undefined
 
-// dayPeriodNames carries the wide/abbreviated/narrow names of one flexible day
-// period.
 type dayPeriodNames struct{ Wide, Abbr, Narrow string }
 
-// DayPeriodRange is one resolved day-period rule: a half-open [From, To)
-// duration window (or a point window when From == To) tagged with its period
-// type.
+// DayPeriodRange is one resolved day-period rule.
 type DayPeriodRange struct {
 	From time.Duration
 	To   time.Duration
@@ -54,116 +42,96 @@ type Gregorian struct {
 	AppendItems                                                  map[string]string
 }
 
-// calendarNameKey indexes a CalendarNames entry by width and context.
-type calendarNameKey struct{ width, context string }
-
-// calendarNames holds the era/month/weekday/day-period name lists for one
-// width/context combination. Quarters are not stored: no accessor reads them.
-type calendarNames struct{ eras, months, weekdays, dayPeriods []string }
-
-// calendarData is the per-locale gregorian intermediate the accessors read.
-type calendarData struct {
-	names                            map[calendarNameKey]calendarNames
-	date, time, dateTime, dateTimeAt map[string]string
-	available, appendItems           map[string]string
-	intervalFallback                 string
-	intervals                        map[string]map[string]string
-}
-
-// calendarNameKeyOrder is the fixed serialization order of CalendarNames
-// entries written by tools/gen-cldr/codegen/date_encode.go.
-var calendarNameKeyOrder = [...]calendarNameKey{
-	{width: "wide", context: "format"},
-	{width: "abbreviated", context: "format"},
-	{width: "narrow", context: "format"},
-	{width: "wide", context: "stand-alone"},
-	{width: "abbreviated", context: "stand-alone"},
-	{width: "narrow", context: "stand-alone"},
-}
-
 var (
-	gregorianOnce sync.Once
-	gregorianData map[Locale]*calendarRecord
+	gregorianData = codec.NewLazyLocaleTable[Locale, *Gregorian](
+		_dateGregorianIndexBlob,
+		_dateGregorianBlob.Get,
+		_data.Get,
+		decodeGregorian,
+	)
 
 	dayPeriodOnce  sync.Once
 	dayPeriodRules map[Locale][]DayPeriodRange
 
 	calendarsOnce sync.Once
 	calendarIDs   []string
+
+	supported = codec.NewLazyInlineStrings(_dateSupportedBlob)
 )
 
-type calendarRecord struct {
-	once sync.Once
-	blob string
-	data calendarData
-}
-
-func loadGregorian() {
-	r := codec.NewReader(_dateGregorianIndexBlob)
-	gregorianData = codec.Uint16DeltaMap[Locale, *calendarRecord](&r, func(r *codec.Reader) *calendarRecord {
-		return &calendarRecord{blob: r.StringRef(_dateGregorianBlob)}
-	})
-}
-
-func decodeCalendar(r *codec.Reader) calendarData {
-	names := make(map[calendarNameKey]calendarNames, len(calendarNameKeyOrder))
-	for _, key := range calendarNameKeyOrder {
-		names[key] = calendarNames{
-			eras:       decodeStringSlice(r),
-			months:     decodeStringSlice(r),
-			weekdays:   decodeStringSlice(r),
-			dayPeriods: decodeStringSlice(r),
+func decodeGregorian(r *codec.Reader, pool string) *Gregorian {
+	g := new(Gregorian)
+	var dayPeriods [6][]string
+	for i := range 6 {
+		eras := r.StringRefSlice(pool)
+		months := r.StringRefSlice(pool)
+		weekdays := r.StringRefSlice(pool)
+		dayPeriods[i] = r.StringRefSlice(pool)
+		switch i {
+		case 0: // wide format
+			copy(g.Eras.Wide[:], eras)
+			copy(g.Months.Wide[:], months)
+			copy(g.Weekdays.Wide[:], weekdays)
+		case 1: // abbreviated format
+			copy(g.Eras.Abbr[:], eras)
+			copy(g.Months.Abbr[:], months)
+			copy(g.Weekdays.Abbr[:], weekdays)
+		case 2: // narrow format
+			copy(g.Eras.Narrow[:], eras)
+			copy(g.Months.Narrow[:], months)
+			copy(g.Weekdays.Narrow[:], weekdays)
+		case 3: // wide stand-alone
+			copy(g.Months.StandWide[:], months)
+			copy(g.Weekdays.StandWide[:], weekdays)
+		case 4: // abbreviated stand-alone
+			copy(g.Months.StandAbbr[:], months)
+			copy(g.Weekdays.StandAbbr[:], weekdays)
+		case 5: // narrow stand-alone
+			copy(g.Months.StandNarrow[:], months)
+			copy(g.Weekdays.StandNarrow[:], weekdays)
 		}
 	}
-	data := calendarData{names: names}
-	data.date = r.StringRefMap(_data)
-	data.time = r.StringRefMap(_data)
-	data.dateTime = r.StringRefMap(_data)
-	data.dateTimeAt = r.StringRefMap(_data)
-	data.available = r.StringRefMap(_data)
-	data.intervalFallback = r.StringRef(_data)
-	data.intervals = decodeIntervalSkeletons(r)
-	data.appendItems = r.StringRefMap(_data)
-	return data
+	g.DayPeriods.AM = dayPeriodNamesAt(dayPeriods[0], dayPeriods[1], dayPeriods[2], dayPeriodAMSlot)
+	g.DayPeriods.PM = dayPeriodNamesAt(dayPeriods[0], dayPeriods[1], dayPeriods[2], dayPeriodPMSlot)
+	g.DayPeriods.Flex = flexibleDayPeriodNames(dayPeriods[0], dayPeriods[1], dayPeriods[2])
+	g.DateFormats = decodeStyleSlots(r, pool)
+	g.TimeFormats = decodeStyleSlots(r, pool)
+	g.DateTimeFormats = decodeStyleSlots(r, pool)
+	g.DateTimeAtFormats = decodeStyleSlots(r, pool)
+	g.AvailableFormats = r.StringRefMap(pool)
+	g.IntervalFallback = r.StringRef(pool)
+	g.IntervalFormats = codec.StringRefKeyMap[map[string]string](r, pool, func(r *codec.Reader) map[string]string {
+		return r.StringRefMap(pool)
+	})
+	g.AppendItems = r.StringRefMap(pool)
+	return g
 }
 
-func decodeStringSlice(r *codec.Reader) []string {
-	out := r.StringRefSlice(_data)
-	if len(out) == 0 {
-		return nil
+func decodeStyleSlots(r *codec.Reader, pool string) [4]string {
+	var out [4]string
+	for i := range 4 {
+		out[i] = r.StringRef(pool)
 	}
 	return out
 }
 
-func decodeIntervalSkeletons(r *codec.Reader) map[string]map[string]string {
-	return codec.StringRefKeyMap[map[string]string](r, _data, decodeIntervalFields)
-}
-
-func decodeIntervalFields(r *codec.Reader) map[string]string {
-	return r.StringRefMap(_data)
-}
-
 func loadDayPeriods() {
-	r := codec.NewReader(_dateDayPeriodBlob)
-	dayPeriodRules = codec.Uint16DeltaMap[Locale, []DayPeriodRange](&r, decodeDayPeriodRules)
+	pool := _data.Get()
+	r := codec.NewReader(_dateDayPeriodBlob.Get())
+	dayPeriodRules = codec.Uint16DeltaMap[Locale, []DayPeriodRange](&r, func(r *codec.Reader) []DayPeriodRange {
+		rules := codec.CountedSlice[DayPeriodRange](r, func(r *codec.Reader) DayPeriodRange {
+			from := time.Duration(r.Uvarint())
+			to := time.Duration(r.Uvarint())
+			return DayPeriodRange{From: from, To: to, Type: r.StringRef(pool)}
+		})
+		if len(rules) == 0 {
+			return nil
+		}
+		return rules
+	})
 }
-
-func decodeDayPeriodRules(r *codec.Reader) []DayPeriodRange {
-	rules := codec.CountedSlice[DayPeriodRange](r, decodeDayPeriodRule)
-	if len(rules) == 0 {
-		return nil
-	}
-	return rules
-}
-
-func decodeDayPeriodRule(r *codec.Reader) DayPeriodRange {
-	from := time.Duration(r.Uvarint())
-	to := time.Duration(r.Uvarint())
-	return DayPeriodRange{From: from, To: to, Type: r.StringRef(_data)}
-}
-
-var supported = codec.NewLazyStrings(_dateSupportedBlob, _data)
 
 func loadCalendars() {
-	calendarIDs = codec.StringRefSlice(_dateCalendarBlob, _data)
+	r := codec.NewReader(_dateCalendarBlob)
+	calendarIDs = r.InlineStringSlice()
 }

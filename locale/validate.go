@@ -46,12 +46,6 @@ func expectedLocaleValue(name string) string {
 	}
 }
 
-func normalizeUnicodeTypeForKey(key string) func(string) (string, error) {
-	return func(value string) (string, error) {
-		return normalizeUnicodeType(key, value)
-	}
-}
-
 func normalizeUnicodeType(key, value string) (string, error) {
 	if value == "" {
 		return "", nil

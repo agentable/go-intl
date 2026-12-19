@@ -4,50 +4,58 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 )
 
-// encodeList renders the const-only payload for the list domain. It emits a
-// private _data string table plus two independent blobs, each prefixed by its
-// record count:
-//
-//   - _listPatternBlob:    per-locale list-pattern data (type -> style ->
-//     {pair, start, middle, end}). Locale indices are written as a sorted delta
-//     stream; the decoder rebuilds the runtime
-//     map[Locale]map[string]map[string]listPatternRefs.
-//   - _listSupportedBlob:  the list-supported locale tags in sorted-locale
-//     order, a narrow index so SupportedLocales never decodes the pattern blob.
-func encodeList(input RuntimeInput, table *StringTable) ([]byte, error) {
+var (
+	listTypeOrder  = [...]string{"conjunction", "disjunction", "unit"}
+	listStyleOrder = [...]string{"long", "short", "narrow"}
+)
+
+// encodeList renders the uncompressed embedded payload for the list domain with
+// per-locale deduplicated fixed [3][3] matrices and inline supported locales.
+// Keeping list uncompressed avoids pulling compress/flate into standalone
+// listformat binaries where flate code exceeds the 12 KB raw payload.
+func encodeList(input RuntimeInput, table *StringTable) (payloadOutput, error) {
 	data := input.ListPatterns
 	localeIndex := localeIndexMap(input.Locales)
 
-	var patterns blobEncoder
 	locales := sortedLocaleKeys(data)
-	if err := patterns.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
-		encodeListPatterns(&patterns, data[locale], table)
-	}); err != nil {
-		return nil, err
+	index, patterns, err := appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+		encodeListPatterns(e, data[locale], table)
+	})
+	if err != nil {
+		return payloadOutput{}, err
 	}
 
 	var supported blobEncoder
-	supported.appendStringRefSlice(locales, table)
+	supported.appendInlineStringSlice(locales)
 
-	return renderPayloadFile("list", table,
-		payloadBlob{"_listPatternBlob", patterns.bytes()},
-		payloadBlob{"_listSupportedBlob", supported.bytes()},
+	return renderPayloadFiles("list", table, false,
+		payloadBlob{name: "_listIndexBlob", bytes: index},
+		payloadBlob{name: "_listPatternBlob", bytes: patterns},
+		payloadBlob{name: "_listSupportedBlob", bytes: supported.bytes()},
 	)
 }
 
-// encodeListPatterns serializes one locale's list patterns: a sorted type map
-// whose values are sorted style maps of {pair, start, middle, end} pattern
-// strings. The decoder reads them back in this exact order.
 func encodeListPatterns(e *blobEncoder, values cldr.ListPatterns, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(styles map[string]cldr.ListPattern) {
-		appendStringRefKeyMap(e, styles, table, func(pattern cldr.ListPattern) {
-			appendListPattern(e, pattern, table)
-		})
-	})
+	var mask uint16
+	for ti, typ := range listTypeOrder {
+		styles := values[typ]
+		for si, style := range listStyleOrder {
+			if _, ok := styles[style]; ok {
+				mask |= 1 << (ti*len(listStyleOrder) + si)
+			}
+		}
+	}
+	e.appendUvarint(uint64(mask))
+	for ti, typ := range listTypeOrder {
+		styles := values[typ]
+		for si, style := range listStyleOrder {
+			if mask&(1<<(ti*len(listStyleOrder)+si)) != 0 {
+				appendListPattern(e, styles[style], table)
+			}
+		}
+	}
 }
 
-// appendListPattern owns the pair/start/middle/end wire order for one
-// (type, style) list-pattern payload row.
 func appendListPattern(e *blobEncoder, pattern cldr.ListPattern, table *StringTable) {
 	e.appendStringRef(table.Add(pattern.Pair))
 	e.appendStringRef(table.Add(pattern.Start))
