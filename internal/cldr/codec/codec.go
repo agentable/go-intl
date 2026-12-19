@@ -272,6 +272,36 @@ func InlineStringKeyMap[V any](r *Reader, decode func(*Reader) V) map[string]V {
 	return out
 }
 
+// IndexedStringMap reads a count-prefixed map whose keys are delta-coded
+// indices into keys and whose values are inline strings.
+func IndexedStringMap(r *Reader, keys []string) map[string]string {
+	count := r.Uvarint()
+	if count == 0 {
+		return nil
+	}
+	out := make(map[string]string, count)
+	d := Delta(r)
+	for range count {
+		out[keys[d.Next()]] = r.InlineString()
+	}
+	return out
+}
+
+// IndexedKeyMap reads a count-prefixed map whose keys are delta-coded indices
+// into keys and whose values are decoded by decode.
+func IndexedKeyMap[V any](r *Reader, keys []string, decode func(*Reader) V) map[string]V {
+	count := r.Uvarint()
+	if count == 0 {
+		return nil
+	}
+	out := make(map[string]V, count)
+	d := Delta(r)
+	for range count {
+		out[keys[d.Next()]] = decode(r)
+	}
+	return out
+}
+
 // LazyInlineStrings decodes an inline-string slice blob on first access without
 // touching a domain's compressed _data pool.
 type LazyInlineStrings struct {
@@ -298,13 +328,14 @@ type localeSlot[T any] struct {
 	once   sync.Once
 	off    uint32
 	len    uint32
+	chunk  uint16
 	loaded atomic.Bool
 	value  T
 }
 
 // LazyLocaleTable indexes per-locale payload spans in a dense slice keyed by
 // uint16 locale ID, decoding each locale at most once on first Get. Locales
-// sharing the exact same (offset, length) share one slot and decode only once.
+// sharing the exact same span share one slot and decode only once.
 type LazyLocaleTable[K ~uint16, T any] struct {
 	indexOnce   sync.Once
 	indexLoaded atomic.Bool
@@ -312,16 +343,29 @@ type LazyLocaleTable[K ~uint16, T any] struct {
 	getData     func() string
 	getPool     func() string
 	decode      func(r *Reader, pool string) T
+	getChunk    func(int) string
+	decodeChunk func(r *Reader) T
 	slots       []*localeSlot[T]
 }
 
-// NewLazyLocaleTable constructs a per-locale lazy table.
+// NewLazyLocaleTable constructs a per-locale lazy table backed by a single data
+// blob and shared string pool.
 func NewLazyLocaleTable[K ~uint16, T any](indexBlob string, getData, getPool func() string, decode func(r *Reader, pool string) T) *LazyLocaleTable[K, T] {
 	return &LazyLocaleTable[K, T]{
 		indexBlob: indexBlob,
 		getData:   getData,
 		getPool:   getPool,
 		decode:    decode,
+	}
+}
+
+// NewLazyChunkedLocaleTable constructs a per-locale lazy table backed by
+// self-contained inline-string compressed chunks.
+func NewLazyChunkedLocaleTable[K ~uint16, T any](indexBlob string, getChunk func(int) string, decode func(r *Reader) T) *LazyLocaleTable[K, T] {
+	return &LazyLocaleTable[K, T]{
+		indexBlob:   indexBlob,
+		getChunk:    getChunk,
+		decodeChunk: decode,
 	}
 }
 
@@ -333,30 +377,39 @@ func (t *LazyLocaleTable[K, T]) loadIndex() {
 		return
 	}
 	type entry struct {
-		loc uint16
-		off uint32
-		len uint32
+		loc   uint16
+		chunk uint16
+		off   uint32
+		len   uint32
 	}
+	chunked := t.getChunk != nil
 	entries := make([]entry, count)
 	keys := Delta(&r)
 	var maxLoc uint16
 	for i := range count {
 		loc := uint16(keys.Next() & 0xFFFF)
+		var chunk uint16
+		if chunked {
+			chunk = uint16(r.Uvarint() & 0xFFFF)
+		}
 		off := uint32(r.Uvarint() & 0xFFFFFFFF)
 		length := uint32(r.Uvarint() & 0xFFFFFFFF)
-		entries[i] = entry{loc: loc, off: off, len: length}
+		entries[i] = entry{loc: loc, chunk: chunk, off: off, len: length}
 		if loc > maxLoc {
 			maxLoc = loc
 		}
 	}
 	slots := make([]*localeSlot[T], int(maxLoc)+1)
-	type span struct{ off, len uint32 }
+	type span struct {
+		chunk    uint16
+		off, len uint32
+	}
 	shared := make(map[span]*localeSlot[T], count)
 	for _, e := range entries {
-		sp := span{off: e.off, len: e.len}
+		sp := span{chunk: e.chunk, off: e.off, len: e.len}
 		slot := shared[sp]
 		if slot == nil {
-			slot = &localeSlot[T]{off: e.off, len: e.len}
+			slot = &localeSlot[T]{chunk: e.chunk, off: e.off, len: e.len}
 			shared[sp] = slot
 		}
 		slots[e.loc] = slot
@@ -378,10 +431,16 @@ func (t *LazyLocaleTable[K, T]) Get(loc K) (T, bool) {
 		return zero, false
 	}
 	slot.once.Do(func() {
-		data := t.getData()
-		pool := t.getPool()
-		r := NewReader(data[slot.off : slot.off+slot.len])
-		slot.value = t.decode(&r, pool)
+		if t.getChunk != nil {
+			data := t.getChunk(int(slot.chunk))
+			r := NewReader(data[slot.off : slot.off+slot.len])
+			slot.value = t.decodeChunk(&r)
+		} else {
+			data := t.getData()
+			pool := t.getPool()
+			r := NewReader(data[slot.off : slot.off+slot.len])
+			slot.value = t.decode(&r, pool)
+		}
 		slot.loaded.Store(true)
 	})
 	return slot.value, true
@@ -431,7 +490,7 @@ func (t *LazyLocaleTable[K, T]) Keys() []K {
 }
 
 // LazyTagTable indexes per-locale-tag payload spans and decodes each tag at
-// most once on first Get. Tags sharing the same (offset, length) share one slot.
+// most once on first Get. Tags sharing the same span share one slot.
 type LazyTagTable[T any] struct {
 	indexOnce   sync.Once
 	indexLoaded atomic.Bool
@@ -439,10 +498,13 @@ type LazyTagTable[T any] struct {
 	getData     func() string
 	getPool     func() string
 	decode      func(r *Reader, pool string) T
+	getChunk    func(int) string
+	decodeChunk func(r *Reader) T
 	slots       map[string]*localeSlot[T]
 }
 
-// NewLazyTagTable constructs a per-tag lazy table.
+// NewLazyTagTable constructs a per-tag lazy table backed by a single data blob
+// and shared string pool.
 func NewLazyTagTable[T any](indexBlob string, getData, getPool func() string, decode func(r *Reader, pool string) T) *LazyTagTable[T] {
 	return &LazyTagTable[T]{
 		indexBlob: indexBlob,
@@ -452,21 +514,39 @@ func NewLazyTagTable[T any](indexBlob string, getData, getPool func() string, de
 	}
 }
 
+// NewLazyChunkedTagTable constructs a per-tag lazy table backed by
+// self-contained inline-string compressed chunks.
+func NewLazyChunkedTagTable[T any](indexBlob string, getChunk func(int) string, decode func(r *Reader) T) *LazyTagTable[T] {
+	return &LazyTagTable[T]{
+		indexBlob:   indexBlob,
+		getChunk:    getChunk,
+		decodeChunk: decode,
+	}
+}
+
 func (t *LazyTagTable[T]) loadIndex() {
 	defer t.indexLoaded.Store(true)
 	r := NewReader(t.indexBlob)
 	count := r.Uvarint()
 	slots := make(map[string]*localeSlot[T], count)
-	type span struct{ off, len uint32 }
+	type span struct {
+		chunk    uint16
+		off, len uint32
+	}
+	chunked := t.getChunk != nil
 	shared := make(map[span]*localeSlot[T], count)
 	for range count {
 		tag := r.InlineString()
+		var chunk uint16
+		if chunked {
+			chunk = uint16(r.Uvarint() & 0xFFFF)
+		}
 		off := uint32(r.Uvarint() & 0xFFFFFFFF)
 		length := uint32(r.Uvarint() & 0xFFFFFFFF)
-		sp := span{off: off, len: length}
+		sp := span{chunk: chunk, off: off, len: length}
 		slot := shared[sp]
 		if slot == nil {
-			slot = &localeSlot[T]{off: off, len: length}
+			slot = &localeSlot[T]{chunk: chunk, off: off, len: length}
 			shared[sp] = slot
 		}
 		slots[tag] = slot
@@ -483,10 +563,16 @@ func (t *LazyTagTable[T]) Get(tag string) (T, bool) {
 		return zero, false
 	}
 	slot.once.Do(func() {
-		data := t.getData()
-		pool := t.getPool()
-		r := NewReader(data[slot.off : slot.off+slot.len])
-		slot.value = t.decode(&r, pool)
+		if t.getChunk != nil {
+			data := t.getChunk(int(slot.chunk))
+			r := NewReader(data[slot.off : slot.off+slot.len])
+			slot.value = t.decodeChunk(&r)
+		} else {
+			data := t.getData()
+			pool := t.getPool()
+			r := NewReader(data[slot.off : slot.off+slot.len])
+			slot.value = t.decode(&r, pool)
+		}
 		slot.loaded.Store(true)
 	})
 	return slot.value, true

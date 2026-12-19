@@ -125,6 +125,36 @@ func appendInlineStringKeyMap[V any](e *blobEncoder, values map[string]V, encode
 	}
 }
 
+// appendIndexedStringMap writes a count-prefixed map whose sorted keys are
+// delta-coded indices into keyIndex and whose values are inline strings.
+func appendIndexedStringMap(e *blobEncoder, values map[string]string, keyIndex map[string]uint64) {
+	appendIndexedKeyMap(e, values, keyIndex, func(value string) {
+		e.appendInlineString(value)
+	})
+}
+
+// appendIndexedKeyMap writes a count-prefixed map whose sorted keys are
+// delta-coded indices into keyIndex and whose values are written by encode.
+func appendIndexedKeyMap[V any](e *blobEncoder, values map[string]V, keyIndex map[string]uint64, encode func(V)) {
+	keys := slices.Sorted(maps.Keys(values))
+	e.appendUvarint(uint64(len(keys)))
+	var prev uint64
+	for _, key := range keys {
+		idx := keyIndex[key]
+		e.appendUvarint(idx - prev)
+		prev = idx
+		encode(values[key])
+	}
+}
+
+func keyIndexMap(sortedKeys []string) map[string]uint64 {
+	m := make(map[string]uint64, len(sortedKeys))
+	for i, k := range sortedKeys {
+		m[k] = uint64(i)
+	}
+	return m
+}
+
 // appendDeduplicatedLocaleBlobs encodes one independent record per locale into
 // a shared data blob (deduplicating byte-identical locales) and writes the
 // sorted locale-delta index blob of (offset, length) spans.
@@ -172,6 +202,105 @@ func appendDeduplicatedTagBlobs(tags []string, encodeOne func(e *blobEncoder, ta
 		index.appendStringRef(ref)
 	}
 	return index.bytes(), data.bytes()
+}
+
+// chunkTargetRawSize keeps each uncompressed chunk near raw-flate's sliding
+// window while packing multiple sibling locales together once keys are
+// delta-indexed.
+const chunkTargetRawSize = 48 * 1024
+
+type chunkSpan struct {
+	chunk uint16
+	off   uint32
+	len   uint32
+}
+
+type chunkBuilder struct {
+	chunks [][]byte
+	cur    []byte
+	seen   map[string]chunkSpan
+}
+
+func newChunkBuilder(capHint int) *chunkBuilder {
+	return &chunkBuilder{seen: make(map[string]chunkSpan, capHint)}
+}
+
+func (cb *chunkBuilder) add(raw []byte) chunkSpan {
+	if sp, ok := cb.seen[string(raw)]; ok {
+		return sp
+	}
+	if len(cb.cur) > 0 && len(cb.cur)+len(raw) > chunkTargetRawSize {
+		cb.chunks = append(cb.chunks, cb.cur)
+		cb.cur = nil
+	}
+	sp := chunkSpan{
+		chunk: uint16(len(cb.chunks)),
+		off:   uint32(len(cb.cur)),
+		len:   uint32(len(raw)),
+	}
+	cb.cur = append(cb.cur, raw...)
+	cb.seen[string(raw)] = sp
+	return sp
+}
+
+func (cb *chunkBuilder) pack() ([]byte, error) {
+	if len(cb.cur) > 0 {
+		cb.chunks = append(cb.chunks, cb.cur)
+		cb.cur = nil
+	}
+	var out blobEncoder
+	out.appendUvarint(uint64(len(cb.chunks)))
+	for _, chunk := range cb.chunks {
+		comp, err := compressFlate(chunk)
+		if err != nil {
+			return nil, err
+		}
+		out.appendUvarint(uint64(len(chunk)))
+		out.appendUvarint(uint64(len(comp)))
+		out.buf = append(out.buf, comp...)
+	}
+	return out.bytes(), nil
+}
+
+func appendChunkedLocaleBlobs(locales []string, localeIndex map[string]uint64, encodeOne func(e *blobEncoder, locale string)) (indexBytes, chunksBytes []byte, err error) {
+	var index blobEncoder
+	cb := newChunkBuilder(len(locales))
+	err = index.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
+		var rec blobEncoder
+		encodeOne(&rec, locale)
+		sp := cb.add(rec.bytes())
+		index.appendUvarint(uint64(sp.chunk))
+		index.appendUvarint(uint64(sp.off))
+		index.appendUvarint(uint64(sp.len))
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	chunksBytes, err = cb.pack()
+	if err != nil {
+		return nil, nil, err
+	}
+	return index.bytes(), chunksBytes, nil
+}
+
+func appendChunkedTagBlobs(tags []string, encodeOne func(e *blobEncoder, tag string)) (indexBytes, chunksBytes []byte, err error) {
+	var index blobEncoder
+	cb := newChunkBuilder(len(tags))
+	index.appendUvarint(uint64(len(tags)))
+	for _, tag := range tags {
+		var rec blobEncoder
+		encodeOne(&rec, tag)
+		sp := cb.add(rec.bytes())
+		index.appendInlineString(tag)
+		index.appendUvarint(uint64(sp.chunk))
+		index.appendUvarint(uint64(sp.off))
+		index.appendUvarint(uint64(sp.len))
+	}
+	chunksBytes, err = cb.pack()
+	if err != nil {
+		return nil, nil, err
+	}
+	return index.bytes(), chunksBytes, nil
 }
 
 // appendStringRefKeyMap writes a count-prefixed, key-sorted map whose keys are

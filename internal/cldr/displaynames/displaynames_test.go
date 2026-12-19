@@ -24,7 +24,8 @@ func TestSupportedLocalesDoesNotDecodeNameBlobs(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales,
-		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
+		testcontract.LoadProbe{Name: "language chunks", Loaded: _dnLanguageBlob.Loaded},
+		testcontract.LoadProbe{Name: "territory chunks", Loaded: _dnTerritoryBlob.Loaded},
 		testcontract.LoadProbe{Name: "language blob", Loaded: languageByLocale.Loaded},
 		testcontract.LoadProbe{Name: "territory blob", Loaded: territoryByLocale.Loaded},
 		testcontract.LoadProbe{Name: "script blob", Loaded: scriptByLocale.Loaded},

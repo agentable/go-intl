@@ -219,8 +219,9 @@ func containsAll(s string, needles ...string) bool {
 }
 
 var (
-	flateSlicePattern = regexp.MustCompile(`flateblob\.New\(_payload\[(\d+):(\d+)\],\s*(\d+)\)`)
-	rawSlicePattern   = regexp.MustCompile(`=\s*_payload\[(\d+):(\d+)\]`)
+	flateSlicePattern   = regexp.MustCompile(`flateblob\.New\(_payload\[(\d+):(\d+)\],\s*(\d+)\)`)
+	chunkedSlicePattern = regexp.MustCompile(`flateblob\.NewChunked\(_payload\[(\d+):(\d+)\]\)`)
+	rawSlicePattern     = regexp.MustCompile(`=\s*_payload\[(\d+):(\d+)\]`)
 )
 
 func readGeneratedStringTable(t *testing.T, dataGoPath string) string {
@@ -245,6 +246,38 @@ func readGeneratedStringTable(t *testing.T, dataGoPath string) string {
 			t.Fatalf("inflate %s[%d:%d]: %v", binPath, start, end, err)
 		}
 		out.Write(raw)
+	}
+	for _, m := range chunkedSlicePattern.FindAllStringSubmatch(string(goSrc), -1) {
+		start, _ := strconv.Atoi(m[1])
+		end, _ := strconv.Atoi(m[2])
+		chunked := binData[start:end]
+		pos := 0
+		readVarint := func() int {
+			var x uint64
+			var shift uint
+			for {
+				b := chunked[pos]
+				pos++
+				x |= uint64(b&0x7f) << shift
+				if b < 0x80 {
+					return int(x)
+				}
+				shift += 7
+			}
+		}
+		count := readVarint()
+		for range count {
+			_ = readVarint() // rawLen
+			compLen := readVarint()
+			zr := flate.NewReader(bytes.NewReader(chunked[pos : pos+compLen]))
+			raw, err := io.ReadAll(zr)
+			_ = zr.Close()
+			if err != nil {
+				t.Fatalf("inflate chunk %s[%d:%d]: %v", binPath, start, end, err)
+			}
+			out.Write(raw)
+			pos += compLen
+		}
 	}
 	for _, m := range rawSlicePattern.FindAllStringSubmatch(string(goSrc), -1) {
 		start, _ := strconv.Atoi(m[1])

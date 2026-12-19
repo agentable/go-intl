@@ -3,6 +3,7 @@ package relativetimeformat
 import (
 	"fmt"
 	"math"
+	"sync"
 
 	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
 	"github.com/agentable/go-intl/internal/decimal"
@@ -95,6 +96,27 @@ var fallbackCategories = [...]pluralrules.Category{
 	pluralrules.Two,
 	pluralrules.Few,
 	pluralrules.Many,
+}
+
+type compiledFieldsKey struct {
+	loc   cldrrelativetime.Locale
+	style Style
+}
+
+var compiledFieldsCache sync.Map // map[compiledFieldsKey]*[len(units)]compiledField
+
+func cachedCompiledFields(loc cldrrelativetime.Locale, style Style) (*[len(units)]compiledField, error) {
+	key := compiledFieldsKey{loc: loc, style: style}
+	if cached, ok := compiledFieldsCache.Load(key); ok {
+		return cached.(*[len(units)]compiledField), nil
+	}
+	compiled, err := compileFieldsForLocale(loc, style)
+	if err != nil {
+		return nil, err
+	}
+	ptr := &compiled
+	actual, _ := compiledFieldsCache.LoadOrStore(key, ptr)
+	return actual.(*[len(units)]compiledField), nil
 }
 
 func compileFieldsForLocale(loc cldrrelativetime.Locale, style Style) ([len(units)]compiledField, error) {

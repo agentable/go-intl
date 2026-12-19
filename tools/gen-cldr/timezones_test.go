@@ -52,7 +52,7 @@ func TestRunGeneratesTimezoneDomain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read timezone/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package timezone", "//go:embed data.bin", "_data",
+	if !containsAll(string(payload), "package timezone", "//go:embed data.bin", "_tzKeyBlob",
 		"_tzMetazonePeriodBlob", "_tzNamesIndexBlob", "_tzNamesBlob", "_tzFormatsBlob") || containsAll(string(payload), "_tzSupportedBlob") {
 		t.Fatalf("timezone/data.go missing expected embedded payload:\n%s", payload)
 	}

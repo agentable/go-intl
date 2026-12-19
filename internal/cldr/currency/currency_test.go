@@ -26,7 +26,7 @@ func TestSupportedCodesDoesNotDecodeOtherBlobs(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedCodes", SupportedCodes,
-		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
+		testcontract.LoadProbe{Name: "names chunks", Loaded: _currencyNamesBlob.Loaded},
 		testcontract.LoadProbe{Name: "fraction blob", Loaded: func() bool { return fractions != nil }},
 		testcontract.LoadProbe{Name: "names blob", Loaded: namesByLocale.Loaded},
 		testcontract.LoadProbe{Name: "format blob", Loaded: func() bool { return formats != nil }},
@@ -56,6 +56,15 @@ func TestCurrencyNamesDecodeOnlyRequestedLocales(t *testing.T) {
 		if decoded != i+1 {
 			t.Fatalf("decoded %d currency locales after %s, want %d", decoded, tag, i+1)
 		}
+	}
+	loadedChunks := 0
+	for i := range _currencyNamesBlob.ChunkCount() {
+		if _currencyNamesBlob.ChunkLoaded(i) {
+			loadedChunks++
+		}
+	}
+	if loadedChunks == 0 || loadedChunks >= _currencyNamesBlob.ChunkCount() {
+		t.Fatalf("loaded %d of %d currency chunks for 2 locales, want partial chunk inflation", loadedChunks, _currencyNamesBlob.ChunkCount())
 	}
 }
 

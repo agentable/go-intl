@@ -15,18 +15,18 @@ import (
 var _payload string
 
 var (
-	_data                     = flateblob.New(_payload[4:387906], 1080588)
-	_dnLanguageIndexBlob      = _payload[387906:388642]
-	_dnLanguageBlob           = flateblob.New(_payload[388642:598368], 341528)
-	_dnTerritoryIndexBlob     = _payload[598368:599093]
-	_dnTerritoryBlob          = flateblob.New(_payload[599093:695207], 177832)
-	_dnScriptIndexBlob        = _payload[695207:695910]
-	_dnScriptBlob             = flateblob.New(_payload[695910:742317], 79850)
-	_dnVariantIndexBlob       = _payload[742317:742904]
-	_dnVariantBlob            = flateblob.New(_payload[742904:754635], 19009)
-	_dnCalendarIndexBlob      = _payload[754635:755278]
-	_dnCalendarBlob           = flateblob.New(_payload[755278:761626], 11013)
-	_dnDateTimeFieldIndexBlob = _payload[761626:762303]
-	_dnDateTimeFieldBlob      = flateblob.New(_payload[762303:769802], 27334)
-	_dnSupportedBlob          = _payload[769802:770114]
+	_dnKeyBlob                = flateblob.New(_payload[4:3936], 5760)
+	_dnLanguageIndexBlob      = _payload[3936:4708]
+	_dnLanguageBlob           = flateblob.NewChunked(_payload[4708:281320])
+	_dnTerritoryIndexBlob     = _payload[281320:282099]
+	_dnTerritoryBlob          = flateblob.NewChunked(_payload[282099:450785])
+	_dnScriptIndexBlob        = _payload[450785:451564]
+	_dnScriptBlob             = flateblob.NewChunked(_payload[451564:530087])
+	_dnVariantIndexBlob       = _payload[530087:530794]
+	_dnVariantBlob            = flateblob.NewChunked(_payload[530794:557594])
+	_dnCalendarIndexBlob      = _payload[557594:558371]
+	_dnCalendarBlob           = flateblob.NewChunked(_payload[558371:573399])
+	_dnDateTimeFieldIndexBlob = _payload[573399:574179]
+	_dnDateTimeFieldBlob      = flateblob.NewChunked(_payload[574179:585851])
+	_dnSupportedBlob          = _payload[585851:586163]
 )

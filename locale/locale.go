@@ -1,8 +1,6 @@
 package locale
 
 import (
-	"strings"
-
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
 )
@@ -20,21 +18,27 @@ type extensions struct {
 }
 
 func Parse(s string) (Locale, error) {
-	canonical, err := localeid.ParseTag(s, cldrlocale.MaximizeSubtags)
+	canonical, withoutUnicode, attrs, keywords, err := localeid.ParseTagWithUnicode(s, cldrlocale.MaximizeSubtags)
 	if err != nil {
 		return Locale{}, invalidLocaleValue("languageTag", s, err)
 	}
 	canonicalStr := canonical.String()
-	if !strings.Contains(canonicalStr, "-u-") {
+	if len(attrs) == 0 && len(keywords) == 0 {
 		return Locale{tag: canonical, canonical: canonicalStr}, nil
 	}
-	base, unicodeExtension, err := localeid.SplitUnicodeExtension(canonicalStr)
-	if err != nil {
-		return Locale{}, invalidLocaleValue("languageTag", s, err)
+	for i := range keywords {
+		if keywords[i].Value == "true" {
+			keywords[i].Value = ""
+		}
 	}
-	loc := Locale{tag: localeid.Tag(base), canonical: canonicalStr}
-	loc.readExtensions(unicodeExtension)
-	return loc, nil
+	return Locale{
+		tag: withoutUnicode,
+		ext: extensions{
+			attributes: attrs,
+			keywords:   keywords,
+		},
+		canonical: canonicalStr,
+	}, nil
 }
 
 func New(tag string, opts Options) (Locale, error) {

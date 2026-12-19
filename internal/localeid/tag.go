@@ -116,9 +116,8 @@ func (t Tag) String() string {
 
 // ParseLanguageID accepts only a Unicode language identifier without extensions.
 func ParseLanguageID(s string, maximize SubtagMaximizer) (Tag, error) {
-	lower := asciiLower(s)
 	var partsBuf [16]string
-	parts := splitDash(partsBuf[:0], lower)
+	parts := splitDash(partsBuf[:0], s)
 	if unicodeLanguageIDLength(parts) != len(parts) {
 		return "", ErrInvalidLanguageTag
 	}
@@ -128,23 +127,38 @@ func ParseLanguageID(s string, maximize SubtagMaximizer) (Tag, error) {
 
 // ParseTag validates syntax before canonicalization can erase duplicate subtags.
 func ParseTag(s string, maximize SubtagMaximizer) (Tag, error) {
-	lower := asciiLower(s)
+	canonical, _, _, _, err := ParseTagWithUnicode(s, maximize)
+	return canonical, err
+}
+
+// ParseTagWithUnicode parses and canonicalizes a Unicode locale tag in a single
+// pass, returning the full canonical tag, the tag with any -u- extension
+// stripped, and the parsed Unicode extension attributes and keywords (already
+// owned by the caller).
+func ParseTagWithUnicode(s string, maximize SubtagMaximizer) (canonical, withoutUnicode Tag, attrs []string, keywords []UnicodeKeyword, err error) {
 	var partsBuf [16]string
-	parts := splitDash(partsBuf[:0], lower)
+	parts := splitDash(partsBuf[:0], s)
 	n := unicodeLanguageIDLength(parts)
 	if n == 0 {
-		return "", ErrInvalidLanguageTag
+		return "", "", nil, nil, ErrInvalidLanguageTag
 	}
-	origBase := ""
-	if n == len(parts) {
-		origBase = s
+	origBase := s
+	if n < len(parts) {
+		baseEnd := 0
+		for i := range n {
+			if i > 0 {
+				baseEnd++
+			}
+			baseEnd += len(parts[i])
+		}
+		origBase = s[:baseEnd]
 	}
 	base, err := canonicalLanguageID(parts[:n], origBase, maximize)
 	if err != nil {
-		return "", err
+		return "", "", nil, nil, err
 	}
 	if n == len(parts) {
-		return Tag(base), nil
+		return Tag(base), Tag(base), nil, nil, nil
 	}
 	type extEntry struct {
 		key   byte
@@ -154,58 +168,74 @@ func ParseTag(s string, maximize SubtagMaximizer) (Tag, error) {
 	exts := extBuf[:0]
 	var seenMask uint64
 	var privateUse string
+	var uExt UnicodeExtension
+	hasUnicode := false
 	hasPrivate := false
 	for i := n; i < len(parts); {
-		key := parts[i]
+		rawKey := parts[i]
 		i++
-		if len(key) != 1 || !asciiAlnum(key) {
-			return "", ErrInvalidLanguageTag
+		if len(rawKey) != 1 || !asciiAlnum(rawKey) {
+			return "", "", nil, nil, ErrInvalidLanguageTag
 		}
-		bit := singletonBit(key[0])
+		keyByte := asciiLowerByte(rawKey[0])
+		bit := singletonBit(keyByte)
 		if seenMask&bit != 0 {
-			return "", ErrInvalidLanguageTag
+			return "", "", nil, nil, ErrInvalidLanguageTag
 		}
 		seenMask |= bit
 		start := i
-		if key == "x" {
+		if keyByte == 'x' {
 			for ; i < len(parts); i++ {
 				if len(parts[i]) < 1 || len(parts[i]) > 8 || !asciiAlnum(parts[i]) {
-					return "", ErrInvalidLanguageTag
+					return "", "", nil, nil, ErrInvalidLanguageTag
 				}
 			}
 		} else {
 			for i < len(parts) && len(parts[i]) != 1 {
 				if len(parts[i]) < 2 || len(parts[i]) > 8 || !asciiAlnum(parts[i]) {
-					return "", ErrInvalidLanguageTag
+					return "", "", nil, nil, ErrInvalidLanguageTag
 				}
 				i++
 			}
 		}
 		if start == i {
-			return "", ErrInvalidLanguageTag
+			return "", "", nil, nil, ErrInvalidLanguageTag
 		}
 		var value string
-		switch key {
-		case "u":
-			ext, err := parseUnicodeExtensionParts(parts[start:i])
+		switch keyByte {
+		case 'u':
+			uExt, err = parseUnicodeExtensionParts(parts[start:i])
 			if err != nil {
-				return "", err
+				return "", "", nil, nil, err
+			}
+			hasUnicode = true
+			if len(exts) == 0 && i == len(parts) {
+				// Fast path: -u- is the sole extension.
+				var outBuf [128]byte
+				out := append(outBuf[:0], base...)
+				out = append(out, '-', 'u', '-')
+				out = uExt.appendJoined(out)
+				if string(out) == s {
+					return Tag(s), Tag(base), uExt.attributes, uExt.keywords, nil
+				}
+				return Tag(out), Tag(base), uExt.attributes, uExt.keywords, nil
 			}
 			var uBuf [64]byte
-			value = string(ext.appendJoined(uBuf[:0]))
-		case "t":
+			value = string(uExt.appendJoined(uBuf[:0]))
+		case 't':
 			value, err = canonicalTransformed(parts[start:i], maximize)
 			if err != nil {
-				return "", err
+				return "", "", nil, nil, err
 			}
 		default:
-			value = strings.Join(parts[start:i], "-")
+			var jBuf [64]byte
+			value = joinLowerSubtags(jBuf[:0], parts[start:i])
 		}
-		if key == "x" {
+		if keyByte == 'x' {
 			privateUse = value
 			hasPrivate = true
 		} else {
-			exts = append(exts, extEntry{key: key[0], value: value})
+			exts = append(exts, extEntry{key: keyByte, value: value})
 		}
 	}
 	if len(exts) > 1 {
@@ -223,7 +253,27 @@ func ParseTag(s string, maximize SubtagMaximizer) (Tag, error) {
 		out = append(out, '-', 'x', '-')
 		out = append(out, privateUse...)
 	}
-	return Tag(out), nil
+	canonicalTag := Tag(out)
+	if string(out) == s {
+		canonicalTag = Tag(s)
+	}
+	if !hasUnicode {
+		return canonicalTag, canonicalTag, nil, nil, nil
+	}
+	var baseBuf [128]byte
+	without := append(baseBuf[:0], base...)
+	for _, e := range exts {
+		if e.key == 'u' {
+			continue
+		}
+		without = append(without, '-', e.key, '-')
+		without = append(without, e.value...)
+	}
+	if hasPrivate {
+		without = append(without, '-', 'x', '-')
+		without = append(without, privateUse...)
+	}
+	return canonicalTag, Tag(without), uExt.attributes, uExt.keywords, nil
 }
 
 func splitDash(dst []string, s string) []string {
@@ -260,7 +310,7 @@ func canonicalTransformed(parts []string, maximize SubtagMaximizer) (string, err
 	}
 	fields := map[string]string{}
 	for i < len(parts) {
-		key := parts[i]
+		key := asciiLower(parts[i])
 		if !IsTransformedKey(key) {
 			return "", ErrInvalidLanguageTag
 		}
@@ -273,7 +323,8 @@ func canonicalTransformed(parts []string, maximize SubtagMaximizer) (string, err
 			return "", ErrInvalidLanguageTag
 		}
 		if _, ok := fields[key]; !ok {
-			fields[key] = canonicalUnicodeTypeAlias("t:"+key, strings.Join(parts[start:i], "-"))
+			var jBuf [64]byte
+			fields[key] = canonicalUnicodeTypeAlias("t:"+key, joinLowerSubtags(jBuf[:0], parts[start:i]))
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
@@ -283,6 +334,18 @@ func canonicalTransformed(parts []string, maximize SubtagMaximizer) (string, err
 		return "", ErrInvalidLanguageTag
 	}
 	return strings.Join(out, "-"), nil
+}
+
+func joinLowerSubtags(dst []byte, parts []string) string {
+	for i, part := range parts {
+		if i > 0 {
+			dst = append(dst, '-')
+		}
+		for j := range len(part) {
+			dst = append(dst, asciiLowerByte(part[j]))
+		}
+	}
+	return string(dst)
 }
 
 func Parts(tag Tag) (lang, script, region string) {
@@ -371,7 +434,7 @@ func ReplaceLanguageID(tag Tag, lang, script, region string, variants []string, 
 }
 
 func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaximizer) (string, error) {
-	lang := parts[0]
+	lang := asciiLower(parts[0])
 	var script, region string
 	idx := 1
 	if idx < len(parts) && IsUnicodeScriptSubtag(parts[idx]) {
@@ -384,7 +447,10 @@ func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaxi
 	}
 	var variants []string
 	if idx < len(parts) {
-		variants = slices.Clone(parts[idx:])
+		variants = make([]string, len(parts)-idx)
+		for i := range variants {
+			variants[i] = asciiLower(parts[idx+i])
+		}
 	}
 	var seen map[string]bool
 	for iter := 0; ; iter++ {

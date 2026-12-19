@@ -10,7 +10,6 @@ import (
 func TestAppendMetazoneNames(t *testing.T) {
 	t.Parallel()
 
-	table := NewStringTable()
 	var e blobEncoder
 	appendMetazoneNames(&e, cldr.MetazoneNames{
 		LongGeneric:   "a",
@@ -19,9 +18,17 @@ func TestAppendMetazoneNames(t *testing.T) {
 		ShortGeneric:  "dddd",
 		ShortStandard: "eeeee",
 		ShortDaylight: "ffffff",
-	}, table)
+	})
 
-	assertBytesEqual(t, "appendMetazoneNames() bytes", e.bytes(), []byte{0x3f, 0, 1, 1, 2, 3, 3, 6, 4, 10, 5, 15, 6})
+	assertBytesEqual(t, "appendMetazoneNames() bytes", e.bytes(), []byte{
+		0x3f,
+		1, 'a',
+		2, 'b', 'b',
+		3, 'c', 'c', 'c',
+		4, 'd', 'd', 'd', 'd',
+		5, 'e', 'e', 'e', 'e', 'e',
+		6, 'f', 'f', 'f', 'f', 'f', 'f',
+	})
 }
 
 func TestMetazoneNameLocalesOwnsNameLocaleUnion(t *testing.T) {

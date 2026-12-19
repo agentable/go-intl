@@ -92,7 +92,7 @@ func lookupInLocale(tag, kind, style, languageDisplay, code string, fallbackCode
 		}
 		dialect := languageDisplay != "standard"
 		if dialect {
-			if value, ok := resolveStyled(rec.display, style, code); ok {
+			if value, ok := resolveLanguageStyledWithFallback(tag, style, code); ok {
 				return value, true
 			}
 		}
@@ -128,10 +128,21 @@ func resolveStyledWithFallback(byLocale *codec.LazyTagTable[styledNames], tag, s
 	return "", false
 }
 
+func resolveLanguageStyledWithFallback(tag, style, code string) (string, bool) {
+	for t := tag; t != ""; t = parentTag(t) {
+		if rec, ok := languageByLocale.Get(t); ok {
+			if value, found := resolveStyled(rec.display, style, code); found {
+				return value, true
+			}
+		}
+	}
+	return "", false
+}
+
 func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode, dialect bool) (string, bool) {
 	var partsBuf [8]string
 	parts := splitDashInto(partsBuf[:0], code)
-	base, ok := resolveStyled(rec.display, style, parts[0])
+	base, ok := resolveLanguageStyledWithFallback(tag, style, parts[0])
 	if !ok {
 		if !fallbackCode {
 			return "", false
@@ -152,20 +163,20 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 	// A dialect row may consume the script and/or region. A standard name
 	// deliberately starts from the bare language and composes every component.
 	if dialect && script != "" && region != "" {
-		if value, found := resolveStyled(rec.display, style, parts[0]+"-"+script+"-"+region); found {
+		if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script+"-"+region); found {
 			base = value
 			script = ""
 			region = ""
 		}
 	}
 	if dialect && script != "" {
-		if value, found := resolveStyled(rec.display, style, parts[0]+"-"+script); found {
+		if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script); found {
 			base = value
 			script = ""
 		}
 	}
 	if dialect && region != "" {
-		if value, found := resolveStyled(rec.display, style, parts[0]+"-"+region); found {
+		if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+region); found {
 			base = value
 			region = ""
 		}

@@ -644,3 +644,15 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 		})
 	}
 }
+
+func rangePartsText(parts []RangePart) string {
+	var out strings.Builder
+	for _, part := range parts {
+		out.WriteString(part.Value)
+	}
+	return out.String()
+}
+
+func numberRangeSeparator(startParts []Part, sign string) string {
+	return string(appendRangeSeparator(nil, startParts, sign))
+}

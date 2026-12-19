@@ -13,6 +13,17 @@ func BenchmarkLocale_Parse(b *testing.B) {
 	}
 }
 
+func BenchmarkLocale_ParseSimple(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		loc, err := Parse("en-US")
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = loc
+	}
+}
+
 func BenchmarkLocale_New(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {

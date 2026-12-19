@@ -53,7 +53,7 @@ func TestRunGeneratesNumbersAndCurrencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read currency/data.go: %v", err)
 	}
-	if !containsAll(string(currency), "package currency", "//go:embed data.bin", "_data", "_currencyFractionBlob", "_currencyNamesIndexBlob", "_currencyNamesBlob", "_currencySupportedBlob") {
+	if !containsAll(string(currency), "package currency", "//go:embed data.bin", "_currencyFractionBlob", "_currencyNamesIndexBlob", "_currencyNamesBlob", "_currencySupportedBlob") {
 		t.Fatalf("currency/data.go missing expected generated content:\n%s", currency)
 	}
 	// Search the decoded const payload so a chunk boundary cannot split a name.

@@ -7,20 +7,6 @@ import (
 	"github.com/agentable/go-intl/internal/localeid"
 )
 
-func (l *Locale) readExtensions(ext localeid.UnicodeExtension) {
-	l.ext.attributes = ext.Attributes()
-	keywords := ext.Keywords()
-	if len(keywords) == 0 {
-		return
-	}
-	for i := range keywords {
-		if keywords[i].Value == "true" {
-			keywords[i].Value = ""
-		}
-	}
-	l.ext.keywords = keywords
-}
-
 func (e extensions) empty() bool {
 	return len(e.attributes) == 0 && len(e.keywords) == 0
 }

@@ -15,10 +15,10 @@ import (
 var _payload string
 
 var (
-	_data                 = flateblob.New(_payload[4:230806], 1057723)
-	_tzDisplayKeyBlob     = _payload[230806:231508]
-	_tzMetazonePeriodBlob = flateblob.New(_payload[231508:236277], 15072)
-	_tzNamesIndexBlob     = _payload[236277:236786]
-	_tzNamesBlob          = flateblob.New(_payload[236786:455129], 306218)
-	_tzFormatsBlob        = _payload[455129:458717]
+	_tzKeyBlob            = flateblob.New(_payload[4:3400], 7992)
+	_tzDisplayKeyBlob     = _payload[3400:4102]
+	_tzMetazonePeriodBlob = flateblob.New(_payload[4102:11296], 26780)
+	_tzNamesIndexBlob     = _payload[11296:11850]
+	_tzNamesBlob          = flateblob.NewChunked(_payload[11850:337153])
+	_tzFormatsBlob        = _payload[337153:340741]
 )

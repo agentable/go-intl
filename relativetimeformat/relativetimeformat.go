@@ -13,7 +13,7 @@ type RelativeTimeFormat struct {
 	resolved ResolvedOptions
 	number   *numberformat.NumberFormat
 	plural   *pluralrules.PluralRules
-	fields   [len(units)]compiledField
+	fields   *[len(units)]compiledField
 }
 
 func New(locales locale.List, opts Options) (*RelativeTimeFormat, error) {
@@ -51,9 +51,8 @@ func New(locales locale.List, opts Options) (*RelativeTimeFormat, error) {
 			err,
 		)
 	}
-	// FieldFor returns read-only maps; compileFields only copies patterns and
-	// retains read-only references to literal maps.
-	fields, err := compileFieldsForLocale(cldrLoc, Style(cfg.style))
+	// Cached compiled fields are immutable and shared across identical (cldrLoc, style) pairs.
+	fields, err := cachedCompiledFields(cldrLoc, Style(cfg.style))
 	if err != nil {
 		return nil, fmt.Errorf("relative-time data locale %s: %w", resolvedLocale.String(), err)
 	}

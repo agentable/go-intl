@@ -20,14 +20,13 @@ func TestAppendCurrencyFraction(t *testing.T) {
 func TestAppendCurrencyNames(t *testing.T) {
 	t.Parallel()
 
-	table := NewStringTable()
 	var e blobEncoder
 	appendCurrencyNames(&e, cldr.CurrencyNames{
 		Display:   map[string]string{"one": "a"},
 		Canonical: "bb",
 		Symbol:    "ccc",
 		Narrow:    "dddd",
-	}, table)
+	})
 
-	assertBytesEqual(t, "appendCurrencyNames() bytes", e.bytes(), []byte{0x0f, 0x02, 0, 1, 1, 2, 3, 3, 6, 4})
+	assertBytesEqual(t, "appendCurrencyNames() bytes", e.bytes(), []byte{0x0f, 0x02, 1, 'a', 2, 'b', 'b', 3, 'c', 'c', 'c', 4, 'd', 'd', 'd', 'd'})
 }

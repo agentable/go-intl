@@ -841,3 +841,51 @@ func TestLazyTagTableConcurrent(t *testing.T) {
 		t.Fatalf("decodeCalls = %d, want 1", got)
 	}
 }
+
+func TestIndexedMapsAndChunkedTables(t *testing.T) {
+	t.Parallel()
+
+	keys := []string{"EUR", "JPY", "USD"}
+	var mapBlob []byte
+	mapBlob = appendUvarint(mapBlob, 2)
+	mapBlob = appendUvarint(mapBlob, 0) // EUR
+	mapBlob = appendInlineString(mapBlob, "Euro")
+	mapBlob = appendUvarint(mapBlob, 2) // USD (delta +2)
+	mapBlob = appendInlineString(mapBlob, "US Dollar")
+
+	r := NewReader(string(mapBlob))
+	gotMap := IndexedStringMap(&r, keys)
+	wantMap := map[string]string{"EUR": "Euro", "USD": "US Dollar"}
+	if !maps.Equal(gotMap, wantMap) || !r.Done() {
+		t.Fatalf("IndexedStringMap() = %v (done=%v), want %v", gotMap, r.Done(), wantMap)
+	}
+
+	chunks := []string{
+		string(appendInlineString(nil, "chunk0-val")),
+		string(appendInlineString(nil, "chunk1-val")),
+	}
+	var idx []byte
+	idx = appendUvarint(idx, 2)
+	// loc 1 -> chunk 0
+	idx = appendUvarint(idx, 1)
+	idx = appendUvarint(idx, 0)
+	idx = appendUvarint(idx, 0)
+	idx = appendUvarint(idx, uint64(len(chunks[0])))
+	// loc 4 -> chunk 1
+	idx = appendUvarint(idx, 3)
+	idx = appendUvarint(idx, 1)
+	idx = appendUvarint(idx, 0)
+	idx = appendUvarint(idx, uint64(len(chunks[1])))
+
+	tbl := NewLazyChunkedLocaleTable[uint16, string](
+		string(idx),
+		func(i int) string { return chunks[i] },
+		func(r *Reader) string { return r.InlineString() },
+	)
+	if v, ok := tbl.Get(4); !ok || v != "chunk1-val" {
+		t.Fatalf("chunked Get(4) = (%q, %v), want (chunk1-val, true)", v, ok)
+	}
+	if tbl.Decoded(1) || !tbl.Decoded(4) {
+		t.Fatalf("unexpected decoded state: loc1=%v loc4=%v", tbl.Decoded(1), tbl.Decoded(4))
+	}
+}

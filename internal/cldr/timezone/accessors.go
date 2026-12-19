@@ -126,19 +126,35 @@ func displayNameKind(form TimeZoneName, isDST bool) zoneNameKind {
 }
 
 func zoneSpecificName(loc Locale, zone string, kind zoneNameKind) string {
-	rec, ok := namesByLocale.Get(loc)
-	if !ok || rec.timeZone == nil {
-		return ""
+	for {
+		rec, ok := namesByLocale.Get(loc)
+		if !ok {
+			return ""
+		}
+		if data, found := rec.timeZone[zone]; found {
+			return timeZoneNameValue(data, kind)
+		}
+		if rec.parentFlags&tzParentZone == 0 {
+			return ""
+		}
+		loc = rec.parent
 	}
-	return timeZoneNameValue(rec.timeZone[zone], kind)
 }
 
 func metazoneName(loc Locale, metazone string, kind zoneNameKind) string {
-	rec, ok := namesByLocale.Get(loc)
-	if !ok || rec.metazone == nil {
-		return ""
+	for {
+		rec, ok := namesByLocale.Get(loc)
+		if !ok {
+			return ""
+		}
+		if data, found := rec.metazone[metazone]; found {
+			return timeZoneNameValue(data, kind)
+		}
+		if rec.parentFlags&tzParentMetazone == 0 {
+			return ""
+		}
+		loc = rec.parent
 	}
-	return timeZoneNameValue(rec.metazone[metazone], kind)
 }
 
 func timeZoneNameValue(data metazoneNames, kind zoneNameKind) string {
@@ -159,11 +175,19 @@ func timeZoneNameValue(data metazoneNames, kind zoneNameKind) string {
 }
 
 func exemplarCity(loc Locale, zone string) string {
-	rec, ok := namesByLocale.Get(loc)
-	if !ok || rec.cities == nil {
-		return ""
+	for {
+		rec, ok := namesByLocale.Get(loc)
+		if !ok {
+			return ""
+		}
+		if city, found := rec.cities[zone]; found {
+			return city
+		}
+		if rec.parentFlags&tzParentCity == 0 {
+			return ""
+		}
+		loc = rec.parent
 	}
-	return rec.cities[zone]
 }
 
 // timeZoneFormats resolves a locale's GMT/hour offset and location formats,

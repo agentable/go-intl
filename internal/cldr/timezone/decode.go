@@ -28,20 +28,32 @@ type timeZoneFormatRefs struct {
 	gmtFormat, gmtZeroFormat, hourFormat, regionFormat string
 }
 
+const (
+	tzParentMetazone uint8 = 1 << 0
+	tzParentZone     uint8 = 1 << 1
+	tzParentCity     uint8 = 1 << 2
+)
+
 type localizedNamesRecord struct {
-	metazone map[string]metazoneNames
-	timeZone map[string]metazoneNames
-	cities   map[string]string
+	parentFlags uint8
+	parent      Locale
+	metazone    map[string]metazoneNames
+	timeZone    map[string]metazoneNames
+	cities      map[string]string
 }
 
 var (
+	sharedKeys = sync.OnceValue(func() []string {
+		r := codec.NewReader(_tzKeyBlob.Get())
+		return r.InlineStringSlice()
+	})
+
 	metazonePeriodOnce sync.Once
 	zoneToMetazones    map[string][]metazonePeriod
 
-	namesByLocale = codec.NewLazyLocaleTable[Locale, localizedNamesRecord](
+	namesByLocale = codec.NewLazyChunkedLocaleTable[Locale, localizedNamesRecord](
 		_tzNamesIndexBlob,
-		_tzNamesBlob.Get,
-		_data.Get,
+		_tzNamesBlob.Chunk,
 		decodeLocalizedNamesRecord,
 	)
 
@@ -55,12 +67,11 @@ var (
 )
 
 func loadMetazonePeriods() {
-	pool := _data.Get()
 	r := codec.NewReader(_tzMetazonePeriodBlob.Get())
-	zoneToMetazones = codec.StringRefKeyMap[[]metazonePeriod](&r, pool, func(r *codec.Reader) []metazonePeriod {
+	zoneToMetazones = codec.InlineStringKeyMap[[]metazonePeriod](&r, func(r *codec.Reader) []metazonePeriod {
 		return codec.CountedSlice[metazonePeriod](r, func(r *codec.Reader) metazonePeriod {
 			return metazonePeriod{
-				metazone: r.StringRef(pool),
+				metazone: r.InlineString(),
 				start:    r.Zigzag(),
 				end:      r.Zigzag(),
 			}
@@ -68,40 +79,46 @@ func loadMetazonePeriods() {
 	})
 }
 
-func decodeLocalizedNamesRecord(r *codec.Reader, pool string) localizedNamesRecord {
+func decodeLocalizedNamesRecord(r *codec.Reader) localizedNamesRecord {
+	flags := r.Byte()
+	var parent Locale
+	if flags != 0 {
+		parent = Locale(r.Uvarint() & 0xFFFF)
+	}
+	keys := sharedKeys()
 	return localizedNamesRecord{
-		metazone: decodeMetazoneNameMap(r, pool),
-		timeZone: decodeMetazoneNameMap(r, pool),
-		cities:   r.StringRefMap(pool),
+		parentFlags: flags,
+		parent:      parent,
+		metazone:    decodeMetazoneNameMap(r, keys),
+		timeZone:    decodeMetazoneNameMap(r, keys),
+		cities:      codec.IndexedStringMap(r, keys),
 	}
 }
 
-func decodeMetazoneNameMap(r *codec.Reader, pool string) map[string]metazoneNames {
-	return codec.StringRefKeyMap[metazoneNames](r, pool, func(r *codec.Reader) metazoneNames {
-		return decodeMetazoneNames(r, pool)
-	})
+func decodeMetazoneNameMap(r *codec.Reader, keys []string) map[string]metazoneNames {
+	return codec.IndexedKeyMap[metazoneNames](r, keys, decodeMetazoneNames)
 }
 
-func decodeMetazoneNames(r *codec.Reader, pool string) metazoneNames {
+func decodeMetazoneNames(r *codec.Reader) metazoneNames {
 	mask := r.Byte()
 	var out metazoneNames
 	if mask&(1<<0) != 0 {
-		out.longGeneric = r.StringRef(pool)
+		out.longGeneric = r.InlineString()
 	}
 	if mask&(1<<1) != 0 {
-		out.longStandard = r.StringRef(pool)
+		out.longStandard = r.InlineString()
 	}
 	if mask&(1<<2) != 0 {
-		out.longDaylight = r.StringRef(pool)
+		out.longDaylight = r.InlineString()
 	}
 	if mask&(1<<3) != 0 {
-		out.shortGeneric = r.StringRef(pool)
+		out.shortGeneric = r.InlineString()
 	}
 	if mask&(1<<4) != 0 {
-		out.shortStandard = r.StringRef(pool)
+		out.shortStandard = r.InlineString()
 	}
 	if mask&(1<<5) != 0 {
-		out.shortDaylight = r.StringRef(pool)
+		out.shortDaylight = r.InlineString()
 	}
 	return out
 }

@@ -9,9 +9,10 @@ import (
 const binaryPayloadMagic = "GICL"
 
 type payloadBlob struct {
-	name  string
-	bytes []byte
-	flate bool
+	name    string
+	bytes   []byte
+	flate   bool
+	chunked bool
 }
 
 type payloadOutput struct {
@@ -36,7 +37,9 @@ func compressFlate(raw []byte) ([]byte, error) {
 
 func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ...payloadBlob) (payloadOutput, error) {
 	all := make([]payloadBlob, 0, 1+len(blobs))
-	all = append(all, payloadBlob{name: "_data", bytes: table.Bytes(), flate: dataFlate})
+	if table != nil {
+		all = append(all, payloadBlob{name: "_data", bytes: table.Bytes(), flate: dataFlate})
+	}
 	all = append(all, blobs...)
 
 	var bin bytes.Buffer
@@ -44,7 +47,7 @@ func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ..
 
 	usesCodec := false
 	for _, blob := range all {
-		if blob.flate {
+		if blob.flate || blob.chunked {
 			usesCodec = true
 			break
 		}
@@ -61,7 +64,12 @@ func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ..
 
 	for _, blob := range all {
 		start := bin.Len()
-		if blob.flate {
+		switch {
+		case blob.chunked:
+			bin.Write(blob.bytes)
+			end := bin.Len()
+			fmt.Fprintf(&b, "\t%s = flateblob.NewChunked(_payload[%d:%d])\n", blob.name, start, end)
+		case blob.flate:
 			compressed, err := compressFlate(blob.bytes)
 			if err != nil {
 				return payloadOutput{}, fmt.Errorf("compress %s.%s: %w", pkg, blob.name, err)
@@ -69,7 +77,7 @@ func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ..
 			bin.Write(compressed)
 			end := bin.Len()
 			fmt.Fprintf(&b, "\t%s = flateblob.New(_payload[%d:%d], %d)\n", blob.name, start, end, len(blob.bytes))
-		} else {
+		default:
 			bin.Write(blob.bytes)
 			end := bin.Len()
 			fmt.Fprintf(&b, "\t%s = _payload[%d:%d]\n", blob.name, start, end)

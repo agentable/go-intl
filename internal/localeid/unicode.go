@@ -245,7 +245,7 @@ func unicodeLanguageIDLength(parts []string) int {
 	varStart := i
 	for ; i < len(parts) && IsUnicodeVariantSubtag(parts[i]); i++ {
 		for j := varStart; j < i; j++ {
-			if parts[j] == parts[i] {
+			if asciiEqualFold(parts[j], parts[i]) {
 				return 0
 			}
 		}
@@ -417,10 +417,25 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 		attributes = append(attributes, parts[i])
 		i++
 	}
+	if len(attributes) > 0 {
+		attributes = uniqueSorted(attributes)
+	}
 
-	var keywords []UnicodeKeyword
+	if i == len(parts) {
+		return UnicodeExtension{attributes: attributes}, nil
+	}
+
+	// Count keys first so keywords slice allocates once at exact capacity.
+	keyCount := 0
+	for j := i; j < len(parts); j++ {
+		if len(parts[j]) == 2 {
+			keyCount++
+		}
+	}
+	keywords := make([]UnicodeKeyword, 0, keyCount)
+	sorted := true
 	for i < len(parts) {
-		key := parts[i]
+		key := asciiLower(parts[i])
 		if !IsUnicodeKey(key) {
 			return UnicodeExtension{}, ErrInvalidUnicodeExtension
 		}
@@ -432,9 +447,54 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 			}
 			i++
 		}
-		keywords = append(keywords, UnicodeKeyword{Key: key, Value: strings.Join(parts[start:i], "-")})
+		duplicate := false
+		for j := range keywords {
+			if keywords[j].Key == key {
+				duplicate = true
+				break
+			}
+		}
+		if duplicate {
+			continue
+		}
+		var value string
+		switch i - start {
+		case 0:
+		case 1:
+			value = asciiLower(parts[start])
+		default:
+			var jBuf [64]byte
+			value = joinLowerSubtags(jBuf[:0], parts[start:i])
+		}
+		if value != "" {
+			value = canonicalUnicodeTypeValue(key, value)
+		}
+		if len(keywords) > 0 && keywords[len(keywords)-1].Key > key {
+			sorted = false
+		}
+		keywords = append(keywords, UnicodeKeyword{Key: key, Value: value})
 	}
-	return NewUnicodeExtension(attributes, keywords), nil
+	if !sorted {
+		slices.SortFunc(keywords, func(a, b UnicodeKeyword) int {
+			return strings.Compare(a.Key, b.Key)
+		})
+	}
+	return UnicodeExtension{attributes: attributes, keywords: keywords}, nil
+}
+
+// canonicalUnicodeTypeValue applies CLDR type and subdivision aliases to an
+// already-validated, lowercased (key, value) pair.
+func canonicalUnicodeTypeValue(key, value string) string {
+	value = canonicalUnicodeTypeAlias(key, value)
+	if key == "rg" || key == "sd" {
+		if replacement, ok := subdivisionAlias[value]; ok {
+			value, _, _ = strings.Cut(strings.ToLower(replacement), " ")
+			if len(value) == 2 {
+				value += "zzzz"
+			}
+		}
+	}
+	return value
 }
 
 func uniqueSorted(values []string) []string {
@@ -480,6 +540,25 @@ func canonicalUnicodeTypeAlias(key, value string) string {
 
 func isUnicodeExtensionSubtag(s string) bool {
 	return len(s) >= 3 && len(s) <= 8 && asciiAlnum(s)
+}
+
+func asciiLowerByte(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		if asciiLowerByte(a[i]) != asciiLowerByte(b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func asciiLower(s string) string {

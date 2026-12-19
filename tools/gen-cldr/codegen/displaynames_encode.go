@@ -2,59 +2,147 @@ package codegen
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 )
 
 // encodeDisplayNames renders the embedded payload for the displaynames domain
-// with per-locale lazy tag tables, deduplicated byte records, parent-identical
-// delta stripping on non-language kinds, and inline supported-locale strings.
-func encodeDisplayNames(input RuntimeInput, table *StringTable) (payloadOutput, error) {
+// with per-locale lazy chunked tag tables, deduplicated byte records, inline
+// strings (eliminating the monolithic _data pool), parent-identical delta
+// stripping on all six kinds, and inline supported-locale strings.
+func encodeDisplayNames(input RuntimeInput, _ *StringTable) (payloadOutput, error) {
 	data := input.DisplayNames
 	locales := sortedLocaleKeys(data)
+	allKeys := collectDisplayNameKeys(data)
+	keyIndex := keyIndexMap(allKeys)
 
-	langIndex, langData := appendDeduplicatedTagBlobs(locales, func(e *blobEncoder, tag string) {
-		encodeLanguageDisplayNames(e, data[tag], table)
+	var keyBlob blobEncoder
+	keyBlob.appendInlineStringSlice(allKeys)
+
+	langIndex, langData, err := appendChunkedTagBlobs(locales, func(e *blobEncoder, tag string) {
+		cur := data[tag]
+		langs := cur.Languages
+		if parentTag, ok := immediateParentIn(tag, data); ok && styledNamesIsSuperset(langs, data[parentTag].Languages) {
+			langs = stripParentIdenticalStyledNames(langs, data[parentTag].Languages)
+		}
+		encodeIndexedStyledNames(e, langs, keyIndex)
+		e.appendInlineString(cur.LocalePattern)
+		e.appendInlineString(cur.LocaleSeparator)
 	})
+	if err != nil {
+		return payloadOutput{}, err
+	}
 
-	territoryIndex, territoryData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Territories })
-	variantIndex, variantData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Variants })
-	scriptIndex, scriptData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Scripts })
-	calendarIndex, calendarData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.Calendars })
-	fieldIndex, fieldData := encodeStyledLocalesDelta(locales, data, table, func(d cldr.DisplayNames) cldr.StyledNames { return d.DateTimeFields })
+	territoryIndex, territoryData, err := encodeStyledLocalesDelta(locales, data, keyIndex, func(d cldr.DisplayNames) cldr.StyledNames { return d.Territories })
+	if err != nil {
+		return payloadOutput{}, err
+	}
+	variantIndex, variantData, err := encodeStyledLocalesDelta(locales, data, keyIndex, func(d cldr.DisplayNames) cldr.StyledNames { return d.Variants })
+	if err != nil {
+		return payloadOutput{}, err
+	}
+	scriptIndex, scriptData, err := encodeStyledLocalesDelta(locales, data, keyIndex, func(d cldr.DisplayNames) cldr.StyledNames { return d.Scripts })
+	if err != nil {
+		return payloadOutput{}, err
+	}
+	calendarIndex, calendarData, err := encodeStyledLocalesDelta(locales, data, keyIndex, func(d cldr.DisplayNames) cldr.StyledNames { return d.Calendars })
+	if err != nil {
+		return payloadOutput{}, err
+	}
+	fieldIndex, fieldData, err := encodeStyledLocalesDelta(locales, data, keyIndex, func(d cldr.DisplayNames) cldr.StyledNames { return d.DateTimeFields })
+	if err != nil {
+		return payloadOutput{}, err
+	}
 
 	var supported blobEncoder
 	supported.appendInlineStringSlice(locales)
 
-	return renderPayloadFiles("displaynames", table, true,
+	return renderPayloadFiles("displaynames", nil, false,
+		payloadBlob{name: "_dnKeyBlob", bytes: keyBlob.bytes(), flate: true},
 		payloadBlob{name: "_dnLanguageIndexBlob", bytes: langIndex},
-		payloadBlob{name: "_dnLanguageBlob", bytes: langData, flate: true},
+		payloadBlob{name: "_dnLanguageBlob", bytes: langData, chunked: true},
 		payloadBlob{name: "_dnTerritoryIndexBlob", bytes: territoryIndex},
-		payloadBlob{name: "_dnTerritoryBlob", bytes: territoryData, flate: true},
+		payloadBlob{name: "_dnTerritoryBlob", bytes: territoryData, chunked: true},
 		payloadBlob{name: "_dnScriptIndexBlob", bytes: scriptIndex},
-		payloadBlob{name: "_dnScriptBlob", bytes: scriptData, flate: true},
+		payloadBlob{name: "_dnScriptBlob", bytes: scriptData, chunked: true},
 		payloadBlob{name: "_dnVariantIndexBlob", bytes: variantIndex},
-		payloadBlob{name: "_dnVariantBlob", bytes: variantData, flate: true},
+		payloadBlob{name: "_dnVariantBlob", bytes: variantData, chunked: true},
 		payloadBlob{name: "_dnCalendarIndexBlob", bytes: calendarIndex},
-		payloadBlob{name: "_dnCalendarBlob", bytes: calendarData, flate: true},
+		payloadBlob{name: "_dnCalendarBlob", bytes: calendarData, chunked: true},
 		payloadBlob{name: "_dnDateTimeFieldIndexBlob", bytes: fieldIndex},
-		payloadBlob{name: "_dnDateTimeFieldBlob", bytes: fieldData, flate: true},
+		payloadBlob{name: "_dnDateTimeFieldBlob", bytes: fieldData, chunked: true},
 		payloadBlob{name: "_dnSupportedBlob", bytes: supported.bytes()},
 	)
 }
 
-func encodeStyledLocalesDelta(locales []string, data map[string]cldr.DisplayNames, table *StringTable, pick func(cldr.DisplayNames) cldr.StyledNames) ([]byte, []byte) {
-	return appendDeduplicatedTagBlobs(locales, func(e *blobEncoder, tag string) {
+func collectDisplayNameKeys(data map[string]cldr.DisplayNames) []string {
+	seen := make(map[string]struct{}, 1500)
+	addStyled := func(s cldr.StyledNames) {
+		for k := range s.Long {
+			seen[k] = struct{}{}
+		}
+		for k := range s.Short {
+			seen[k] = struct{}{}
+		}
+		for k := range s.Narrow {
+			seen[k] = struct{}{}
+		}
+	}
+	for _, d := range data {
+		addStyled(d.Languages)
+		addStyled(d.Territories)
+		addStyled(d.Variants)
+		addStyled(d.Scripts)
+		addStyled(d.Calendars)
+		addStyled(d.DateTimeFields)
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+func encodeStyledLocalesDelta(locales []string, data map[string]cldr.DisplayNames, keyIndex map[string]uint64, pick func(cldr.DisplayNames) cldr.StyledNames) ([]byte, []byte, error) {
+	return appendChunkedTagBlobs(locales, func(e *blobEncoder, tag string) {
 		cur := pick(data[tag])
 		if parentTag, ok := immediateParentIn(tag, data); ok {
 			cur = stripParentIdenticalStyledNames(cur, pick(data[parentTag]))
 		}
-		encodeStyledNames(e, cur, table)
+		encodeIndexedStyledNames(e, cur, keyIndex)
 	})
 }
 
-func immediateParentIn(tag string, data map[string]cldr.DisplayNames) (string, bool) {
+func styledNamesIsSuperset(child, parent cldr.StyledNames) bool {
+	for code := range parent.Long {
+		if _, ok := child.Long[code]; !ok {
+			if _, ok := child.Short[code]; !ok {
+				if _, ok := child.Narrow[code]; !ok {
+					return false
+				}
+			}
+		}
+	}
+	for code := range parent.Short {
+		if _, ok := child.Short[code]; !ok {
+			if _, ok := child.Long[code]; !ok {
+				if _, ok := child.Narrow[code]; !ok {
+					return false
+				}
+			}
+		}
+	}
+	for code := range parent.Narrow {
+		if _, ok := child.Narrow[code]; !ok {
+			if _, ok := child.Short[code]; !ok {
+				if _, ok := child.Long[code]; !ok {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func immediateParentIn[V any](tag string, data map[string]V) (string, bool) {
 	for {
 		parent, _, found := strings.CutLast(tag, "-")
 		if !found {
@@ -118,14 +206,8 @@ func stripParentIdenticalStyledNames(child, parent cldr.StyledNames) cldr.Styled
 	return out
 }
 
-func encodeLanguageDisplayNames(e *blobEncoder, d cldr.DisplayNames, table *StringTable) {
-	encodeStyledNames(e, d.Languages, table)
-	e.appendStringRef(table.Add(d.LocalePattern))
-	e.appendStringRef(table.Add(d.LocaleSeparator))
-}
-
-func encodeStyledNames(e *blobEncoder, s cldr.StyledNames, table *StringTable) {
-	e.appendStringRefMap(s.Long, table)
-	e.appendStringRefMap(s.Short, table)
-	e.appendStringRefMap(s.Narrow, table)
+func encodeIndexedStyledNames(e *blobEncoder, s cldr.StyledNames, keyIndex map[string]uint64) {
+	appendIndexedStringMap(e, s.Long, keyIndex)
+	appendIndexedStringMap(e, s.Short, keyIndex)
+	appendIndexedStringMap(e, s.Narrow, keyIndex)
 }

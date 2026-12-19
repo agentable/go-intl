@@ -70,11 +70,19 @@ func SupportedCodes() []string {
 }
 
 func localeNames(loc Locale, code string) currencyNames {
-	codes, ok := namesByLocale.Get(loc)
-	if !ok {
-		return currencyNames{}
+	for {
+		rec, ok := namesByLocale.Get(loc)
+		if !ok {
+			return currencyNames{}
+		}
+		if names, found := rec.codes[code]; found {
+			return names
+		}
+		if !rec.hasParent {
+			return currencyNames{}
+		}
+		loc = rec.parent
 	}
-	return codes[code]
 }
 
 func pluralIndex(plural string) int {

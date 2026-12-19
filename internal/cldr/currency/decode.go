@@ -33,14 +33,24 @@ type currencyNames struct {
 	canonical, symbol, narrow string
 }
 
+type localeCurrencyRecord struct {
+	hasParent bool
+	parent    Locale
+	codes     map[string]currencyNames
+}
+
 var (
 	fractionOnce sync.Once
 	fractions    map[string]Data
 
-	namesByLocale = codec.NewLazyLocaleTable[Locale, map[string]currencyNames](
+	sharedCodes = sync.OnceValue(func() []string {
+		r := codec.NewReader(_currencySupportedBlob)
+		return r.InlineStringSlice()
+	})
+
+	namesByLocale = codec.NewLazyChunkedLocaleTable[Locale, localeCurrencyRecord](
 		_currencyNamesIndexBlob,
-		_currencyNamesBlob.Get,
-		_data.Get,
+		_currencyNamesBlob.Chunk,
 		decodeLocaleCurrencies,
 	)
 
@@ -59,31 +69,37 @@ func decodeCurrencyFractionData(r *codec.Reader) Data {
 	return Data{DefaultDigits: int(r.Uvarint())}
 }
 
-func decodeLocaleCurrencies(r *codec.Reader, pool string) map[string]currencyNames {
-	return codec.StringRefKeyMap[currencyNames](r, pool, func(r *codec.Reader) currencyNames {
-		return decodeCurrencyNames(r, pool)
-	})
+func decodeLocaleCurrencies(r *codec.Reader) localeCurrencyRecord {
+	parentPlusOne := r.Uvarint()
+	rec := localeCurrencyRecord{
+		codes: codec.IndexedKeyMap[currencyNames](r, sharedCodes(), decodeCurrencyNames),
+	}
+	if parentPlusOne > 0 {
+		rec.hasParent = true
+		rec.parent = Locale((parentPlusOne - 1) & 0xFFFF)
+	}
+	return rec
 }
 
-func decodeCurrencyNames(r *codec.Reader, pool string) currencyNames {
+func decodeCurrencyNames(r *codec.Reader) currencyNames {
 	mask := r.Byte()
 	var out currencyNames
 	if mask&(1<<0) != 0 {
 		pluralMask := r.Byte()
 		for i := range 6 {
 			if pluralMask&(1<<i) != 0 {
-				out.display[i] = r.StringRef(pool)
+				out.display[i] = r.InlineString()
 			}
 		}
 	}
 	if mask&(1<<1) != 0 {
-		out.canonical = r.StringRef(pool)
+		out.canonical = r.InlineString()
 	}
 	if mask&(1<<2) != 0 {
-		out.symbol = r.StringRef(pool)
+		out.symbol = r.InlineString()
 	}
 	if mask&(1<<3) != 0 {
-		out.narrow = r.StringRef(pool)
+		out.narrow = r.InlineString()
 	}
 	return out
 }

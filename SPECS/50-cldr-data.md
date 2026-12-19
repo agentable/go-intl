@@ -14,7 +14,7 @@ Normalize and validate before publishing generated artifacts. Reject malformed t
 
 Keep an immutable package per domain under `internal/cldr`. Each owns its schema, locale index, embedded binary payload, generated loader, and typed lookup operations. The generator emits deterministically ordered data and stable provenance without a timestamp. Keep generation and fixture tooling outside the library import graph. Data inputs and npm packages are build-time dependencies of the generators.
 
-Partition embedded payloads by access pattern. Enumerating a support index should not expand every locale. Decode a requested domain or locale once, publish it safely to concurrent readers, and keep returned mutable views independent. Use domain-private string tables when sharing them would retain unrelated packages in the binary. Locale matchers consume their compiled supported set without reading full message or date patterns.
+Partition embedded payloads by access pattern and locale chunk so enumerating a support index or formatting one locale does not inflate unrelated locales. Decode a requested domain or locale once, publish it safely to concurrent readers, and keep returned mutable views independent. Use domain-private key or string tables when sharing them would retain unrelated packages in the binary. Locale matchers consume their compiled supported set without reading full message or date patterns.
 
 ## Publishing a generated profile
 

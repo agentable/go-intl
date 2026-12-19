@@ -15,10 +15,9 @@ import (
 var _payload string
 
 var (
-	_data                   = flateblob.New(_payload[4:214837], 851834)
-	_currencyFractionBlob   = _payload[214837:215217]
-	_currencyNamesIndexBlob = _payload[215217:215726]
-	_currencyNamesBlob      = flateblob.New(_payload[215726:409332], 372515)
-	_currencySupportedBlob  = _payload[409332:410562]
-	_currencyFormatBlob     = _payload[410562:410722]
+	_currencyFractionBlob   = _payload[4:384]
+	_currencyNamesIndexBlob = _payload[384:936]
+	_currencyNamesBlob      = flateblob.NewChunked(_payload[936:358591])
+	_currencySupportedBlob  = _payload[358591:359821]
+	_currencyFormatBlob     = _payload[359821:359981]
 )

@@ -9,15 +9,20 @@ import (
 )
 
 // encodeTimezone renders the embedded payload for the timezone domain.
-// Per-locale display names are indexed with deduplication and 6-bit field
-// presence masks. Display keys and GMT/offset formats store strings inline so
-// GMTOffsetName never inflates the large timezone string pool or names blob.
-func encodeTimezone(input RuntimeInput, table *StringTable) (payloadOutput, error) {
+// Per-locale display names are stored in chunked inline-string flate blocks
+// with delta-indexed shared keys, per-map parent-identical delta stripping,
+// and 6-bit field presence masks.
+func encodeTimezone(input RuntimeInput, _ *StringTable) (payloadOutput, error) {
 	data := input.Metazones
 	localeIndex := localeIndexMap(input.Locales)
 
-	periods := encodeMetazonePeriods(data, table)
-	namesIndex, namesData, err := encodeMetazoneNames(data, localeIndex, table)
+	allKeys := collectTimeZoneKeys(data)
+	keyIndex := keyIndexMap(allKeys)
+	var keyBlob blobEncoder
+	keyBlob.appendInlineStringSlice(allKeys)
+
+	periods := encodeMetazonePeriods(data)
+	namesIndex, namesData, err := encodeMetazoneNames(data, localeIndex, keyIndex)
 	if err != nil {
 		return payloadOutput{}, err
 	}
@@ -28,20 +33,41 @@ func encodeTimezone(input RuntimeInput, table *StringTable) (payloadOutput, erro
 
 	var displayKeys blobEncoder
 	displayKeys.appendInlineStringMap(input.TimeZoneDisplayKeys)
-	return renderPayloadFiles("timezone", table, true,
+	return renderPayloadFiles("timezone", nil, false,
+		payloadBlob{name: "_tzKeyBlob", bytes: keyBlob.bytes(), flate: true},
 		payloadBlob{name: "_tzDisplayKeyBlob", bytes: displayKeys.bytes()},
 		payloadBlob{name: "_tzMetazonePeriodBlob", bytes: periods.bytes(), flate: true},
 		payloadBlob{name: "_tzNamesIndexBlob", bytes: namesIndex},
-		payloadBlob{name: "_tzNamesBlob", bytes: namesData, flate: true},
+		payloadBlob{name: "_tzNamesBlob", bytes: namesData, chunked: true},
 		payloadBlob{name: "_tzFormatsBlob", bytes: formats.bytes()},
 	)
 }
 
-func encodeMetazonePeriods(data extract.Metazones, table *StringTable) blobEncoder {
+func collectTimeZoneKeys(data extract.Metazones) []string {
+	seen := make(map[string]struct{}, 700)
+	for _, m := range data.Names {
+		for k := range m {
+			seen[k] = struct{}{}
+		}
+	}
+	for _, m := range data.ZoneNames {
+		for k := range m {
+			seen[k] = struct{}{}
+		}
+	}
+	for _, m := range data.ExemplarCities {
+		for k := range m {
+			seen[k] = struct{}{}
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+func encodeMetazonePeriods(data extract.Metazones) blobEncoder {
 	var e blobEncoder
-	appendStringRefKeyMap(&e, data.ZoneToMetazones, table, func(periods []cldr.MetazonePeriod) {
+	appendInlineStringKeyMap(&e, data.ZoneToMetazones, func(periods []cldr.MetazonePeriod) {
 		appendCountedSlice(&e, periods, func(period cldr.MetazonePeriod) {
-			e.appendStringRef(table.Add(period.Metazone))
+			e.appendInlineString(period.Metazone)
 			e.appendZigzag(period.Start)
 			e.appendZigzag(period.End)
 		})
@@ -49,22 +75,80 @@ func encodeMetazonePeriods(data extract.Metazones, table *StringTable) blobEncod
 	return e
 }
 
-func encodeMetazoneNames(data extract.Metazones, localeIndex map[string]uint64, table *StringTable) ([]byte, []byte, error) {
+func encodeMetazoneNames(data extract.Metazones, localeIndex, keyIndex map[string]uint64) ([]byte, []byte, error) {
 	locales := metazoneNameLocales(data)
-	return appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
-		encodeMetazoneNameMap(e, data.Names[locale], table)
-		encodeMetazoneNameMap(e, data.ZoneNames[locale], table)
-		e.appendStringRefMap(data.ExemplarCities[locale], table)
+	localeSet := make(map[string]struct{}, len(locales))
+	for _, l := range locales {
+		localeSet[l] = struct{}{}
+	}
+	return appendChunkedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+		mz := data.Names[locale]
+		zn := data.ZoneNames[locale]
+		cities := data.ExemplarCities[locale]
+		var parentFlags uint8
+		var parentIdx uint64
+		if parentTag, ok := immediateParentIn(locale, localeSet); ok {
+			if pidx, ok := localeIndex[parentTag]; ok {
+				pmz := data.Names[parentTag]
+				pzn := data.ZoneNames[parentTag]
+				pcities := data.ExemplarCities[parentTag]
+				if mapIsSuperset(mz, pmz) {
+					parentFlags |= 1 << 0
+					mz = stripParentIdenticalMap(mz, pmz)
+				}
+				if mapIsSuperset(zn, pzn) {
+					parentFlags |= 1 << 1
+					zn = stripParentIdenticalMap(zn, pzn)
+				}
+				if mapIsSuperset(cities, pcities) {
+					parentFlags |= 1 << 2
+					cities = stripParentIdenticalMap(cities, pcities)
+				}
+				if parentFlags != 0 {
+					parentIdx = pidx
+				}
+			}
+		}
+		e.buf = append(e.buf, parentFlags)
+		if parentFlags != 0 {
+			e.appendUvarint(parentIdx)
+		}
+		encodeMetazoneNameMap(e, mz, keyIndex)
+		encodeMetazoneNameMap(e, zn, keyIndex)
+		appendIndexedStringMap(e, cities, keyIndex)
 	})
 }
 
-func encodeMetazoneNameMap(e *blobEncoder, values map[string]cldr.MetazoneNames, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(names cldr.MetazoneNames) {
-		appendMetazoneNames(e, names, table)
+func mapIsSuperset[V any](child, parent map[string]V) bool {
+	for k := range parent {
+		if _, ok := child[k]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func stripParentIdenticalMap[V comparable](child, parent map[string]V) map[string]V {
+	var out map[string]V
+	for k, v := range child {
+		if pv, ok := parent[k]; ok && pv == v {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]V)
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func encodeMetazoneNameMap(e *blobEncoder, values map[string]cldr.MetazoneNames, keyIndex map[string]uint64) {
+	appendIndexedKeyMap(e, values, keyIndex, func(names cldr.MetazoneNames) {
+		appendMetazoneNames(e, names)
 	})
 }
 
-func appendMetazoneNames(e *blobEncoder, names cldr.MetazoneNames, table *StringTable) {
+func appendMetazoneNames(e *blobEncoder, names cldr.MetazoneNames) {
 	fields := [6]string{
 		names.LongGeneric,
 		names.LongStandard,
@@ -82,7 +166,7 @@ func appendMetazoneNames(e *blobEncoder, names cldr.MetazoneNames, table *String
 	e.buf = append(e.buf, mask)
 	for i, v := range fields {
 		if mask&(1<<i) != 0 {
-			e.appendStringRef(table.Add(v))
+			e.appendInlineString(v)
 		}
 	}
 }

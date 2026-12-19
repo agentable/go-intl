@@ -4,9 +4,10 @@
 //
 // # Trust contract
 //
-// codec trusts its input absolutely. Each blob is a const string emitted by the
-// generator in tools/gen-cldr; the encoder and the decoder always live in the
-// same commit, so the bytes a Reader walks are, by construction, well-formed.
+// codec trusts its input absolutely. Each blob is sliced from an embedded
+// data.bin payload emitted by tools/gen-cldr (optionally inflated via
+// flateblob); the encoder and the decoder always live in the same commit, so
+// the bytes a Reader walks are, by construction, well-formed.
 // There is no schema version, no length sentinel, and no runtime validation:
 // validating a contract that cannot desync is fitting a statue with a seatbelt.
 // Correctness is proven at test time by the round-trip and conformance gates,
@@ -36,9 +37,14 @@
 //     into 32 bits.
 //   - StringRef a (uvarint offset, uvarint length) pair resolved against a _data
 //     string the caller passes in, yielding a zero-copy substring.
+//   - InlineString and IndexedStringMap/IndexedKeyMap decode length-prefixed
+//     UTF-8 values and delta-indexed shared key dictionaries inside self-contained
+//     chunked locale payloads (displaynames, currency, timezone).
 //   - Zigzag   a zigzag-encoded signed LEB128 varint. The timezone domain added
 //     it: metazone period boundaries are int64 instants whose open ends are the
 //     int64 min/max sentinels, the first signed stream in the payload.
+//   - LazyLocaleTable and LazyTagTable decode per-locale records at most once
+//     from either a single blob or chunked flate blocks, deduplicating shared spans.
 //
 // Each future primitive must name the domain and the specific data that requires
 // it to exist.
@@ -48,7 +54,7 @@
 // Reader is a small value type (a string plus an int cursor) and is passed and
 // returned by value. The advancing methods take a pointer receiver so the cursor
 // mutates in place during a decode loop, but a Reader is cheap to copy and holds
-// no resource: the underlying _data is an immutable const string and a copied
+// no resource: the underlying payload is an immutable string and a copied
 // Reader simply shares it with no aliasing hazard. Value semantics keep the type
 // allocation-free and make it trivial to snapshot a cursor position by copying.
 package codec

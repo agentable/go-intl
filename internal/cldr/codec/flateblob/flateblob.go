@@ -45,3 +45,73 @@ func (b *Blob) Get() string {
 	})
 	return b.value
 }
+
+// Chunked lazily inflates individual raw-flate chunks from one packed payload.
+// Wire format: [count uvarint] then count × [rawLen uvarint, compLen uvarint, bytes].
+type Chunked struct {
+	initOnce sync.Once
+	loaded   atomic.Bool
+	raw      string
+	chunks   []Blob
+}
+
+// NewChunked wraps a packed sequence of raw-flate chunks without inflating any.
+func NewChunked(raw string) *Chunked {
+	return &Chunked{raw: raw}
+}
+
+// Loaded reports whether at least one chunk has been inflated.
+func (c *Chunked) Loaded() bool {
+	return c.loaded.Load()
+}
+
+// ChunkCount returns the number of chunks in the packed payload without inflating.
+func (c *Chunked) ChunkCount() int {
+	c.initOnce.Do(c.init)
+	return len(c.chunks)
+}
+
+// ChunkLoaded reports whether chunk i has been inflated.
+func (c *Chunked) ChunkLoaded(i int) bool {
+	if !c.loaded.Load() {
+		return false
+	}
+	return c.chunks[i].Loaded()
+}
+
+// Chunk returns the uncompressed bytes of chunk i, inflating only chunk i once.
+func (c *Chunked) Chunk(i int) string {
+	c.initOnce.Do(c.init)
+	v := c.chunks[i].Get()
+	c.loaded.Store(true)
+	return v
+}
+
+func (c *Chunked) init() {
+	pos := 0
+	readUvarint := func() int {
+		var x uint64
+		var shift uint
+		for {
+			b := c.raw[pos]
+			pos++
+			x |= uint64(b&0x7f) << shift
+			if b < 0x80 {
+				return int(x) // #nosec G115 -- trusted generated length bounded by payload.
+			}
+			shift += 7
+		}
+	}
+	count := readUvarint()
+	chunks := make([]Blob, count)
+	for i := range count {
+		rawLen := readUvarint()
+		compLen := readUvarint()
+		chunks[i] = Blob{
+			compressed: c.raw[pos : pos+compLen],
+			rawLen:     rawLen,
+		}
+		pos += compLen
+	}
+	c.chunks = chunks
+}
