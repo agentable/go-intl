@@ -51,6 +51,13 @@ func TestResolveStyle(t *testing.T) {
 	if got, err := ResolveStyle(DigitalStyle, "hours", "", "", ""); err != nil || got != NumericUnitStyle {
 		t.Fatalf("digital hours = %q, %v, want numeric", got, err)
 	}
+	f, err := New("en", Options{Hours: NumericUnitStyle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ResolvedOptions().Milliseconds; got != NumericUnitStyle {
+		t.Errorf("resolved milliseconds = %q, want numeric", got)
+	}
 }
 
 func TestResolveStyleErrors(t *testing.T) {
@@ -64,8 +71,10 @@ func TestResolveStyleErrors(t *testing.T) {
 		field    string
 		value    string
 	}{
-		{"bad", "hours", LongUnitStyle, "", "", "style", "bad"},
-		{"", "hour", "", "", "", "unit", "hour"},
+		{"bad", "hour", "bad", "bad", "numric", "style", "bad"},
+		{"", "hour", "bad", "bad", "numric", "unit", "hour"},
+		{"", "minutes", "", "", "numric", "previous", "numric"},
+		{"", "minutes", "bad", "bad", "numric", "previous", "numric"},
 		{"", "days", NumericUnitStyle, "", "", "days", "numeric"},
 		{"", "minutes", LongUnitStyle, AutoDisplay, NumericUnitStyle, "minutes", "long"},
 		{"", "milliseconds", NumericUnitStyle, AlwaysDisplay, "", "millisecondsDisplay", "always"},
@@ -938,6 +947,9 @@ func TestDurationFormatRejectsMixedSigns(t *testing.T) {
 		t.Fatalf("New(en) error = %v", err)
 	}
 	duration := Duration{Hours: 1, Minutes: -1}
+	if got, err := format.AppendFormat([]byte("prefix"), duration); !errors.Is(err, intl.ErrInvalidValue) || string(got) != "prefix" {
+		t.Fatalf("AppendFormat(mixed signs) = %q, %v", got, err)
+	}
 	if _, err := format.Format(duration); err == nil {
 		t.Fatal("Format(mixed signs) error = nil, want intl.ErrInvalidValue")
 	} else {

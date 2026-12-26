@@ -16,6 +16,11 @@ An explicit IANA zone is portable. For the omitted option, snapshot the process 
 
 ## Display
 
+Metazone periods include their start and exclude their end. For dates
+outside the table's millisecond range, use the nearest covered key from
+`MinInt64` through `MaxInt64 - 1`. The original instant still determines
+the date, offset and daylight saving status.
+
 Use the instant to select the zone's metazone interval and transition. Specific standard/daylight names and generic names follow their distinct CLDR fallbacks. For ambiguous generic names consult exemplar city, territory and region format when appropriate. Localized GMT offsets preserve width, numbering-system digits, sign, direction marks and historical seconds. Never use the host abbreviation as a localized display name.
 
 Gregorian pattern data supplies month/weekday context, eras, clock and calendar fields. ISO dates can share Gregorian backing where ECMA-402 requires it. Flexible day periods use locale-specific point rules before half-open ranges, including ranges wrapping midnight. Read at the pattern's displayed precision.

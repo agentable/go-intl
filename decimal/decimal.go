@@ -16,6 +16,7 @@ import (
 
 // Value is an immutable ECMA-402 mathematical numeric input (finite decimal,
 // arbitrary-precision integer, ±Infinity, or NaN). The zero Value represents 0.
+// Keep the original integer separately if you need it for calculations.
 type Value internaldecimal.Input
 
 // Int returns a Value for a signed 64-bit integer.
@@ -49,27 +50,18 @@ func Parse(s string) (Value, error) {
 	return Value(d.Input()), nil
 }
 
-// Int64 returns the underlying int64 if Value was constructed with [Int].
-func (v Value) Int64() (int64, bool) {
-	return internaldecimal.Input(v).Int64()
-}
-
-// Uint64 returns the underlying uint64 if Value was constructed with [Uint].
-func (v Value) Uint64() (uint64, bool) {
-	return internaldecimal.Input(v).Uint64()
-}
-
 // AppendText appends the canonical text of v to dst. Integers outside the Intl
 // numeric string range use full decimal digits so [Value.UnmarshalText] can
 // recover their exact magnitude.
 func (v Value) AppendText(dst []byte) ([]byte, error) {
-	if n, ok := v.Int64(); ok {
+	input := internaldecimal.Input(v)
+	if n, ok := input.Int64(); ok {
 		return strconv.AppendInt(dst, n, 10), nil
 	}
-	if n, ok := v.Uint64(); ok {
+	if n, ok := input.Uint64(); ok {
 		return strconv.AppendUint(dst, n, 10), nil
 	}
-	return internaldecimal.Input(v).Decimal().AppendCanonical(dst), nil
+	return input.Decimal().AppendCanonical(dst), nil
 }
 
 // MarshalText returns the same bytes as [Value.AppendText] with an empty buffer.

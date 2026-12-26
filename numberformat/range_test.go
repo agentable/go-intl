@@ -677,3 +677,38 @@ func rangePartsText(parts []RangePart) string {
 func numberRangeSeparator(startParts []Part, sign string) string {
 	return string(appendRangeSeparator(nil, startParts, sign))
 }
+
+func TestArabicDayRangePreservesSign(t *testing.T) {
+	t.Parallel()
+	f, err := New("ar", Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.FormatInt(-1); got != "\u200e-يوم" {
+		t.Errorf("FormatInt(-1) = %q", got)
+	}
+	if got := f.FormatInt(3); got != "3 أيام" {
+		t.Errorf("FormatInt(3) = %q", got)
+	}
+	start, end := pubdecimal.Int(-1), pubdecimal.Int(1)
+	parts := mustFormatRangeToParts(t, f, start, end)
+	want := []RangePart{
+		{Type: PartLiteral, Value: "\u200e", Source: intl.StartRange},
+		{Type: PartMinusSign, Value: "-", Source: intl.StartRange},
+		{Type: PartInteger, Value: "1", Source: intl.StartRange},
+		{Type: PartLiteral, Value: " – ", Source: intl.Shared},
+		{Type: PartInteger, Value: "1", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " ", Source: intl.Shared},
+		{Type: PartUnit, Value: "يوم", Source: intl.Shared},
+	}
+	if !reflect.DeepEqual(parts, want) {
+		t.Fatalf("FormatRangeToParts(-1, 1) = %#v, want %#v", parts, want)
+	}
+	text := mustFormatRange(t, f, start, end)
+	if got := rangePartsText(parts); got != text {
+		t.Errorf("joined parts = %q, want %q", got, text)
+	}
+	if got, err := f.AppendFormatRange([]byte("prefix"), start, end); err != nil || string(got) != "prefix"+text {
+		t.Errorf("AppendFormatRange = %q, %v", got, err)
+	}
+}

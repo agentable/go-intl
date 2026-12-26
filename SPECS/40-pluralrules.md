@@ -12,4 +12,14 @@ Compact selection shares the same compact scaling and rounding kernel as NumberF
 The error names the first invalid endpoint (`start` before `end`) and reports
 only `NaN` as its value, as in [number ranges](20-numberformat.md).
 
-Resolve the two endpoint strings and categories independently. Identical formatted strings return the start category. Otherwise use the sparse locale-specific category-pair table, with other for an absent pair. An infinity's category is other. [Decimal arithmetic](21-number-math.md)
+Resolve both endpoints independently. Equal unsigned rounded values return
+the start category. In compact notation both the displayed mantissa and the
+exponent after rounding must match. Otherwise look up the ordered category
+pair in the locale's range table and use `other` for an absent pair. An
+infinity's category is `other`.
+
+In French compact notation with zero maximum fraction digits, 1 to 1,000,000
+and 1,000,000 to 1,000,000,000 both select `other`. The range from 999,500 to
+1,000,000 selects `many` because both endpoints round to one million.
+
+[Decimal arithmetic](21-number-math.md)

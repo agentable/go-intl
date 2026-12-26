@@ -1,6 +1,8 @@
 package durationformat
 
 import (
+	"slices"
+
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/ecma402"
 )
@@ -162,6 +164,7 @@ func validateBaseStyle(style, locName string) error {
 // Use plural names such as "hours" and "minutes". Empty options use defaults.
 // Start with an empty previous style and pass each result to the next call.
 // A "fractional" result tracks numeric subseconds and is valid only as previous.
+// An unknown previous style returns an invalid option error before style or display is checked.
 func ResolveStyle(base Style, unit string, style UnitStyle, display Display, previous UnitStyle) (UnitStyle, error) {
 	if base == "" {
 		base = ShortStyle
@@ -171,6 +174,9 @@ func ResolveStyle(base Style, unit string, style UnitStyle, display Display, pre
 	}
 	for _, spec := range durationUnitSpecs[:] {
 		if spec.unit == unit {
+			if previous != "" && previous != fractionalUnitStyle && !slices.Contains(durationTimeUnitStyleValues[:], string(previous)) {
+				return "", invalidDurationUnitOption("previous", string(previous), "an empty style or a result of ResolveStyle", "")
+			}
 			resolved, err := getDurationUnitOptions(spec, optionUnitConfig(style, display), base, previous, "")
 			return resolved.style, err
 		}

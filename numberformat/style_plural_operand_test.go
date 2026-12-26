@@ -159,3 +159,46 @@ func TestStylePluralOperandNegativeExponentMatchesNative(t *testing.T) {
 		t.Errorf("FormatToParts() = %#v, want %#v", got, wantParts)
 	}
 }
+
+func TestArabicDaySignsWithoutDigits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		value   pubdecimal.Value
+		display SignDisplay
+		sign    Part
+		unit    string
+	}{
+		{pubdecimal.Int(-1), "", Part{PartMinusSign, "-"}, "يوم"},
+		{pubdecimal.Int(1), "", Part{}, "يوم"},
+		{pubdecimal.Int(-2), "", Part{PartMinusSign, "-"}, "يومان"},
+		{pubdecimal.Int(2), "", Part{}, "يومان"},
+		{pubdecimal.Float(-1.2), "", Part{PartMinusSign, "-"}, "يوم"},
+		{pubdecimal.Int(1), AlwaysSignDisplay, Part{PartPlusSign, "+"}, "يوم"},
+		{pubdecimal.Int(-2), AlwaysSignDisplay, Part{PartMinusSign, "-"}, "يومان"},
+		{pubdecimal.Int(-1), NeverSignDisplay, Part{}, "يوم"},
+		{pubdecimal.Int(2), NeverSignDisplay, Part{}, "يومان"},
+	} {
+		f, err := New("ar", Options{
+			Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay,
+			SignDisplay: tc.display, MaximumFractionDigits: new(0),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := make([]Part, 0, 3)
+		if tc.sign.Type != "" {
+			want = append(want, Part{PartLiteral, "\u200e"}, tc.sign)
+		}
+		want = append(want, Part{PartUnit, tc.unit})
+		if got := f.FormatToParts(tc.value); !reflect.DeepEqual(got, want) {
+			t.Errorf("parts(%v, %q) = %#v, want %#v", tc.value, tc.display, got, want)
+		}
+		text := partsText(want)
+		if got := f.Format(tc.value); got != text {
+			t.Errorf("Format(%v, %q) = %q, want %q", tc.value, tc.display, got, text)
+		}
+		if got := f.AppendFormat([]byte("prefix"), tc.value); string(got) != "prefix"+text {
+			t.Errorf("AppendFormat(%v, %q) = %q", tc.value, tc.display, got)
+		}
+	}
+}

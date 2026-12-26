@@ -265,3 +265,46 @@ func TestDurationFormatRejectsEveryUnitBeyondItsPublicLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestDurationFormatArabicDaySign(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		duration Duration
+		display  Display
+		first    Part
+	}{
+		{Duration{Days: -1}, "", Part{Type: PartUnit, Value: "يوم", Unit: Day}},
+		{Duration{Days: -2}, "", Part{Type: PartUnit, Value: "يومان", Unit: Day}},
+		{Duration{Days: -1, Hours: -3}, "", Part{Type: PartUnit, Value: "يوم", Unit: Day}},
+		{Duration{Hours: -3}, AlwaysDisplay, Part{Type: PartInteger, Value: "0", Unit: Day}},
+	} {
+		f, err := New("ar", Options{Style: LongStyle, DaysDisplay: tc.display})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, err := f.FormatToParts(tc.duration)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prefix := []Part{
+			{Type: PartLiteral, Value: "\u200e", Unit: Day},
+			{Type: PartMinusSign, Value: "-", Unit: Day},
+			tc.first,
+		}
+		if len(parts) < len(prefix) || !reflect.DeepEqual(parts[:len(prefix)], prefix) {
+			t.Fatalf("FormatToParts(%+v) = %#v, want prefix %#v", tc.duration, parts, prefix)
+		}
+		for _, p := range parts[len(prefix):] {
+			if p.Type == PartMinusSign {
+				t.Errorf("duplicate sign in %#v", parts)
+			}
+		}
+		text := durationPartsText(parts)
+		if got, err := f.Format(tc.duration); err != nil || got != text {
+			t.Errorf("Format(%+v) = %q, %v, want %q", tc.duration, got, err, text)
+		}
+		if got, err := f.AppendFormat([]byte("prefix"), tc.duration); err != nil || string(got) != "prefix"+text {
+			t.Errorf("AppendFormat(%+v) = %q, %v", tc.duration, got, err)
+		}
+	}
+}

@@ -109,6 +109,8 @@ func (f *DurationFormat) appendUnitDecimal(dst []byte, index unitIndex, d decima
 	dst = append(dst, pat.prefixText...)
 	if !pat.omitNumber {
 		dst = ecma402nf.AppendGroupedNumber(dst, formatted, grouping, f.symbols, f.digits)
+	} else if d.Negative() {
+		dst = append(dst, f.symbols.Minus...)
 	}
 	return append(dst, pat.suffixText...)
 }
@@ -138,7 +140,13 @@ func (f *DurationFormat) unitDecimalParts(index unitIndex, d decimal.Decimal) []
 	cat := f.cardinalRule(pluralop.GetBytesOperands(unsigned, 0))
 	pat := uf.patterns[cat]
 	if pat.omitNumber {
-		numParts = nil
+		// The first integer follows the localized sign and any bidi literals.
+		for i, part := range numParts {
+			if part.Type == string(PartInteger) {
+				numParts = numParts[:i]
+				break
+			}
+		}
 	}
 	out := make([]Part, 0, len(pat.prefix)+len(numParts)+len(pat.suffix))
 	out = append(out, pat.prefix...)

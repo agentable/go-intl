@@ -199,3 +199,23 @@ func TestParseStringInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegerInputKinds(t *testing.T) {
+	t.Parallel()
+
+	iv := Signed(99)
+	if n, ok := iv.Int64(); !ok || n != 99 {
+		t.Fatalf("Int64() = (%d, %v), want (99, true)", n, ok)
+	}
+	if _, ok := iv.Uint64(); ok {
+		t.Fatal("Uint64() on Signed = true, want false")
+	}
+
+	uv := Unsigned(99)
+	if n, ok := uv.Uint64(); !ok || n != 99 {
+		t.Fatalf("Uint64() = (%d, %v), want (99, true)", n, ok)
+	}
+	if _, ok := uv.Int64(); ok {
+		t.Fatal("Int64() on Unsigned = true, want false")
+	}
+}

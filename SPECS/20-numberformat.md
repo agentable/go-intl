@@ -27,6 +27,12 @@ Compile reachable affixes and plural placements at construction. Select currency
 
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 
+A unit word can express the quantity on its own, as in Arabic `يوم` for one
+day. When the pattern omits `{0}`, place any sign selected by `SignDisplay`
+before the word. Keep adjacent direction marks in separate `literal` parts.
+With the default sign setting, the range from −1 to 1 day retains both
+endpoints and assigns `minusSign` to `startRange`.
+
 Single-value formatting supports negative zero, NaN, and both infinities. Range formatting rejects NaN before writing output. The `intl.ErrInvalidValue`
 error names the first invalid endpoint (`start` before `end`) and reports
 only `NaN` as its value. Read `Name` to locate the endpoint. `FormatRange`

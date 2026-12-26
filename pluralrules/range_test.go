@@ -255,9 +255,19 @@ func TestCompactRoundedSourceDeterminesCategory(t *testing.T) {
 				t.Errorf("%s %s = %s, want %s", display, tc.value, got, tc.want)
 			}
 		}
-		got, err := rules.SelectRange(decimalValue("999500"), decimalValue("1000000"))
-		if err != nil || got != Many {
-			t.Errorf("%s SelectRange(999500, 1000000) = %s, %v, want many", display, got, err)
+		for _, tc := range []struct {
+			start, end pubdecimal.Value
+			want       Category
+		}{
+			{pubdecimal.Int(1), pubdecimal.Int(1_000_000), Other},
+			{pubdecimal.Float(1_000_000), pubdecimal.Float(1), Other},
+			{pubdecimal.Int(1_000_000), pubdecimal.Int(1_000_000_000), Other},
+			{decimalValue("999500"), decimalValue("1000000"), Many},
+			{pubdecimal.Int(-999_500), pubdecimal.Int(1_000_000), Many},
+		} {
+			if got, err := rules.SelectRange(tc.start, tc.end); err != nil || got != tc.want {
+				t.Errorf("%s SelectRange(%v, %v) = %s, %v, want %s", display, tc.start, tc.end, got, err, tc.want)
+			}
 		}
 	}
 }
