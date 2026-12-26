@@ -59,6 +59,34 @@ func Partition(text string) (Pattern, error) {
 	return result, nil
 }
 
+// PartitionList parses a list template with exactly one {0} and one {1} in either order.
+func PartitionList(text string) (Pattern, error) {
+	parts, err := Partition(text)
+	if err != nil {
+		return nil, err
+	}
+	var counts [2]int
+	for _, part := range parts {
+		switch part.Type {
+		case "0":
+			counts[0]++
+		case "1":
+			counts[1]++
+		case Literal:
+			if part.Value != "" && !strings.ContainsAny(part.Value, "{}") {
+				continue
+			}
+			fallthrough
+		default:
+			return nil, fmt.Errorf("%w: unexpected placeholder or brace in %q", ErrInvalid, text)
+		}
+	}
+	if counts != [2]int{1, 1} {
+		return nil, fmt.Errorf("%w: expected one {0} and one {1}, got %q", ErrInvalid, text)
+	}
+	return parts, nil
+}
+
 // AppendIndexed appends text with numeric placeholders replaced by values to dst.
 func AppendIndexed(dst []byte, text string, values ...string) []byte {
 	beginIndex := strings.IndexByte(text, '{')

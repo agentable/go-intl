@@ -24,6 +24,10 @@ func RenderLanguageMatchingProfile(path string, profile cldr.LanguageMatching) e
 }
 
 func renderLanguageMatchingProfile(profile cldr.LanguageMatching) ([]byte, error) {
+	// The matcher stores region membership in one uint64 per region.
+	if n := len(profile.MatchVariables); n > 64 {
+		return nil, fmt.Errorf("language matching: %d match variables exceed the 64-bit region mask", n)
+	}
 	var body bytes.Buffer
 	if _, err := body.WriteString("package localematcher\n\nvar generatedLanguageMatchingProfile = languageMatchingProfile{\n"); err != nil {
 		return nil, err

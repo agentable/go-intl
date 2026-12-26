@@ -110,10 +110,8 @@ func compileDistanceRules(profile *languageMatchingProfile) *compiledDistanceRul
 	varBits := make(map[string]uint64, len(profile.matchVariables))
 	regionMasks := make(map[string]uint64, 96)
 	for i, variable := range profile.matchVariables {
-		if i >= 64 {
-			panic("localematcher: too many match variables")
-		}
-		bit := uint64(1) << uint(i) // #nosec G115 -- range index is non-negative and < 64.
+		// The profile generator checks that all variables fit the region mask.
+		bit := uint64(1) << i
 		varBits[variable.name] = bit
 		for _, region := range variable.expandedRegions {
 			regionMasks[region] |= bit

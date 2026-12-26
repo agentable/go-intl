@@ -7,6 +7,19 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 )
 
+func TestRenderLanguageMatchingProfileVariableLimit(t *testing.T) {
+	t.Parallel()
+
+	profile := cldr.LanguageMatching{MatchVariables: make([]cldr.LanguageMatchVariable, 64)}
+	if _, err := renderLanguageMatchingProfile(profile); err != nil {
+		t.Fatalf("64 match variables should fit: %v", err)
+	}
+	profile.MatchVariables = append(profile.MatchVariables, cldr.LanguageMatchVariable{})
+	if src, err := renderLanguageMatchingProfile(profile); err == nil || src != nil {
+		t.Fatal("expected 65 match variables to fail before emitting a profile")
+	}
+}
+
 func TestRenderLanguageMatchingProfile(t *testing.T) {
 	t.Parallel()
 

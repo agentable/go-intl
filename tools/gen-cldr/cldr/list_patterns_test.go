@@ -190,7 +190,7 @@ func TestValidateListPatternReportsFieldsInStableOrder(t *testing.T) {
 	if err == nil {
 		t.Fatal("validateListPattern() succeeded, want error")
 	}
-	if got, want := err.Error(), `listPattern-type-standard.2 invalid: expected one {0} and one {1}, got "{0}"`; got != want {
+	if got, want := err.Error(), `listPattern-type-standard.2 invalid pattern: expected one {0} and one {1}, got "{0}"`; got != want {
 		t.Fatalf("validateListPattern() error = %q, want %q", got, want)
 	}
 }

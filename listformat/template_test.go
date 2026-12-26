@@ -7,45 +7,38 @@ import (
 	"testing"
 
 	cldrlist "github.com/agentable/go-intl/internal/cldr/list"
+	"github.com/agentable/go-intl/internal/pattern"
 )
 
-// TestCompileListTemplatePanicsOnMalformed locks the Must* invariant: the
-// generator guarantees embedded list patterns are well-formed, so a parse
-// failure is corrupt data and must fail loudly rather than degrade to empty
-// output. Well-formed input must never panic.
-func TestCompileListTemplatePanicsOnMalformed(t *testing.T) {
+func TestCompileListTemplatesRejectsMalformedData(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		recovered := recover()
-		err, ok := recovered.(error)
-		if !ok {
-			t.Fatalf("panic value = %#v, want error", recovered)
+	const valid = "{0} and {1}"
+	for _, tc := range []struct {
+		role     string
+		patterns cldrlist.ListPattern
+	}{
+		{"pair", cldrlist.ListPattern{Pair: "{", Start: valid, Middle: valid, End: valid}},
+		{"start", cldrlist.ListPattern{Pair: valid, Start: "{0}", Middle: valid, End: valid}},
+		{"middle", cldrlist.ListPattern{Pair: valid, Start: valid, Middle: "{0}{1}{1}", End: valid}},
+		{"end", cldrlist.ListPattern{Pair: valid, Start: valid, Middle: valid, End: "{0}{1}{2}"}},
+	} {
+		got, err := compileListTemplates(tc.patterns, "en")
+		if got != nil || !errors.Is(err, pattern.ErrInvalid) || !strings.Contains(err.Error(), "en "+tc.role) {
+			t.Errorf("%s: got (%v, %v), want no templates and a contextual invalid pattern error", tc.role, got, err)
 		}
-		if !strings.HasPrefix(err.Error(), "listformat: malformed embedded CLDR list pattern: ") {
-			t.Fatalf("panic error = %q, want listformat attribution", err)
-		}
-		if errors.Unwrap(err) == nil {
-			t.Fatalf("panic error = %v, want wrapped parser error", err)
-		}
-	}()
-	compileListTemplate("{") // unmatched placeholder: PartitionPattern rejects it
-}
-
-func TestCompileListTemplateAcceptsWellFormed(t *testing.T) {
-	t.Parallel()
-
-	if got := compileListTemplate("{0} and {1}"); got.partCount() == 0 {
-		t.Fatal("compileListTemplate returned empty pattern for valid input")
 	}
 }
 
 func TestListFormatPreservesTemplateOrderAndParts(t *testing.T) {
 	t.Parallel()
-	templates := compileListTemplates(cldrlist.ListPattern{
+	templates, err := compileListTemplates(cldrlist.ListPattern{
 		Pair: "P{1}/{0}Q", Start: "S{0}<{1}>s", Middle: "M{1}|{0}m", End: "E{1}+{0}e",
 	}, "en")
-	format := &ListFormat{templates: &templates}
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := &ListFormat{templates: templates}
 	for _, tc := range []struct {
 		list  []string
 		text  string

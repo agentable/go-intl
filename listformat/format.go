@@ -30,19 +30,30 @@ func (t *listTemplate) partCount() int {
 	return len(t.before) + len(t.after)
 }
 
-func compileListTemplates(pat cldrlist.ListPattern, dataLocale string) listTemplates {
-	return listTemplates{
-		pair:   compileContextualListTemplate(pat.Pair, dataLocale),
-		start:  compileListTemplate(pat.Start),
-		middle: compileListTemplate(pat.Middle),
-		end:    compileContextualListTemplate(pat.End, dataLocale),
+func compileListTemplates(pat cldrlist.ListPattern, dataLocale string) (*listTemplates, error) {
+	pair, err := compileContextualListTemplate(pat.Pair, dataLocale)
+	if err != nil {
+		return nil, fmt.Errorf("listformat: %s pair: %w", dataLocale, err)
 	}
+	start, err := compileListTemplate(pat.Start)
+	if err != nil {
+		return nil, fmt.Errorf("listformat: %s start: %w", dataLocale, err)
+	}
+	middle, err := compileListTemplate(pat.Middle)
+	if err != nil {
+		return nil, fmt.Errorf("listformat: %s middle: %w", dataLocale, err)
+	}
+	end, err := compileContextualListTemplate(pat.End, dataLocale)
+	if err != nil {
+		return nil, fmt.Errorf("listformat: %s end: %w", dataLocale, err)
+	}
+	return &listTemplates{pair: pair, start: start, middle: middle, end: end}, nil
 }
 
-func compileListTemplate(text string) listTemplate {
-	parts, err := pattern.Partition(text)
+func compileListTemplate(text string) (listTemplate, error) {
+	parts, err := pattern.PartitionList(text)
 	if err != nil {
-		panic(fmt.Errorf("listformat: malformed embedded CLDR list pattern: %w", err))
+		return listTemplate{}, err
 	}
 	var template listTemplate
 	for i, part := range parts {
@@ -51,7 +62,7 @@ func compileListTemplate(text string) listTemplate {
 		}
 		template.literalBytes += len(part.Value)
 	}
-	return template
+	return template, nil
 }
 
 // AppendFormat appends the formatted list to dst and returns the extended slice.

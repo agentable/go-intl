@@ -25,14 +25,17 @@ type listTemplateCacheKey struct {
 // Bounded by supported CLDR locales × 3 types × 3 styles (immutable CLDR data).
 var listTemplateCache sync.Map
 
-func cachedListTemplates(cldrLoc cldrlist.Locale, kind Type, style Style, dataLocale string) *listTemplates {
+func cachedListTemplates(cldrLoc cldrlist.Locale, kind Type, style Style, dataLocale string) (*listTemplates, error) {
 	key := listTemplateCacheKey{loc: cldrLoc, kind: kind, style: style}
 	if cached, ok := listTemplateCache.Load(key); ok {
-		return cached.(*listTemplates)
+		return cached.(*listTemplates), nil
 	}
-	compiled := compileListTemplates(cldrlist.Pattern(cldrLoc, string(kind), string(style)), dataLocale)
-	actual, _ := listTemplateCache.LoadOrStore(key, &compiled)
-	return actual.(*listTemplates)
+	compiled, err := compileListTemplates(cldrlist.Pattern(cldrLoc, string(kind), string(style)), dataLocale)
+	if err != nil {
+		return nil, err
+	}
+	actual, _ := listTemplateCache.LoadOrStore(key, compiled)
+	return actual.(*listTemplates), nil
 }
 
 var listLocaleMatcher = sync.OnceValue(func() *localematcher.Matcher {
@@ -77,12 +80,16 @@ func NewForLocales(locales locale.List, opts Options) (*ListFormat, error) {
 		Matcher:       listLocaleMatcher(),
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrlist.ResolveLocale)
+	templates, err := cachedListTemplates(cldrLoc, kind, style, ecma402.ResolveDataLocaleTag(resolution))
+	if err != nil {
+		return nil, err
+	}
 	return &ListFormat{
 		resolved: ResolvedOptions{
 			Locale: resolution.Locale,
 			Type:   kind,
 			Style:  style,
 		},
-		templates: cachedListTemplates(cldrLoc, kind, style, ecma402.ResolveDataLocaleTag(resolution)),
+		templates: templates,
 	}, nil
 }

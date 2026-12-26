@@ -21,23 +21,31 @@ type contextualListTemplate struct {
 	context   listContext
 }
 
-func compileContextualListTemplate(text, dataLocale string) contextualListTemplate {
-	template := contextualListTemplate{pattern: compileListTemplate(text)}
+func compileContextualListTemplate(text, dataLocale string) (contextualListTemplate, error) {
+	base, err := compileListTemplate(text)
+	if err != nil {
+		return contextualListTemplate{}, err
+	}
+	template := contextualListTemplate{pattern: base}
+	var alternate string
 	lang, _, _ := strings.Cut(dataLocale, "-")
 	if lang == "es" {
 		switch text {
 		case "{0} y {1}":
 			template.context = listContextSpanishE
-			template.alternate = compileListTemplate("{0} e {1}")
+			alternate = "{0} e {1}"
 		case "{0} o {1}":
 			template.context = listContextSpanishU
-			template.alternate = compileListTemplate("{0} u {1}")
+			alternate = "{0} u {1}"
 		}
 	} else if lang == "he" && text == "{0} ו{1}" {
 		template.context = listContextHebrewVavDash
-		template.alternate = compileListTemplate("{0} ו-{1}")
+		alternate = "{0} ו-{1}"
 	}
-	return template
+	if alternate != "" {
+		template.alternate, err = compileListTemplate(alternate)
+	}
+	return template, err
 }
 
 func (p *contextualListTemplate) forElement(next string) *listTemplate {
