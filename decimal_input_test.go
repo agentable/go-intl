@@ -1,7 +1,9 @@
 package intl_test
 
 import (
+	"encoding/json/v2"
 	"errors"
+	"math"
 	"math/big"
 	"testing"
 
@@ -124,7 +126,7 @@ func TestDecimalNormalizeStringExtremes(t *testing.T) {
 	}
 }
 
-func TestDecimalBigIntRoundTrip(t *testing.T) {
+func TestDecimalIntegerRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	standard, err := numberformat.New("en", numberformat.Options{UseGrouping: numberformat.UseGroupingFalse})
@@ -140,14 +142,22 @@ func TestDecimalBigIntRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(400), nil)
+	next := new(big.Int).Add(power, big.NewInt(1))
 	for _, tc := range []struct {
-		n    *big.Int
-		want pluralrules.Category
+		value            decimal.Value
+		text, scientific string
+		want             pluralrules.Category
 	}{
-		{power, pluralrules.Many},
-		{new(big.Int).Add(power, big.NewInt(1)), pluralrules.One},
+		{decimal.Int(99), "99", "9.9E1", pluralrules.Many},
+		{decimal.Uint(99), "99", "9.9E1", pluralrules.Many},
+		{decimal.Float(math.Copysign(0, -1)), "-0", "-0E0", pluralrules.Many},
+		{decimal.Int(math.MinInt64), "-9223372036854775808", "-9.223E18", pluralrules.Many},
+		{decimal.Int(math.MaxInt64), "9223372036854775807", "9.223E18", pluralrules.Many},
+		{decimal.Uint(math.MaxUint64), "18446744073709551615", "1.845E19", pluralrules.Many},
+		{decimal.BigInt(power), power.String(), "1E400", pluralrules.Many},
+		{decimal.BigInt(next), next.String(), "1E400", pluralrules.One},
 	} {
-		v := decimal.BigInt(tc.n)
+		v := tc.value
 		text, err := v.MarshalText()
 		if err != nil {
 			t.Fatal(err)
@@ -156,12 +166,23 @@ func TestDecimalBigIntRoundTrip(t *testing.T) {
 		if err := restored.UnmarshalText(text); err != nil {
 			t.Fatal(err)
 		}
-		for _, value := range []decimal.Value{v, restored} {
-			if got := standard.Format(value); got != tc.n.String() {
-				t.Errorf("Format() = %q, want %s", got, tc.n)
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded decimal.Value
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range []decimal.Value{v, restored, decoded} {
+			if got, err := rules.SelectRange(value, value); err != nil || got != tc.want {
+				t.Errorf("SelectRange(%v, %v) = %v, %v, want %v", value, value, got, err, tc.want)
 			}
-			if got := scientific.Format(value); got != "1E400" {
-				t.Errorf("scientific Format() = %q, want 1E400", got)
+			if got := standard.Format(value); got != tc.text {
+				t.Errorf("Format() = %q, want %s", got, tc.text)
+			}
+			if got := scientific.Format(value); got != tc.scientific {
+				t.Errorf("scientific Format(%v) = %q, want %q", value, got, tc.scientific)
 			}
 			if got := rules.Select(value); got != tc.want {
 				t.Errorf("Select(%s) = %s, want %s", value, got, tc.want)

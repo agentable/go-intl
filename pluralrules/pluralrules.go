@@ -107,29 +107,30 @@ func (f *PluralRules) SelectInt(n int64) Category {
 		return selectInteger(n, f.rule)
 	}
 	var scratch [64]byte
-	_, category := f.resolveDecimalAppend(scratch[:0], decimal.FromInt64(n))
+	_, _, category := f.resolveDecimalAppend(scratch[:0], decimal.FromInt64(n))
 	return category
 }
 
 // SelectFloat returns the plural category for a float64.
 func (f *PluralRules) SelectFloat(v float64) Category {
 	var scratch [64]byte
-	_, category := f.resolveDecimalAppend(scratch[:0], decimal.FromFloat64(v))
+	_, _, category := f.resolveDecimalAppend(scratch[:0], decimal.FromFloat64(v))
 	return category
 }
 
 // Select returns the plural category for an exact numeric value.
 func (f *PluralRules) Select(v pubdecimal.Value) Category {
+	input := decimal.Input(v)
 	if f.integerOperands {
-		if n, ok := v.Int64(); ok {
+		if n, ok := input.Int64(); ok {
 			return selectInteger(n, f.rule)
 		}
-		if u, ok := v.Uint64(); ok {
+		if u, ok := input.Uint64(); ok {
 			return selectUnsignedInteger(u, f.rule)
 		}
 	}
 	var scratch [64]byte
-	_, category := f.resolveDecimalAppend(scratch[:0], decimal.Input(v).Decimal())
+	_, _, category := f.resolveDecimalAppend(scratch[:0], input.Decimal())
 	return category
 }
 
@@ -141,9 +142,9 @@ func selectUnsignedInteger(n uint64, rule pluralRuleFunc) Category {
 	return Category(rule(pluralop.GetUnsignedIntegerOperands(n)))
 }
 
-func (f *PluralRules) resolveDecimalAppend(dst []byte, d decimal.Decimal) ([]byte, Category) {
+func (f *PluralRules) resolveDecimalAppend(dst []byte, d decimal.Decimal) ([]byte, int, Category) {
 	if !d.IsFinite() {
-		return append(dst, d.String()...), Other
+		return append(dst, d.String()...), 0, Other
 	}
 	notation := f.resolved.Notation
 	if notation == CompactNotation {
@@ -154,7 +155,7 @@ func (f *PluralRules) resolveDecimalAppend(dst []byte, d decimal.Decimal) ([]byt
 		}
 		exponent, _ := f.compact.lookup(magnitude)
 		ops := pluralop.GetShiftedBytesOperands(unsigned, exponent)
-		return unsigned, Category(f.rule(ops))
+		return unsigned, exponent, Category(f.rule(ops))
 	}
 	formatted, rounded := ecma402nf.FormatNumericAppend(dst, d, f.digitOptions)
 	unsigned := formatted
@@ -166,7 +167,7 @@ func (f *PluralRules) resolveDecimalAppend(dst []byte, d decimal.Decimal) ([]byt
 		exponent, _ = ecma402nf.ScientificExponent(rounded, f.digitOptions, notation == EngineeringNotation)
 	}
 	ops := pluralop.GetBytesOperands(unsigned, exponent)
-	return unsigned, Category(f.rule(ops))
+	return unsigned, exponent, Category(f.rule(ops))
 }
 
 type compactExponentSet []compactExponentEntry

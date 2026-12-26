@@ -504,7 +504,9 @@ func appendCompoundUnitSuffix(parts []Part, text string) []Part {
 
 func (p simpleUnitPattern) append(parts []Part) []Part {
 	if p.omitNumber {
-		parts = nil
+		// Keep the sign and its bidi literals as separate parts.
+		_, body := splitLeadingSign(parts)
+		parts = parts[:len(parts)-len(body)]
 	}
 	return joinPatternParts(p.prefix, parts, p.suffix)
 }

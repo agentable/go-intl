@@ -1,6 +1,7 @@
 package datetimeformat
 
 import (
+	"math"
 	"time"
 
 	cldrtimezone "github.com/agentable/go-intl/internal/cldr/timezone"
@@ -41,11 +42,23 @@ func (f *DateTimeFormat) localizedTimeZonePatternName(form cldrtimezone.TimeZone
 		useStandard = !tz.HasDSTBetween(f.location, t.Add(-neighborhood), t.Add(neighborhood))
 	}
 	if zone != "" && zone != "Local" {
-		if name := cldrtimezone.TimeZoneDisplayName(loc, zone, form, info.IsDST, useStandard, t.UnixMilli(), info.OffsetMs, f.resolved.NumberingSystem); name != "" {
+		if name := cldrtimezone.TimeZoneDisplayName(loc, zone, form, info.IsDST, useStandard, metazoneMillis(t), info.OffsetMs, f.resolved.NumberingSystem); name != "" {
 			return name
 		}
 	}
 	return cldrtimezone.GMTOffsetName(loc, info.OffsetMs, form, f.resolved.NumberingSystem)
+}
+
+// CLDR metazone periods start at MinInt64 and exclude the MaxInt64 sentinel.
+// Bound only the lookup key before UnixMilli can overflow.
+func metazoneMillis(t time.Time) int64 {
+	if t.Before(time.UnixMilli(math.MinInt64)) {
+		return math.MinInt64
+	}
+	if !t.Before(time.UnixMilli(math.MaxInt64)) {
+		return math.MaxInt64 - 1
+	}
+	return t.UnixMilli()
 }
 
 func resolvedTimeZoneInfo(zone string, location *time.Location, t time.Time) (string, tz.ZoneInfo) {

@@ -73,6 +73,11 @@ or use JSON strings. `decimal.Parse` applies Intl overflow rules to numeric
 strings. See [storing large integers](SPECS/73-json-records.md#decimal-values)
 before upgrading readers of saved values.
 
+If you used `decimal.Value.Int64` or `decimal.Value.Uint64`, keep the original
+integer for calculations. Both methods have been removed. For example,
+keep the item count as an `int64` and pass `decimal.Int(count)` to the
+formatter and plural rules. Existing text and JSON records need no conversion.
+
 ## Match a TypeScript number format
 
 To print a whole quantity without thousands separators, use the same options as the storefront.

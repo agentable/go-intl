@@ -42,19 +42,25 @@ func Example_options() {
 	// 4: other
 }
 
-// ExamplePluralRules_SelectRange demonstrates Intl.PluralRules.prototype.selectRange from ECMA-402.
+// French compact notation rounds 999,500 up to one million here.
 func ExamplePluralRules_SelectRange() {
-	rules, err := pluralrules.New("en", pluralrules.Options{})
+	rules, err := pluralrules.New("fr", pluralrules.Options{
+		Notation:              pluralrules.CompactNotation,
+		MaximumFractionDigits: new(0),
+	})
 	if err != nil {
 		panic(err)
 	}
 
-	category, err := rules.SelectRange(decimal.Int(1), decimal.Int(2))
-	if err != nil {
-		panic(err)
+	for _, start := range []int64{1, 999_500} {
+		category, err := rules.SelectRange(decimal.Int(start), decimal.Int(1_000_000))
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(category)
 	}
-	fmt.Println(category)
 
 	// Output:
 	// other
+	// many
 }

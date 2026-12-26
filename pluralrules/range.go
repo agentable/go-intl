@@ -10,13 +10,16 @@ import (
 	pluralop "github.com/agentable/go-intl/internal/plural"
 )
 
-// SelectRange returns the plural category for a numeric range. A NaN endpoint
-// returns [Other] and an intl.ErrInvalidValue error naming the first invalid
-// endpoint, "start" or "end".
+// SelectRange returns the plural category for a numeric range. Equal absolute
+// values after rounding use the start category. In compact notation both the mantissa
+// and the exponent must match after rounding.
+// A NaN endpoint returns [Other] and an intl.ErrInvalidValue error naming
+// the first invalid endpoint, "start" or "end".
 func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error) {
+	startInput, endInput := decimal.Input(start), decimal.Input(end)
 	if f.integerOperands {
-		if si, ok1 := start.Int64(); ok1 {
-			if ei, ok2 := end.Int64(); ok2 {
+		if si, ok1 := startInput.Int64(); ok1 {
+			if ei, ok2 := endInput.Int64(); ok2 {
 				startCategory := selectInteger(si, f.rule)
 				if decimal.Int64Magnitude(si) == decimal.Int64Magnitude(ei) {
 					return startCategory, nil
@@ -24,8 +27,8 @@ func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error)
 				return f.selectRangeCategories(startCategory, selectInteger(ei, f.rule)), nil
 			}
 		}
-		if su, ok1 := start.Uint64(); ok1 {
-			if eu, ok2 := end.Uint64(); ok2 {
+		if su, ok1 := startInput.Uint64(); ok1 {
+			if eu, ok2 := endInput.Uint64(); ok2 {
 				startCategory := selectUnsignedInteger(su, f.rule)
 				if su == eu {
 					return startCategory, nil
@@ -34,15 +37,15 @@ func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error)
 			}
 		}
 	}
-	startDecimal := decimal.Input(start).Decimal()
-	endDecimal := decimal.Input(end).Decimal()
+	startDecimal := startInput.Decimal()
+	endDecimal := endInput.Decimal()
 	if err := ecma402nf.ValidateRange(pluralRulesOwner, f.resolved.Locale.String(), startDecimal, endDecimal); err != nil {
 		return Other, err
 	}
 	var startBuf, endBuf [64]byte
-	startFormatted, startCategory := f.resolveDecimalAppend(startBuf[:0], startDecimal)
-	endFormatted, endCategory := f.resolveDecimalAppend(endBuf[:0], endDecimal)
-	if bytes.Equal(startFormatted, endFormatted) {
+	startFormatted, startExponent, startCategory := f.resolveDecimalAppend(startBuf[:0], startDecimal)
+	endFormatted, endExponent, endCategory := f.resolveDecimalAppend(endBuf[:0], endDecimal)
+	if startExponent == endExponent && bytes.Equal(startFormatted, endFormatted) {
 		return startCategory, nil
 	}
 	return f.selectRangeCategories(startCategory, endCategory), nil

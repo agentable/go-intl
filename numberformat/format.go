@@ -26,16 +26,17 @@ func (f *NumberFormat) FormatFloat(v float64) string {
 
 // AppendFormat appends the formatted representation of v to dst.
 func (f *NumberFormat) AppendFormat(dst []byte, v pubdecimal.Value) []byte {
+	input := decimal.Input(v)
 	state := &f.formatState
 	if state.fastInt {
-		if n, ok := v.Int64(); ok {
+		if n, ok := input.Int64(); ok {
 			return appendIntegerDirect(dst, n < 0, decimal.Int64Magnitude(n), state)
 		}
-		if u, ok := v.Uint64(); ok {
+		if u, ok := input.Uint64(); ok {
 			return appendIntegerDirect(dst, false, u, state)
 		}
 	}
-	return f.appendDecimal(dst, decimal.Input(v).Decimal())
+	return f.appendDecimal(dst, input.Decimal())
 }
 
 // Format formats an exact numeric value.
@@ -283,8 +284,8 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 	case UnitStyle:
 		p := state.unit.pattern(category)
 		dst = append(dst, p.prefixText...)
+		dst = append(dst, signText...)
 		if !p.omitNumber {
-			dst = append(dst, signText...)
 			dst = append(dst, body...)
 		}
 		return append(dst, p.suffixText...)

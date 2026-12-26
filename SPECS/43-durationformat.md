@@ -10,7 +10,16 @@ before the caller reads the next. Use plural option names from `years` to
 the next call. Numeric hours make omitted minutes resolve to `2-digit` and
 reject long minutes. Numeric subseconds return `fractional` for the next
 call's `previous` argument. The corresponding option and `ResolvedOptions`
-use `numeric`. Invalid combinations return an error matching
-`intl.ErrInvalidOption` with the offending option name.
+use `numeric`. Check the base style, unit name, previous style and current
+options in that order. Invalid combinations return the empty style and
+an error matching `intl.ErrInvalidOption` with the offending option name.
+For an unknown previous style the error names `previous`, records the
+rejected value and leaves the locale empty.
 
-Roll smaller fractional units into the selected larger unit in exact decimal arithmetic. Truncate only at the selected final precision. The first displayed component owns the sign, including when leading zero components are present. Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. Provide `Format`, `AppendFormat`, and `FormatToParts`. Embedded number parts carry their unit, including embedded literals. Digital separators and list glue are unitless. `Duration{}` is a valid zero duration controlled by display defaults. When all units are omitted from the output, `Format` returns an empty string and `FormatToParts` returns a non-nil empty slice. For example, zero seconds in `en` produces no parts with default options and displays `0:00:00` in digital style. A service locale requires unit, number, list and plural data.
+Roll smaller fractional units into the selected larger unit in exact decimal arithmetic. Truncate only at the selected final precision. The first displayed component owns the sign, including when leading zero components are present.
+When a unit word expresses the count without digits, keep the minus sign
+before the word. Its sign and direction marks carry the same unit. For
+example, a negative duration of one day and three hours in long Arabic
+places the only sign on the day.
+
+Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. Provide `Format`, `AppendFormat`, and `FormatToParts`. Embedded number parts carry their unit, including embedded literals. Digital separators and list glue are unitless. `Duration{}` is a valid zero duration controlled by display defaults. When all units are omitted from the output, `Format` returns an empty string and `FormatToParts` returns a non-nil empty slice. For example, zero seconds in `en` produces no parts with default options and displays `0:00:00` in digital style. A service locale requires unit, number, list and plural data.

@@ -301,7 +301,7 @@ func TestResolveDecimalUsesExplicitConstructorState(t *testing.T) {
 				},
 			}
 			var scratch [64]byte
-			formattedBytes, category := rules.resolveDecimalAppend(scratch[:0], d)
+			formattedBytes, _, category := rules.resolveDecimalAppend(scratch[:0], d)
 			if string(formattedBytes) != tc.wantFormatted {
 				t.Fatalf("resolveDecimalAppend formatted = %q, want %q", string(formattedBytes), tc.wantFormatted)
 			}

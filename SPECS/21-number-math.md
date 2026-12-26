@@ -6,6 +6,11 @@ Keep decimal arithmetic and its internal representation private. Shared operatio
 
 ## Input and storage
 
+A `decimal.Value` represents the number independently of how it was created.
+Formatting and plural selection, including ranges, must agree before and
+after a text or JSON round trip. Callers that need the original signed or
+unsigned integer retain it separately.
+
 `decimal.Parse` applies the Intl string range even to a sequence of decimal
 digits. A magnitude at or above 2¹⁰²⁴ − 2⁹⁷⁰ becomes infinity with the input
 sign. A magnitude at or below 2⁻¹⁰⁷⁵ becomes signed zero. A caller with a

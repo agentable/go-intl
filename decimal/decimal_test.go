@@ -32,6 +32,9 @@ func TestValueConstructorsAndText(t *testing.T) {
 	}{
 		{name: "zero", val: decimal.Value{}, want: "0"},
 		{name: "int", val: decimal.Int(-42), want: "-42"},
+		{name: "signed_99", val: decimal.Int(99), want: "99"},
+		{name: "unsigned_99", val: decimal.Uint(99), want: "99"},
+		{name: "max_int64", val: decimal.Int(math.MaxInt64), want: "9223372036854775807"},
 		{name: "min_int64", val: decimal.Int(math.MinInt64), want: "-9223372036854775808"},
 		{name: "uint", val: decimal.Uint(math.MaxUint64), want: "18446744073709551615"},
 		{name: "float", val: decimal.Float(12.5), want: "12.5"},
@@ -121,33 +124,13 @@ func TestParseAndUnmarshalText(t *testing.T) {
 		if text == " 1e400 " {
 			testcontract.AssertErrorExpected(t, err, "a full decimal integer for values outside the Intl numeric string range")
 		}
-		if n, ok := u.Int64(); !ok || n != 42 {
+		if u.String() != "42" {
 			t.Fatalf("UnmarshalText(%q) changed receiver to %v", text, u)
 		}
 	}
 
 	if _, err := decimal.Parse("not-a-number"); !errors.Is(err, intl.ErrInvalidValue) {
 		t.Fatalf("Parse(invalid) error = %v, want ErrInvalidValue", err)
-	}
-}
-
-func TestInt64AndUint64Accessors(t *testing.T) {
-	t.Parallel()
-
-	iv := decimal.Int(99)
-	if n, ok := iv.Int64(); !ok || n != 99 {
-		t.Fatalf("Int64() = (%d, %v), want (99, true)", n, ok)
-	}
-	if _, ok := iv.Uint64(); ok {
-		t.Fatal("Uint64() on Int = true, want false")
-	}
-
-	uv := decimal.Uint(99)
-	if n, ok := uv.Uint64(); !ok || n != 99 {
-		t.Fatalf("Uint64() = (%d, %v), want (99, true)", n, ok)
-	}
-	if _, ok := uv.Int64(); ok {
-		t.Fatal("Int64() on Uint = true, want false")
 	}
 }
 
