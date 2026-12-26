@@ -26,6 +26,59 @@ func assertDurationInvalidValue(t testing.TB, err error, name, value, loc, expec
 	testcontract.AssertErrorExpected(t, err, expected)
 }
 
+func TestResolveStyle(t *testing.T) {
+	t.Parallel()
+	var previous UnitStyle
+	for _, tc := range []struct {
+		unit  string
+		style UnitStyle
+		want  UnitStyle
+	}{
+		{"days", "", ShortUnitStyle},
+		{"hours", NumericUnitStyle, NumericUnitStyle},
+		{"minutes", "", TwoDigitUnitStyle},
+		{"seconds", NumericUnitStyle, TwoDigitUnitStyle},
+		{"milliseconds", "", "fractional"},
+		{"microseconds", "", "fractional"},
+		{"nanoseconds", "", "fractional"},
+	} {
+		got, err := ResolveStyle("", tc.unit, tc.style, "", previous)
+		if err != nil || got != tc.want {
+			t.Fatalf("ResolveStyle(%q) = %q, %v, want %q", tc.unit, got, err, tc.want)
+		}
+		previous = got
+	}
+	if got, err := ResolveStyle(DigitalStyle, "hours", "", "", ""); err != nil || got != NumericUnitStyle {
+		t.Fatalf("digital hours = %q, %v, want numeric", got, err)
+	}
+}
+
+func TestResolveStyleErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		base     Style
+		unit     string
+		style    UnitStyle
+		display  Display
+		previous UnitStyle
+		field    string
+		value    string
+	}{
+		{"bad", "hours", LongUnitStyle, "", "", "style", "bad"},
+		{"", "hour", "", "", "", "unit", "hour"},
+		{"", "days", NumericUnitStyle, "", "", "days", "numeric"},
+		{"", "minutes", LongUnitStyle, AutoDisplay, NumericUnitStyle, "minutes", "long"},
+		{"", "milliseconds", NumericUnitStyle, AlwaysDisplay, "", "millisecondsDisplay", "always"},
+		{"", "microseconds", ShortUnitStyle, "", "fractional", "microseconds", "short"},
+	} {
+		got, err := ResolveStyle(tc.base, tc.unit, tc.style, tc.display, tc.previous)
+		if got != "" || !errors.Is(err, intl.ErrInvalidOption) {
+			t.Fatalf("ResolveStyle(%q) = %q, %v, want invalid option", tc.unit, got, err)
+		}
+		testcontract.AssertOptionError(t, err, "durationformat", intl.InvalidOption, tc.field, tc.value, "")
+	}
+}
+
 func TestDurationFormatResolvedOptionsDefault(t *testing.T) {
 	t.Parallel()
 

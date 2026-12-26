@@ -9,6 +9,18 @@ import (
 
 const numberFormatOwner = "numberformat"
 
+// ValidCurrencyCode reports whether code consists of three ASCII letters.
+// The code need not appear in the supported currency list.
+func ValidCurrencyCode(code string) bool {
+	return ecma402.IsWellFormedCurrencyCode(code)
+}
+
+// ValidUnitIdentifier reports whether unit is a sanctioned simple unit
+// or a pair of such units joined by "-per-".
+func ValidUnitIdentifier(unit string) bool {
+	return unitid.IsWellFormedUnitIdentifier(unit)
+}
+
 // Options configures a [NumberFormat]. Zero values select ECMA-402 defaults.
 // Only MinimumFractionDigits and MaximumFractionDigits are pointers so an
 // explicit 0 is distinct from omitted.
@@ -36,6 +48,13 @@ type Options struct {
 	SignDisplay              SignDisplay
 	LocaleMatcher            intl.LocaleMatcher
 	NumberingSystem          string
+}
+
+// ValidateDigits checks only digit and rounding options. Style, Currency
+// and Notation determine precision defaults just as they do in [New].
+func (o Options) ValidateDigits() error {
+	_, err := resolveDigitOptions(configFromOptions(o), "")
+	return err
 }
 
 type config struct {
@@ -72,6 +91,9 @@ func configFromOptions(opts Options) config {
 	}
 	if cfg.style == "" {
 		cfg.style = DecimalStyle
+	}
+	if cfg.style == CurrencyStyle && ValidCurrencyCode(cfg.currency) {
+		cfg.currency = ecma402.CanonicalCurrencyCode(cfg.currency)
 	}
 	if cfg.currencyDisplay == "" {
 		cfg.currencyDisplay = CurrencyDisplaySymbol
@@ -169,7 +191,7 @@ func (c config) validateBeforeDigits(locName string) error {
 	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "style", string(c.style), true, numberStyleValues[:]); err != nil {
 		return err
 	}
-	if c.currency != "" && !ecma402.IsWellFormedCurrencyCode(c.currency) {
+	if c.currency != "" && !ValidCurrencyCode(c.currency) {
 		return ecma402.InvalidCurrencyCodeOptionError(numberFormatOwner, "currency", c.currency, locName)
 	}
 	if c.style == CurrencyStyle && c.currency == "" {
@@ -181,7 +203,7 @@ func (c config) validateBeforeDigits(locName string) error {
 	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencySign", string(c.currencySign), true, numberCurrencySignValues[:]); err != nil {
 		return err
 	}
-	if c.unit != "" && !unitid.IsWellFormedUnitIdentifier(c.unit) {
+	if c.unit != "" && !ValidUnitIdentifier(c.unit) {
 		return ecma402.InvalidUnitIdentifierOptionError(numberFormatOwner, "unit", c.unit, locName)
 	}
 	if c.style == UnitStyle && c.unit == "" {

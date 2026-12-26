@@ -19,8 +19,7 @@ const (
 )
 
 var (
-	// ErrInvalidOption classifies constructor and SupportedLocalesOf option
-	// validation failures.
+	// ErrInvalidOption classifies invalid options and incompatible combinations.
 	ErrInvalidOption = sentinelOf(InvalidOption)
 	// ErrRoundingTypeConflict identifies a valid rounding increment greater
 	// than one combined with a rounding strategy other than fraction digits.

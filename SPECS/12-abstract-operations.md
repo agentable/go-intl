@@ -13,6 +13,8 @@ priority. The error matches both `intl.ErrRoundingTypeConflict` and
 increments, earlier validation failures, and unequal fraction bounds match
 only the option category. Check the specific cause first. Constructor
 errors use the first requested locale or the default when omitted.
+`Options.ValidateDigits`, `CanonicalizeTimeZone`, and `ResolveStyle` check
+options without selecting a locale and leave `Error.Locale` empty.
 Runtime range errors use the resolved locale.
 
 Render string and parts through a common partition. Package-specific parts preserve typed fields, literal boundaries and the exact localized bytes, including whitespace and directional marks. [Record shapes](73-json-records.md)

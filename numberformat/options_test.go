@@ -8,6 +8,68 @@ import (
 	"github.com/agentable/go-intl/internal/testcontract"
 )
 
+func TestValidCurrencyCode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		code string
+		want bool
+	}{
+		{"uSd", true}, {"ZZZ", true}, {"", false}, {"12", false}, {"US1", false}, {"ßD", false},
+	} {
+		if got := ValidCurrencyCode(tc.code); got != tc.want {
+			t.Errorf("ValidCurrencyCode(%q) = %v, want %v", tc.code, got, tc.want)
+		}
+	}
+}
+
+func TestValidUnitIdentifier(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		unit string
+		want bool
+	}{
+		{"meter", true}, {"kilometer-per-hour", true}, {"", false},
+		{"Meter", false}, {"meter-per-unknown", false}, {"meter-per-hour-per-day", false},
+	} {
+		if got := ValidUnitIdentifier(tc.unit); got != tc.want {
+			t.Errorf("ValidUnitIdentifier(%q) = %v, want %v", tc.unit, got, tc.want)
+		}
+	}
+}
+
+func TestValidateDigits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		options  Options
+		field    string
+		value    string
+		conflict bool
+	}{
+		{"unrelated options", Options{Unit: "!", CompactDisplay: "bad"}, "", "", false},
+		{"ignored fractions", Options{MaximumSignificantDigits: 3, MaximumFractionDigits: new(-1)}, "", "", false},
+		{"integer limit", Options{MinimumIntegerDigits: 22}, "minimumIntegerDigits", "22", false},
+		{"dollar default", Options{Style: CurrencyStyle, Currency: "usd", RoundingIncrement: 5, MaximumFractionDigits: new(2)}, "", "", false},
+		{"yen default", Options{Style: CurrencyStyle, Currency: "jpy", RoundingIncrement: 5, MaximumFractionDigits: new(2)}, "roundingIncrement", "5", false},
+		{"compact", Options{Notation: CompactNotation, RoundingIncrement: 5}, "roundingIncrement", "5", true},
+		{"significant", Options{MaximumSignificantDigits: 3, RoundingIncrement: 5}, "roundingIncrement", "5", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.options.ValidateDigits()
+			if tc.field == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			testcontract.AssertOptionError(t, err, "numberformat", intl.InvalidOption, tc.field, tc.value, "")
+			if !errors.Is(err, intl.ErrInvalidOption) || errors.Is(err, intl.ErrRoundingTypeConflict) != tc.conflict {
+				t.Fatalf("ValidateDigits() error = %v, want rounding conflict = %v", err, tc.conflict)
+			}
+		})
+	}
+}
+
 func TestOptionsPointerValuesCopiedDuringConstruction(t *testing.T) {
 	t.Parallel()
 

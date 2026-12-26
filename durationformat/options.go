@@ -154,6 +154,30 @@ func (cfg config) validateLocaleOptions(locName string) error {
 	return ecma402.ValidateUnicodeTypeOption(durationFormatOwner, "numberingSystem", cfg.numberingSystem, locName)
 }
 
+func validateBaseStyle(style, locName string) error {
+	return ecma402.ValidateStringOption(durationFormatOwner, locName, "style", style, true, durationStyleValues[:])
+}
+
+// ResolveStyle checks one unit's style and display in descending unit order.
+// Use plural names such as "hours" and "minutes". Empty options use defaults.
+// Start with an empty previous style and pass each result to the next call.
+// A "fractional" result tracks numeric subseconds and is valid only as previous.
+func ResolveStyle(base Style, unit string, style UnitStyle, display Display, previous UnitStyle) (UnitStyle, error) {
+	if base == "" {
+		base = ShortStyle
+	}
+	if err := validateBaseStyle(string(base), ""); err != nil {
+		return "", err
+	}
+	for _, spec := range durationUnitSpecs[:] {
+		if spec.unit == unit {
+			resolved, err := getDurationUnitOptions(spec, optionUnitConfig(style, display), base, previous, "")
+			return resolved.style, err
+		}
+	}
+	return "", invalidDurationUnitOption("unit", unit, "a plural duration unit from years through nanoseconds", "")
+}
+
 func resolveUnitOptions(cfg config, locName string) ([unitCount]resolvedUnitConfig, error) {
 	var out [unitCount]resolvedUnitConfig
 	prevStyle := UnitStyle("")

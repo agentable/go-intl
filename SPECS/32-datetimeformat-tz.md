@@ -4,6 +4,12 @@ Zone *identity*, transitions, and localized display names have separate authorit
 
 Resolve once at construction. Go supplies the offset and DST flag of the actual transition at the instant. Honor its zoneinfo search order and provide a bundled fallback for minimal systems. A host may supply different transitions from the bundled copy. The IANA identity registry and CLDR metazones cannot determine daylight saving from two sampled offsets. Historical offsets can contain seconds even though explicit offset identifiers have minute precision.
 
+`CanonicalizeTimeZone(value)` resolves an explicit identifier without
+constructing a formatter. It returns the same name as `ResolvedOptions().TimeZone`,
+for example `America/New_York` for `us/eastern` and `+05:30` for `+0530`.
+An empty argument returns `""` and an error matching `intl.ErrInvalidOption`.
+An empty `Options.TimeZone` still selects the host default at construction.
+
 ## Host default
 
 An explicit IANA zone is portable. For the omitted option, snapshot the process default, resolve a named local zone through the same registry and, when named only Local, consult the recognized zoneinfo symlink or fall back to UTC. A TZ file path may carry transitions without an Intl identity. A nonempty unregistered default name can therefore fail construction. Avoid guessing an identity from an abbreviation, arbitrary path suffix or matching offsets. Windows hosts with no recognized local identity have the same portable explicit-zone option.

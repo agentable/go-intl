@@ -212,6 +212,16 @@ func resolveTimeZone(locName string, cfg config) (string, *time.Location, error)
 	return name, location, nil
 }
 
+// CanonicalizeTimeZone returns the primary name or normalized offset for an
+// explicit time zone. An empty value is invalid and never selects the host zone.
+func CanonicalizeTimeZone(value string) (string, error) {
+	location, err := resolveExplicitTimeZone(value, "")
+	if err != nil {
+		return "", err
+	}
+	return location.String(), nil
+}
+
 func resolveExplicitTimeZone(value, locName string) (*time.Location, error) {
 	if value == "" {
 		return nil, invalidTimeZone(value, locName, nil)

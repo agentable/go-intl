@@ -467,6 +467,27 @@ func TestDateTimeFormatResolvedOptionsReturnsStableSnapshots(t *testing.T) {
 	}
 }
 
+func TestCanonicalizeTimeZone(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ zone, want string }{
+		{"us/eastern", "America/New_York"},
+		{"Etc/UTC", "UTC"},
+		{"+0530", "+05:30"},
+		{"-00", "+00:00"},
+	} {
+		if got, err := CanonicalizeTimeZone(tc.zone); err != nil || got != tc.want {
+			t.Errorf("CanonicalizeTimeZone(%q) = %q, %v, want %q", tc.zone, got, err, tc.want)
+		}
+	}
+	for _, zone := range []string{"", "Not/AZone", "+24:00"} {
+		got, err := CanonicalizeTimeZone(zone)
+		if got != "" || !errors.Is(err, intl.ErrInvalidOption) {
+			t.Fatalf("CanonicalizeTimeZone(%q) = %q, %v, want invalid option", zone, got, err)
+		}
+		testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, "timeZone", zone, "")
+	}
+}
+
 func TestDateTimeFormatCanonicalizesTimeZoneLink(t *testing.T) {
 	t.Parallel()
 

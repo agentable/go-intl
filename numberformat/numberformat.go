@@ -45,9 +45,6 @@ func NewForLocales(locales locale.List, opts Options) (*NumberFormat, error) {
 	if err := cfg.validateBeforeDigits(validationLocaleName); err != nil {
 		return nil, err
 	}
-	if cfg.style == CurrencyStyle {
-		cfg.currency = ecma402.CanonicalCurrencyCode(cfg.currency)
-	}
 	resolvedDigits, err := resolveDigitOptions(cfg, validationLocaleName)
 	if err != nil {
 		return nil, err

@@ -53,7 +53,7 @@ func NewForLocales(locales locale.List, opts Options) (*DurationFormat, error) {
 		return nil, err
 	}
 	resolvedLocale, dataLocale, cldrLoc, unitLoc, numberingSystem := resolveLocale(locales, validationLocale, cfg)
-	if err := ecma402.ValidateStringOption(durationFormatOwner, validationLocaleName, "style", cfg.style, true, durationStyleValues[:]); err != nil {
+	if err := validateBaseStyle(cfg.style, validationLocaleName); err != nil {
 		return nil, err
 	}
 	unitOptions, err := resolveUnitOptions(cfg, validationLocaleName)

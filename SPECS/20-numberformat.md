@@ -4,6 +4,19 @@ Construct once with `New(tag, opts)` or `NewForLocales(locales, opts)`. Use `dec
 
 ## Resolve and round
 
+Callers that read options one at a time can validate them before constructing
+a formatter. `ValidCurrencyCode` accepts any three ASCII letters, including
+unregistered codes. `ValidUnitIdentifier` accepts a sanctioned unit or two
+sanctioned units joined by `-per-`. Both reject an explicit empty string.
+
+`Options.ValidateDigits()` checks digit limits and rounding in isolation.
+It uses the same style, notation and case-insensitive currency defaults as
+the constructor. In standard currency notation, an increment of 5 and a
+maximum of two fraction digits work for `usd` and fail for `jpy` because the
+latter defaults to zero minimum fraction digits. Digit errors match
+`intl.ErrInvalidOption`. Only a conflicting rounding strategy also matches
+[`intl.ErrRoundingTypeConflict`](12-abstract-operations.md).
+
 Resolve locale and numbering system, style, currency/unit options, digit options, notation, grouping and sign in ECMA-402 order. Currency style requires a well-formed three-letter code, normalized to uppercase. Unit style requires a sanctioned single or compound unit identifier. Digits derive from the chosen style and currency unless explicitly set. Differentiate absent digit limits, explicit zero and conflicting bounds. Expose only the applicable currency, unit, compact and precision fields in resolved options. Disabled grouping serializes as false, enabled grouping as its strategy string.
 
 Round with the same decimal engine used for plurals. Percent scales the mathematical value before choosing an exponent. A carry can change compact magnitude or engineering exponent. Select compact suffixes using the *scaled display decimal* and selected compact exponent. Select currency names and unit inflections from the formatted decimal with visible precision and full magnitude restored. These decisions differ for a mantissa such as 1.00 and matter in languages whose plural rule sees visible zeros.
