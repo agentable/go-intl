@@ -4,6 +4,23 @@ A NumberFormat or PluralRules value represents a mathematical input that survive
 
 Keep decimal arithmetic and its internal representation private. Shared operations own comparisons, scaling by a power of ten, magnitude, visible fractional digits and exact adjacent rounding candidates. Determine logarithmic magnitude using decimal coefficients and exponents. Float logarithms can cross a power-of-ten boundary during conversion.
 
+## Input and storage
+
+`decimal.Parse` applies the Intl string range even to a sequence of decimal
+digits. A magnitude at or above 2¹⁰²⁴ − 2⁹⁷⁰ becomes infinity with the input
+sign. A magnitude at or below 2⁻¹⁰⁷⁵ becomes signed zero. A caller with a
+`big.Int` uses `decimal.BigInt` to preserve the exact integer across both
+formatting and plural selection.
+
+`Value.UnmarshalText` restores [stored values](73-json-records.md#decimal-values).
+It trims the same whitespace as `Parse` and accepts a full decimal integer with
+an optional sign at any representable magnitude. Decimal input containing a
+point or exponent that would overflow fails with `intl.ErrInvalidValue`.
+The error names `decimal` and `value`, preserves the original input and cause,
+and requests full integer digits. A failed read leaves the receiver unchanged.
+All other inputs follow `Parse`, including radix integers, explicit infinity,
+NaN, and signed underflow.
+
 ## Rounding choices
 
 Fraction-digit rounding quantizes to the selected decimal increment. Significant-digit rounding selects magnitude from the input. More/less precision resolves the two candidates using their rounding magnitudes under the specified priority. Preserve the winning branch and its visible zeros. Rounding increments greater than one require a compatible fraction-digit branch and equal minimum and maximum fraction digits. Apply `stripIfInteger` to the final representation.

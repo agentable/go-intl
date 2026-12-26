@@ -189,16 +189,23 @@ func TestPluralRulesSelectRangeRejectsNaN(t *testing.T) {
 		{name: "float_end", start: pubdecimal.Int(1), end: pubdecimal.Float(math.NaN()), field: "end"},
 		{name: "decimal_start", start: decimalNaN, end: pubdecimal.Int(1), field: "start"},
 		{name: "decimal_end", start: pubdecimal.Int(1), end: decimalNaN, field: "end"},
+		{name: "both", start: decimalNaN, end: pubdecimal.Float(math.NaN()), field: "start"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := rules.SelectRange(tc.start, tc.end)
+			got, err := rules.SelectRange(tc.start, tc.end)
+			if got != Other {
+				t.Errorf("SelectRange() = %v, want Other", got)
+			}
 			if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
 				t.Fatalf("SelectRange() error = %v, want intl.ErrInvalidValue and ErrInvalidDecimal", err)
 			}
 			testcontract.AssertIntlError(t, err, intl.InvalidValue, "pluralrules", tc.field, "NaN", "en")
 			testcontract.AssertErrorExpected(t, err, "a numeric value other than NaN")
+			if got, err := rules.SelectRange(pubdecimal.Float(1), pubdecimal.Int(1)); err != nil || got != One {
+				t.Errorf("SelectRange() after invalid range = %s, %v, want One, nil", got, err)
+			}
 		})
 	}
 }

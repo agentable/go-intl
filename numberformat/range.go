@@ -2,7 +2,6 @@ package numberformat
 
 import (
 	"bytes"
-	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -11,16 +10,18 @@ import (
 	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/cldr/plural"
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 )
 
 // AppendFormatRange appends the formatted numeric range to dst.
+// A NaN endpoint returns the original dst and the same error as [NumberFormat.FormatRange].
 func (f *NumberFormat) AppendFormatRange(dst []byte, start, end pubdecimal.Value) ([]byte, error) {
-	return appendNumberRangeText(dst, toInternalDecimal(start), toInternalDecimal(end), &f.formatState)
+	return appendNumberRangeText(dst, decimal.Input(start).Decimal(), decimal.Input(end).Decimal(), &f.formatState)
 }
 
-// FormatRange formats a numeric range.
+// FormatRange formats a numeric range. A NaN endpoint returns an empty string
+// and an [intl.ErrInvalidValue] error. The [intl.Error] names the first invalid
+// endpoint, "start" or "end".
 func (f *NumberFormat) FormatRange(start, end pubdecimal.Value) (string, error) {
 	var out [128]byte
 	b, err := f.AppendFormatRange(out[:0], start, end)
@@ -31,13 +32,14 @@ func (f *NumberFormat) FormatRange(start, end pubdecimal.Value) (string, error) 
 }
 
 // FormatRangeToParts formats a numeric range into ECMA-402 range parts.
+// A NaN endpoint returns nil and the same error as [NumberFormat.FormatRange].
 func (f *NumberFormat) FormatRangeToParts(start, end pubdecimal.Value) ([]RangePart, error) {
-	return partitionNumberRange(toInternalDecimal(start), toInternalDecimal(end), &f.formatState)
+	return partitionNumberRange(decimal.Input(start).Decimal(), decimal.Input(end).Decimal(), &f.formatState)
 }
 
 func appendNumberRangeText(dst []byte, start, end decimal.Decimal, formatState *decimalFormatState) ([]byte, error) {
-	if start.IsNaN() || end.IsNaN() {
-		return dst, invalidNumberRange(start, end, formatState.resolved.Locale.String())
+	if err := ecma402nf.ValidateRange(numberFormatOwner, formatState.resolved.Locale.String(), start, end); err != nil {
+		return dst, err
 	}
 	// Fast path: standard decimal ranges whose rounded endpoints have no sign
 	// produce no collapsible affixes, no leading sign, and no bidi literals.
@@ -138,8 +140,8 @@ func appendRangeSeparator(dst []byte, startParts []Part, sign string) []byte {
 }
 
 func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormatState) ([]RangePart, error) {
-	if start.IsNaN() || end.IsNaN() {
-		return nil, invalidNumberRange(start, end, formatState.resolved.Locale.String())
+	if err := ecma402nf.ValidateRange(numberFormatOwner, formatState.resolved.Locale.String(), start, end); err != nil {
+		return nil, err
 	}
 	var startBuf, endBuf [16]Part
 	startNumberParts, startOperand := formatDecimalOperandToPartsAppend(startBuf[:0], start, formatState)
@@ -179,11 +181,6 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 	n += len(endParts)
 	fillRangeParts(out[n:], suffix, intl.Shared)
 	return out, nil
-}
-
-func invalidNumberRange(start, end decimal.Decimal, loc string) error {
-	value := fmt.Sprintf("start=%s end=%s", start.String(), end.String())
-	return ecma402.InvalidValueErrorExpected(numberFormatOwner, "range", value, loc, "numeric range values that are not NaN", decimal.ErrInvalidDecimal)
 }
 
 func partValuesEqual(a, b []Part) bool {

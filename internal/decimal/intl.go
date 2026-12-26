@@ -1,6 +1,7 @@
 package decimal
 
 import (
+	"math"
 	"math/big"
 	"strconv"
 	"strings"
@@ -37,14 +38,33 @@ func Int64Magnitude(value int64) uint64 {
 	return uint64(-value)
 }
 
+type parseMode uint8
+
+const (
+	intlNumber parseMode = iota
+	storedNumber
+	exactDecimal
+)
+
 // ParseIntl parses an ECMA-402 StringNumericLiteral bridge value (decimal,
 // binary, octal, hexadecimal, Infinity, or NaN).
 func ParseIntl(value string) (Decimal, error) {
-	value = trimIntlSpace(value)
-	if value == "" {
-		return Zero, nil
-	}
+	return parseNumber(trimIntlSpace(value), intlNumber)
+}
+
+// ParseStored accepts Intl input but preserves full decimal integers and
+// rejects decimal overflow in fractional or exponent notation.
+func ParseStored(value string) (Decimal, error) {
+	return parseNumber(trimIntlSpace(value), storedNumber)
+}
+
+func parseNumber(value string, mode parseMode) (Decimal, error) {
 	switch value {
+	case "":
+		if mode == exactDecimal {
+			return Decimal{}, ErrInvalidDecimal
+		}
+		return Zero, nil
 	case "NaN":
 		return NaNValue, nil
 	case "Infinity", "+Infinity":
@@ -52,7 +72,7 @@ func ParseIntl(value string) (Decimal, error) {
 	case "-Infinity":
 		return NegInfinity, nil
 	}
-	if len(value) > 2 && value[0] == '0' {
+	if mode != exactDecimal && len(value) > 2 && value[0] == '0' {
 		var base, bitsPerDigit int
 		switch value[1] {
 		case 'b', 'B':
@@ -66,11 +86,11 @@ func ParseIntl(value string) (Decimal, error) {
 			return parseRadixIntlDecimal(value[2:], base, bitsPerDigit)
 		}
 	}
-	return parseFiniteIntlDecimal(value)
+	return parseFiniteDecimal(value, mode)
 }
 
-// AppendCanonical appends a compact, lossless representation preserving -0,
-// NaN, +/-Infinity, and arbitrary precision/exponents.
+// AppendCanonical appends lossless storage text for a public input. Only
+// integers can reach this path with a finite magnitude beyond the Intl limit.
 func (d Decimal) AppendCanonical(dst []byte) []byte {
 	if d.IsNaN() {
 		return append(dst, "NaN"...)
@@ -88,13 +108,16 @@ func (d Decimal) AppendCanonical(dst []byte) []byte {
 		return append(dst, '0')
 	}
 	digits := d.digits()
+	if int(d.exp) >= len(digits) && overflowsIntl(int64(d.exp), digits) {
+		return d.AppendUnsigned(dst, 1, 0, false)
+	}
 	if d.exp > 0 && int(d.exp) <= 24 && len(digits) <= int(d.exp)+18 {
 		return d.AppendUnsigned(dst, 1, 0, false)
 	}
 	if d.exp <= 0 && int(d.exp) >= -6 {
 		return d.AppendUnsigned(dst, 1, 0, false)
 	}
-	// Scientific notation keeps huge/tiny exponents compact (e.g. 1e309).
+	// Scientific notation keeps large and small magnitudes compact.
 	dst = append(dst, digits[0])
 	if len(digits) > 1 {
 		dst = append(dst, '.')
@@ -102,90 +125,6 @@ func (d Decimal) AppendCanonical(dst []byte) []byte {
 	}
 	dst = append(dst, 'e')
 	return strconv.AppendInt(dst, int64(d.exp)-1, 10)
-}
-
-// ParseCanonical parses a canonical representation produced by AppendCanonical
-// without ECMA-402 range clamping (preserving arbitrary big.Int precision).
-func ParseCanonical(s []byte) (Decimal, error) {
-	if len(s) == 0 {
-		return Decimal{}, ErrInvalidDecimal
-	}
-	switch string(s) {
-	case "NaN":
-		return NaNValue, nil
-	case "Infinity", "+Infinity":
-		return PosInfinity, nil
-	case "-Infinity":
-		return NegInfinity, nil
-	case "0":
-		return Zero, nil
-	case "-0":
-		return WithSign(Zero, true), nil
-	}
-	i := 0
-	negative := false
-	if s[0] == '+' || s[0] == '-' {
-		negative = s[0] == '-'
-		i++
-	}
-	var stackBuf [64]byte
-	var digits []byte
-	if len(s) <= len(stackBuf) {
-		digits = stackBuf[:0]
-	} else {
-		digits = make([]byte, 0, len(s))
-	}
-	var exp int64
-	sawDigit := false
-	for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-		sawDigit = true
-		if len(digits) > 0 || s[i] != '0' {
-			digits = append(digits, s[i])
-			exp++
-		}
-	}
-	if i < len(s) && s[i] == '.' {
-		i++
-		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			sawDigit = true
-			if len(digits) > 0 || s[i] != '0' {
-				digits = append(digits, s[i])
-			} else {
-				exp--
-			}
-		}
-	}
-	if !sawDigit {
-		return Decimal{}, ErrInvalidDecimal
-	}
-	var parsedExp int64
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		i++
-		expNeg := false
-		if i < len(s) && (s[i] == '+' || s[i] == '-') {
-			expNeg = s[i] == '-'
-			i++
-		}
-		if i == len(s) || s[i] < '0' || s[i] > '9' {
-			return Decimal{}, ErrInvalidDecimal
-		}
-		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			parsedExp = parsedExp*10 + int64(s[i]-'0')
-		}
-		if expNeg {
-			parsedExp = -parsedExp
-		}
-	}
-	if i != len(s) {
-		return Decimal{}, ErrInvalidDecimal
-	}
-	for len(digits) > 0 && digits[len(digits)-1] == '0' {
-		digits = digits[:len(digits)-1]
-	}
-	if len(digits) == 0 {
-		return WithSign(Zero, negative), nil
-	}
-	return FromDigits(negative, digits, int32(exp+parsedExp)), nil // #nosec G115 -- canonical exponents fit int32.
 }
 
 func intlSpace(r rune) bool {
@@ -232,7 +171,11 @@ func parseRadixIntlDecimal(digits string, base, bitsPerDigit int) (Decimal, erro
 		if !ok {
 			return Decimal{}, ErrInvalidDecimal
 		}
-		return clampIntlDecimal(FromBigInt(n)), nil
+		d := FromBigInt(n)
+		if overflowsIntl(int64(d.exp), d.digits()) {
+			return PosInfinity, nil
+		}
+		return d, nil
 	}
 }
 
@@ -249,10 +192,7 @@ func radixDigitValue(c byte) int {
 	}
 }
 
-func parseFiniteIntlDecimal(s string) (Decimal, error) {
-	if s == "" {
-		return Decimal{}, ErrInvalidDecimal
-	}
+func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 	i := 0
 	negative := false
 	if s[0] == '+' || s[0] == '-' {
@@ -275,6 +215,7 @@ func parseFiniteIntlDecimal(s string) (Decimal, error) {
 			exp++
 		}
 	}
+	plainInteger := i == len(s)
 	if i < len(s) && s[i] == '.' {
 		i++
 		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
@@ -300,8 +241,11 @@ func parseFiniteIntlDecimal(s string) (Decimal, error) {
 		if i == len(s) || s[i] < '0' || s[i] > '9' {
 			return Decimal{}, ErrInvalidDecimal
 		}
+		// Keep checking digits after saturation to reject malformed suffixes
+		// without overflowing int64.
+		const maxParsedExp = 1 << 50
 		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			if parsedExp < 1_000_000_000_000 {
+			if parsedExp < maxParsedExp {
 				parsedExp = parsedExp*10 + int64(s[i]-'0')
 			}
 		}
@@ -319,16 +263,24 @@ func parseFiniteIntlDecimal(s string) (Decimal, error) {
 		return WithSign(Zero, negative), nil
 	}
 	totalExp := exp + parsedExp
-	switch {
-	case totalExp > 309:
-		return WithSign(PosInfinity, negative), nil
-	case totalExp < -323:
-		return WithSign(Zero, negative), nil
-	case totalExp == 309:
-		if hi, _ := mvBounds(); compareDigitStrings(digits, hi) >= 0 {
-			return WithSign(PosInfinity, negative), nil
+	// Only full decimal digits can justify expanding a stored value beyond
+	// the Intl range. A short exponent must never allocate its expanded form.
+	if mode == exactDecimal || (mode == storedNumber && plainInteger) {
+		if totalExp > math.MaxInt32 || totalExp < math.MinInt32 {
+			return Decimal{}, ErrInvalidDecimal
 		}
-	case totalExp == -323:
+		return FromDigits(negative, digits, int32(totalExp)), nil
+	}
+	if overflowsIntl(totalExp, digits) {
+		if mode == storedNumber {
+			return Decimal{}, ErrStoredOverflow
+		}
+		return WithSign(PosInfinity, negative), nil
+	}
+	if totalExp < -323 {
+		return WithSign(Zero, negative), nil
+	}
+	if totalExp == -323 {
 		if _, lo := mvBounds(); compareDigitStrings(digits, lo) <= 0 {
 			return WithSign(Zero, negative), nil
 		}
@@ -336,30 +288,12 @@ func parseFiniteIntlDecimal(s string) (Decimal, error) {
 	return FromDigits(negative, digits, int32(totalExp)), nil // #nosec G115 -- bounded to [-323, 309].
 }
 
-func clampIntlDecimal(d Decimal) Decimal {
-	if !d.IsFinite() || d.IsZero() {
-		return d
+func overflowsIntl(exp int64, digits []byte) bool {
+	if exp != 309 {
+		return exp > 309
 	}
-	exp := d.Exp()
-	switch {
-	case exp > 309:
-		return WithSign(PosInfinity, d.Negative())
-	case exp < -323:
-		return WithSign(Zero, d.Negative())
-	case exp == 309:
-		var buf [64]byte
-		digits := d.AppendDigits(buf[:0])
-		if hi, _ := mvBounds(); compareDigitStrings(digits, hi) >= 0 {
-			return WithSign(PosInfinity, d.Negative())
-		}
-	case exp == -323:
-		var buf [64]byte
-		digits := d.AppendDigits(buf[:0])
-		if _, lo := mvBounds(); compareDigitStrings(digits, lo) <= 0 {
-			return WithSign(Zero, d.Negative())
-		}
-	}
-	return d
+	hi, _ := mvBounds()
+	return compareDigitStrings(digits, hi) >= 0
 }
 
 func compareDigitStrings(a []byte, b string) int {

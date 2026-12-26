@@ -14,4 +14,10 @@ Compile reachable affixes and plural placements at construction. Select currency
 
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 
-Single-value formatting supports negative zero, NaN, and both infinities. Range formatting rejects a NaN endpoint while retaining its argument name. Preserve endpoint order and signed-zero distinctions. Compare the formatted identities before deciding whether an approximate single value or an interval pattern conveys the range. Tag every range part with its source, including shared punctuation. [Decimal arithmetic](21-number-math.md)
+Single-value formatting supports negative zero, NaN, and both infinities. Range formatting rejects NaN before writing output. The `intl.ErrInvalidValue`
+error names the first invalid endpoint (`start` before `end`) and reports
+only `NaN` as its value. Read `Name` to locate the endpoint. `FormatRange`
+returns an empty string, `AppendFormatRange` returns the original buffer,
+and `FormatRangeToParts` returns nil.
+
+Preserve endpoint order and signed-zero distinctions. Compare the formatted identities before deciding whether an approximate single value or an interval pattern conveys the range. Tag every range part with its source, including shared punctuation. [Decimal arithmetic](21-number-math.md)

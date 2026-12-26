@@ -1,18 +1,30 @@
 package decimal_test
 
 import (
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"math"
 	"math/big"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/decimal"
+	internaldecimal "github.com/agentable/go-intl/internal/decimal"
+	"github.com/agentable/go-intl/internal/testcontract"
 )
 
 func TestValueConstructorsAndText(t *testing.T) {
 	t.Parallel()
 
+	boundary := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 1024), new(big.Int).Lsh(big.NewInt(1), 970))
+	below := new(big.Int).Sub(boundary, big.NewInt(1))
+	above := new(big.Int).Add(boundary, big.NewInt(1))
+	digits := below.String()
+	compact := digits[:1] + "." + digits[1:] + "e308"
+	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(400), nil)
+	next := new(big.Int).Add(power, big.NewInt(1))
 	tests := []struct {
 		name string
 		val  decimal.Value
@@ -29,6 +41,14 @@ func TestValueConstructorsAndText(t *testing.T) {
 		{name: "neg_inf", val: decimal.Float(math.Inf(-1)), want: "-Infinity"},
 		{name: "bigint_nil", val: decimal.BigInt(nil), want: "0"},
 		{name: "bigint", val: decimal.BigInt(big.NewInt(123456789012345)), want: "123456789012345"},
+		{name: "below_overflow", val: decimal.BigInt(below), want: compact},
+		{name: "overflow", val: decimal.BigInt(boundary), want: boundary.String()},
+		{name: "above_overflow", val: decimal.BigInt(above), want: above.String()},
+		{name: "negative_below", val: decimal.BigInt(new(big.Int).Neg(below)), want: "-" + compact},
+		{name: "negative_boundary", val: decimal.BigInt(new(big.Int).Neg(boundary)), want: "-" + boundary.String()},
+		{name: "negative_above", val: decimal.BigInt(new(big.Int).Neg(above)), want: "-" + above.String()},
+		{name: "power_of_ten", val: decimal.BigInt(power), want: power.String()},
+		{name: "power_of_ten_plus_one", val: decimal.BigInt(next), want: next.String()},
 	}
 
 	for _, tc := range tests {
@@ -43,6 +63,22 @@ func TestValueConstructorsAndText(t *testing.T) {
 			}
 			if string(text) != tc.want {
 				t.Fatalf("MarshalText() = %q, want %q", text, tc.want)
+			}
+			appended, err := tc.val.AppendText([]byte("v="))
+			if err != nil || string(appended) != "v="+tc.want {
+				t.Fatalf("AppendText() = %q, %v", appended, err)
+			}
+			var restored decimal.Value
+			if err := restored.UnmarshalText(text); err != nil || restored.String() != tc.want {
+				t.Fatalf("UnmarshalText() = %q, %v, want %q", restored, err, tc.want)
+			}
+			data, err := json.Marshal(tc.val)
+			if err != nil || string(data) != `"`+tc.want+`"` {
+				t.Fatalf("json.Marshal() = %s, %v", data, err)
+			}
+			var decoded decimal.Value
+			if err := json.Unmarshal(data, &decoded); err != nil || decoded.String() != tc.want {
+				t.Fatalf("json.Unmarshal() = %q, %v, want %q", decoded, err, tc.want)
 			}
 		})
 	}
@@ -59,12 +95,35 @@ func TestParseAndUnmarshalText(t *testing.T) {
 		t.Fatalf("Parse(0x10) = %q, want 16", v.String())
 	}
 
-	var u decimal.Value
-	if err := u.UnmarshalText([]byte("-123.450")); err != nil {
-		t.Fatalf("UnmarshalText() error = %v", err)
+	large := "1" + strings.Repeat("0", 400)
+	for _, tc := range []struct{ text, want string }{
+		{"-123.450", "-123.45"}, {"  ", "0"}, {"0x1e", "30"},
+		{"0e1000000000", "0"}, {"-1e-400", "-0"}, {"+Infinity", "Infinity"},
+		{"\ufeff+00" + large + "\n", large}, {"-" + large, "-" + large},
+	} {
+		var u decimal.Value
+		if err := u.UnmarshalText([]byte(tc.text)); err != nil || u.String() != tc.want {
+			t.Errorf("UnmarshalText(%q) = %q, %v, want %q", tc.text, u, err, tc.want)
+		}
 	}
-	if u.String() != "-123.45" {
-		t.Fatalf("UnmarshalText() = %q, want -123.45", u.String())
+	for _, text := range []string{large, "1e400"} {
+		if got, err := decimal.Parse(text); err != nil || got.String() != "Infinity" {
+			t.Errorf("Parse(%q) = %q, %v, want Infinity", text, got, err)
+		}
+	}
+	for _, text := range []string{" 1e400 ", "-1.0e400", "1e1000000000", large + ".0", "1e400!", "1e", "+"} {
+		u := decimal.Int(42)
+		err := u.UnmarshalText([]byte(text))
+		if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, internaldecimal.ErrInvalidDecimal) {
+			t.Fatalf("UnmarshalText(%q) error = %v, want invalid decimal", text, err)
+		}
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "decimal", "value", text, "")
+		if text == " 1e400 " {
+			testcontract.AssertErrorExpected(t, err, "a full decimal integer for values outside the Intl numeric string range")
+		}
+		if n, ok := u.Int64(); !ok || n != 42 {
+			t.Fatalf("UnmarshalText(%q) changed receiver to %v", text, u)
+		}
 	}
 
 	if _, err := decimal.Parse("not-a-number"); !errors.Is(err, intl.ErrInvalidValue) {
@@ -90,4 +149,18 @@ func TestInt64AndUint64Accessors(t *testing.T) {
 	if _, ok := uv.Int64(); ok {
 		t.Fatal("Int64() on Uint = true, want false")
 	}
+}
+
+func ExampleValue_UnmarshalText() {
+	count := new(big.Int).Exp(big.NewInt(10), big.NewInt(400), nil)
+	text, err := decimal.BigInt(count).MarshalText()
+	if err != nil {
+		panic(err)
+	}
+	var restored decimal.Value
+	if err := restored.UnmarshalText(text); err != nil {
+		panic(err)
+	}
+	fmt.Println(restored.String() == count.String())
+	// Output: true
 }

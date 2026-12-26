@@ -52,33 +52,54 @@ func TestNumberFormatRangeRejectsNaN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := format.FormatRange(pubdecimal.Float(math.NaN()), pubdecimal.Int(1)); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatRange(NaN, 1) = %q, error %v, want intl.ErrInvalidValue and ErrInvalidDecimal", got, err)
-	} else if got != "" {
-		t.Fatalf("FormatRange(NaN, 1) = %q with error %v, want empty output", got, err)
-	} else {
-		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
-		testcontract.AssertErrorExpected(t, err, "numeric range values that are not NaN")
-	}
-	if parts, err := format.FormatRangeToParts(pubdecimal.Float(math.NaN()), pubdecimal.Int(1)); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatRangeToParts(NaN, 1) = %#v, error %v, want intl.ErrInvalidValue and ErrInvalidDecimal", parts, err)
-	} else if parts != nil {
-		t.Fatalf("FormatRangeToParts(NaN, 1) = %#v with error %v, want nil parts", parts, err)
-	} else {
-		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
-		testcontract.AssertErrorExpected(t, err, "numeric range values that are not NaN")
-	}
-	start, err := pubdecimal.Parse("NaN")
+	decimalNaN, err := pubdecimal.Parse("NaN")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := format.FormatRange(start, pubdecimal.Int(1)); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatRange(decimal NaN, 1) = %q, error %v, want intl.ErrInvalidValue and ErrInvalidDecimal", got, err)
-	} else if got != "" {
-		t.Fatalf("FormatRange(decimal NaN, 1) = %q with error %v, want empty output", got, err)
-	} else {
-		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
-		testcontract.AssertErrorExpected(t, err, "numeric range values that are not NaN")
+	floatNaN := pubdecimal.Float(math.NaN())
+	one := pubdecimal.Int(1)
+	for _, tc := range []struct {
+		name       string
+		start, end pubdecimal.Value
+		field      string
+	}{
+		{"float_start", floatNaN, one, "start"},
+		{"float_end", one, floatNaN, "end"},
+		{"decimal_start", decimalNaN, one, "start"},
+		{"decimal_end", one, decimalNaN, "end"},
+		{"both", decimalNaN, floatNaN, "start"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkError := func(err error) {
+				t.Helper()
+				if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+					t.Fatalf("range error = %v, want invalid decimal", err)
+				}
+				testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", tc.field, "NaN", "en")
+				testcontract.AssertErrorExpected(t, err, "a numeric value other than NaN")
+			}
+
+			text, err := format.FormatRange(tc.start, tc.end)
+			checkError(err)
+			if text != "" {
+				t.Errorf("FormatRange() = %q, want empty output", text)
+			}
+			prefix := []byte("price: ")
+			buf, err := format.AppendFormatRange(prefix, tc.start, tc.end)
+			checkError(err)
+			if string(buf) != "price: " || &buf[0] != &prefix[0] {
+				t.Errorf("AppendFormatRange() = %q, want original buffer", buf)
+			}
+			parts, err := format.FormatRangeToParts(tc.start, tc.end)
+			checkError(err)
+			if parts != nil {
+				t.Errorf("FormatRangeToParts() = %#v, want nil", parts)
+			}
+			if got := mustFormatRange(t, format, one, pubdecimal.Int(2)); got != "1–2" {
+				t.Errorf("FormatRange() after invalid range = %q, want 1–2", got)
+			}
+		})
 	}
 }
 

@@ -165,87 +165,11 @@ func FromFloat64(f float64) Decimal {
 	return d
 }
 
+// ParseString parses an internal decimal without Intl range clamping.
 func ParseString(s string) (Decimal, error) {
-	switch s {
-	case "NaN":
-		return NaNValue, nil
-	case "Infinity", "+Infinity":
-		return PosInfinity, nil
-	case "-Infinity":
-		return NegInfinity, nil
+	d, err := parseNumber(s, exactDecimal)
+	if err != nil {
+		return Decimal{}, fmt.Errorf("decimal: parse %q: %w", s, err)
 	}
-	if s == "" {
-		return Decimal{}, fmt.Errorf("decimal: parse %q: %w", s, ErrInvalidDecimal)
-	}
-	i := 0
-	neg := false
-	if s[0] == '+' || s[0] == '-' {
-		neg = s[0] == '-'
-		i++
-	}
-	var stackBuf [64]byte
-	var digits []byte
-	if len(s) <= len(stackBuf) {
-		digits = stackBuf[:0]
-	} else {
-		digits = make([]byte, 0, len(s))
-	}
-	var exp int64
-	sawDigit := false
-	for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-		sawDigit = true
-		if len(digits) > 0 || s[i] != '0' {
-			digits = append(digits, s[i])
-			exp++
-		}
-	}
-	if i < len(s) && s[i] == '.' {
-		i++
-		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			sawDigit = true
-			if len(digits) > 0 || s[i] != '0' {
-				digits = append(digits, s[i])
-			} else {
-				exp--
-			}
-		}
-	}
-	if !sawDigit {
-		return Decimal{}, fmt.Errorf("decimal: parse %q: %w", s, ErrInvalidDecimal)
-	}
-	const maxParsedExp = 1 << 50
-	var parsedExp int64
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		i++
-		expNeg := false
-		if i < len(s) && (s[i] == '+' || s[i] == '-') {
-			expNeg = s[i] == '-'
-			i++
-		}
-		if i == len(s) || s[i] < '0' || s[i] > '9' {
-			return Decimal{}, fmt.Errorf("decimal: parse %q: %w", s, ErrInvalidDecimal)
-		}
-		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			if parsedExp < maxParsedExp {
-				parsedExp = parsedExp*10 + int64(s[i]-'0')
-			}
-		}
-		if expNeg {
-			parsedExp = -parsedExp
-		}
-	}
-	if i != len(s) {
-		return Decimal{}, fmt.Errorf("decimal: parse %q: %w", s, ErrInvalidDecimal)
-	}
-	if len(digits) == 0 {
-		return Decimal{negative: neg}, nil
-	}
-	totalExp := exp + parsedExp
-	if totalExp > math.MaxInt32 || totalExp < math.MinInt32 {
-		return Decimal{}, fmt.Errorf("decimal: parse %q: %w", s, ErrInvalidDecimal)
-	}
-	var d Decimal
-	d.negative = neg
-	d.setDigits(digits, int32(totalExp)) // #nosec G115 -- checked within int32 above.
 	return d, nil
 }

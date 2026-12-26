@@ -8,4 +8,8 @@ CLDR `=` ranges contain integers only, including after modulo. A visible zero fr
 
 Compact selection shares the same compact scaling and rounding kernel as NumberFormat (`internal/ecma402/numberformat`), so carries across compact thresholds (for example French `999500` rounding up to `1 M` → `many`) match both NumberFormat and ECMA-402. Under scientific and engineering notation preserve the source magnitude for N/I/V/W/F/T and compute C/E from the rounded magnitude, with carry and engineering multiples of three. Option-supplied visible zeros affect either path.
 
-`SelectRange` rejects either NaN endpoint. Resolve the two endpoint strings and categories independently. Identical formatted strings return the start category. Otherwise use the sparse locale-specific category-pair table, with other for an absent pair. An infinity's category is other. [Decimal arithmetic](21-number-math.md)
+`SelectRange` rejects NaN and returns `Other` with `intl.ErrInvalidValue`.
+The error names the first invalid endpoint (`start` before `end`) and reports
+only `NaN` as its value, as in [number ranges](20-numberformat.md).
+
+Resolve the two endpoint strings and categories independently. Identical formatted strings return the start category. Otherwise use the sparse locale-specific category-pair table, with other for an absent pair. An infinity's category is other. [Decimal arithmetic](21-number-math.md)

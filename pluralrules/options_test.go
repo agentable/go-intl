@@ -100,6 +100,12 @@ func TestPluralRulesInvalidDigitOptions(t *testing.T) {
 		{name: "bad rounding priority", opts: Options{RoundingPriority: RoundingPriority("bad")}, wantName: "roundingPriority", wantValue: "bad"},
 		{name: "bad trailing zero display", opts: Options{TrailingZeroDisplay: TrailingZeroDisplay("bad")}, wantName: "trailingZeroDisplay", wantValue: "bad"},
 		{name: "bad rounding increment", opts: Options{RoundingIncrement: 3}, wantName: "roundingIncrement", wantValue: "3"},
+		{
+			name:     "unequal increment bounds",
+			opts:     Options{RoundingIncrement: 5, MaximumFractionDigits: new(2)},
+			wantName: "roundingIncrement", wantValue: "5",
+			wantExpected: "equal minimumFractionDigits and maximumFractionDigits when roundingIncrement is not 1",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,6 +144,19 @@ func TestPluralRulesResolvedOptions(t *testing.T) {
 	}
 	if !slices.Equal(got.PluralCategories, []Category{One, Other}) {
 		t.Fatalf("PluralCategories = %#v", got.PluralCategories)
+	}
+}
+
+func TestPluralRulesRoundingIncrementDefaults(t *testing.T) {
+	t.Parallel()
+	rules, err := New("en", Options{RoundingIncrement: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved := rules.ResolvedOptions()
+	if resolved.MinimumFractionDigits == nil || resolved.MaximumFractionDigits == nil ||
+		*resolved.MinimumFractionDigits != 0 || *resolved.MaximumFractionDigits != 0 {
+		t.Fatalf("fraction digits = %v/%v, want 0/0", resolved.MinimumFractionDigits, resolved.MaximumFractionDigits)
 	}
 }
 
@@ -311,6 +330,27 @@ func TestPluralRulesKeepsDataLocaleSeparateFromResolvedLocale(t *testing.T) {
 	if rules.dataLocale != "zh-Hant-HK" {
 		t.Fatalf("PluralRules dataLocale = %q, want zh-Hant-HK", rules.dataLocale)
 	}
+}
+
+func TestPluralRulesBestFitKeepsExactSecondRequest(t *testing.T) {
+	t.Parallel()
+
+	requested := locale.MustParseList("qaa", "en-US-u-nu-thai")
+	rules, err := NewForLocales(requested, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rules.ResolvedOptions().Locale.String(); got != "en-US" {
+		t.Fatalf("ResolvedOptions().Locale = %q, want en-US", got)
+	}
+
+	// The best-fit profile also supports qaa through a distant fallback.
+	// Filtering preserves each accepted request, including its extension.
+	got, err := SupportedLocalesOf(requested, intl.BestFit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{"qaa", "en-US-u-nu-thai"})
 }
 
 func TestSupportedLocalesOf(t *testing.T) {

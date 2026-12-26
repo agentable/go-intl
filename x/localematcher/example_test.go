@@ -33,3 +33,14 @@ func ExampleNew() {
 	// zh-Hans
 	// no match
 }
+
+func ExampleMatcher_Match() {
+	available := locale.MustParseList("en", "en-US")
+	matcher, err := localematcher.New(available, localematcher.Options{})
+	if err != nil {
+		panic(err)
+	}
+	tag, ok := matcher.Match(locale.MustParseList("ko", "en-US-u-nu-thai"))
+	fmt.Println(tag.String(), ok)
+	// Output: en-US true
+}

@@ -129,24 +129,8 @@ func (f *PluralRules) Select(v pubdecimal.Value) Category {
 		}
 	}
 	var scratch [64]byte
-	_, category := f.resolveDecimalAppend(scratch[:0], toInternalDecimal(v))
+	_, category := f.resolveDecimalAppend(scratch[:0], decimal.Input(v).Decimal())
 	return category
-}
-
-func toInternalDecimal(v pubdecimal.Value) decimal.Decimal {
-	if n, ok := v.Int64(); ok {
-		return decimal.FromInt64(n)
-	}
-	if u, ok := v.Uint64(); ok {
-		return decimal.FromUint64(u)
-	}
-	var buf [64]byte
-	text, _ := v.AppendText(buf[:0])
-	d, err := decimal.ParseCanonical(text)
-	if err != nil {
-		return decimal.Zero
-	}
-	return d
 }
 
 func selectInteger(n int64, rule pluralRuleFunc) Category {

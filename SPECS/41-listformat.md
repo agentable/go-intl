@@ -1,6 +1,6 @@
 # Joining lists
 
-Construct with a locale and a conjunction, disjunction or unit style. Defaults are long conjunction. The input is an ordered slice of strings. Empty input returns an empty string and no parts. One element yields one element part, even when its text is empty. Two elements use the pair template. Longer lists use the start, middle and end templates and preserve all caller text, spacing and punctuation.
+Choose a locale, a list type (conjunction, disjunction, or unit), and a style (long, short, or narrow). The default is a long conjunction. The input is an ordered slice of strings. Empty input returns an empty string and no parts. One element yields one element part, even when its text is empty. Two elements use the pair template. Longer lists use the start, middle and end templates and preserve all caller text, spacing and punctuation.
 
 Compile the four template roles from generated locale data. Each template contains one occurrence each of the two numbered placeholders, including languages with reversed order. Resolve the logical fold without recursive depth or repeated copying of a growing list. The parts path takes linear work in the final number of parts. Joining their values yields the exact output string.
 

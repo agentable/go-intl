@@ -1,37 +1,53 @@
 # Experimental locale matching
 
-`github.com/agentable/go-intl/x/localematcher` provides application resource
-matching based on the official TC39 Stage 1
-[`Intl.LocaleMatcher` draft](https://github.com/tc39/proposal-intl-localematcher/blob/c35e7b759f698b16e9d73d8e98647207e35a14ce/spec.emu).
-It ships in the **root go-intl module**, at the root module's version. The API
-may change as the proposal evolves; pin a version before upgrading.
+Use `x/localematcher` to choose a translation your application ships.
+For a reader who requests `zh-HK`, the matcher selects `zh-Hant` from the
+available translations below. If nothing matches, the application uses English.
 
 ```go
-available, err := locale.ParseList("en", "zh-Hans", "zh-Hant", "ja")
-if err != nil {
-    return err
-}
-matcher, err := localematcher.New(available, localematcher.Options{})
-if err != nil {
-    return err
-}
-requested, err := locale.ParseList("zh-HK")
-if err != nil {
-    return err
-}
-if matched, ok := matcher.Match(requested); ok {
-    fmt.Println(matched.String()) // zh-Hant
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/agentable/go-intl/locale"
+	"github.com/agentable/go-intl/x/localematcher"
+)
+
+func main() {
+	available := locale.MustParseList("en", "zh-Hans", "zh-Hant", "ja")
+	matcher, err := localematcher.New(available, localematcher.Options{})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	requested, err := locale.ParseList("zh-HK")
+	if err != nil {
+		log.Fatal(err)
+	}
+	matched, ok := matcher.Match(requested)
+	if !ok {
+		matched = available[0]
+	}
+	fmt.Println(matched.String()) // zh-Hant
 }
 ```
 
-Import `locale` and `x/localematcher` from `github.com/agentable/go-intl`.
-`Options{}` selects best fit; use `Algorithm: intl.Lookup` for
-lookup. Available locales containing Unicode `u` extensions are rejected.
-Matching returns only a canonical locale from your available set. It adds no
-parent resources or aliases to that set, drops requested Unicode extensions,
-and leaves default fallback to your application.
+Use `MustParseList` for known, fixed tags and `ParseList` for user input.
+Construct the matcher once and share it across requests.
 
-There is no separate `x/go.mod`, release tag, internal-type re-export, or root
-namespace alias. Existing formatter constructors keep their own available-data
-expansion and default-locale behavior. See [SPEC 80](../SPECS/80-x-modules.md)
-for the draft contract and verification evidence.
+`Options{}` selects best fit. For prefix lookup, import the root `intl`
+package and set `Algorithm: intl.Lookup`. Available locales must omit
+Unicode `u` extensions. The matcher ignores these extensions on requested
+tags and returns only a canonical locale from the available set.
+
+When two translations score equally for one preference, best fit chooses
+the exact requested tag first, then uses the available order. For example,
+if you ship `en` and `en-US`, a request for `ko` followed by
+`en-US-u-nu-thai` selects `en-US`. When upgrading, recompute any cached
+choices for affected preferences using the original request order.
+
+The [experimental API](../SPECS/80-x-modules.md) ships with
+[go-intl](../README.md). Pin the root module version because the API can
+change as the proposal evolves.

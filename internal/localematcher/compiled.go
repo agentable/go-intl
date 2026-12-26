@@ -197,7 +197,7 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 	}
 
 	lowestDistance = math.MaxInt
-	bestSupportedIdx := math.MaxInt
+	bestSupportedIdx := 0
 	rules := m.distanceProfile.rules
 	for i := range requested {
 		basePenalty := i * 40
@@ -210,11 +210,15 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 			if m.derived[j] {
 				distance += derivedFallbackDistancePenalty
 			}
-			if distance < lowestDistance || (distance == lowestDistance && i == result.matchedDesiredIndex && j < bestSupportedIdx) {
-				lowestDistance = distance
-				bestSupportedIdx = j
-				result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: m.supported[j], distance: distance}
+			if distance > lowestDistance {
+				return
 			}
+			if distance == lowestDistance && (i != result.matchedDesiredIndex || !m.preferOnTie(requested[i], j, bestSupportedIdx)) {
+				return
+			}
+			lowestDistance = distance
+			bestSupportedIdx = j
+			result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: m.supported[j], distance: distance}
 		}
 		// Check same-language and exact-rule neighbor buckets first. Once a
 		// match beats langDefault-1+basePenalty, no locale outside those
@@ -240,6 +244,18 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 		return bestMatchResult{}
 	}
 	return result
+}
+
+// preferOnTie compares equal scores for one request. Maximization can erase
+// distinctions between actual resources such as en and en-US.
+func (m *Matcher) preferOnTie(desired string, candidate, current int) bool {
+	if !m.derived[candidate] && !m.derived[current] {
+		exact := m.supported[candidate] == desired
+		if exact != (m.supported[current] == desired) {
+			return exact
+		}
+	}
+	return candidate < current
 }
 
 func (m *Matcher) maximize(locale string) string {

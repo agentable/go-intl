@@ -53,8 +53,9 @@ func New(available locale.List, opts Options) (*Matcher, error) {
 }
 
 // Match returns a canonical available locale, or ok=false when no locale
-// matches. The application owns defaulting; requested Unicode extensions are
-// ignored and are not copied into the selected resource locale.
+// matches. The application chooses the fallback. Best fit breaks ties for the
+// same request by preferring its exact tag, then the available order. Requested
+// Unicode u extensions are ignored.
 func (m *Matcher) Match(requested locale.List) (matched locale.Locale, ok bool) {
 	if m.compiled == nil {
 		return locale.Locale{}, false

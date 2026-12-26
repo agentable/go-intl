@@ -1,6 +1,7 @@
 # go-intl
 
-Format numbers, dates, lists, durations, and names with zero-dependency Go APIs that follow ECMA-402 Intl and ship bundled CLDR data.
+Format numbers, dates, lists, durations, and names for a chosen locale.
+The Go APIs follow ECMA-402 Intl and use bundled CLDR data, so formatting works offline.
 
 ## Install
 
@@ -12,7 +13,8 @@ go get github.com/agentable/go-intl
 
 ## Show a receipt in the customer's locale
 
-Construct formatters once per locale and reuse them concurrently across requests. Specify the currency and time zone explicitly.
+Choose the customer's locale, the transaction currency, and the time zone
+for the purchase date. Reuse the formatters across requests that share those settings.
 
 ```go
 package main
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"github.com/agentable/go-intl/datetimeformat"
+	"github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/numberformat"
 )
 
@@ -43,20 +46,32 @@ func main() {
 		log.Fatal(err)
 	}
 
-	instant := time.Date(2026, time.May, 8, 14, 30, 0, 0, time.UTC)
-	fmt.Println(prices.FormatFloat(1234.5))
+	total, err := decimal.Parse("1234.50")
+	if err != nil {
+		log.Fatal(err)
+	}
+	instant := time.Date(2026, time.May, 8, 2, 30, 0, 0, time.UTC)
+	fmt.Println(prices.Format(total))
 	fmt.Println(dates.Format(instant))
 }
 ```
 
-The receipt displays:
+The purchase took place on May 8 in UTC. In New York it was still May 7.
 
 ```text
 $1,234.50
-May 8, 2026
+May 7, 2026
 ```
 
-Use `decimal.Parse` for exact base-10 text, `FormatToParts` when the UI needs separate currency, integer, and fraction spans, and `AppendFormat` for zero-allocation formatting into a caller buffer. Pass a `locale.List` to `NewForLocales` when negotiating from a prioritized preference list. Inspect `ResolvedOptions()` to see the active formatting context, and call each package's `SupportedLocalesOf` to check bundled locale coverage.
+`decimal.Parse` preserves the amount from its decimal text. Use
+`prices.FormatToParts(total)` to style the currency and digits separately,
+or `buf = prices.AppendFormat(buf, total)` to reuse a byte buffer.
+
+For an arbitrary-size integer, pass `decimal.BigInt(n)` directly to the
+formatter. To save and restore a value, pair `MarshalText` with `UnmarshalText`
+or use JSON strings. `decimal.Parse` applies Intl overflow rules to numeric
+strings. See [storing large integers](SPECS/73-json-records.md#decimal-values)
+before upgrading readers of saved values.
 
 ## Match a TypeScript number format
 
@@ -69,7 +84,8 @@ const quantity = new Intl.NumberFormat('en-US', {
 quantity.format(1234.5) // "1235"
 ```
 
-Use plain values for options, and Go's built-in `new(0)` only where explicit zero differs from omission:
+In Go, `new(0)` sets an explicit limit of zero fraction digits. Add this
+code inside `main` above.
 
 ```go
 quantity, err := numberformat.New("en-US", numberformat.Options{
@@ -86,27 +102,45 @@ Omitting `MaximumFractionDigits` keeps the fraction and prints `1234.5`.
 
 ## Add localized receipt details
 
-| Task | Package | Operations |
+Import the packages you need from `github.com/agentable/go-intl`.
+
+| Task | Package | Start with |
 | --- | --- | --- |
-| Normalize and inspect locale identifiers | `locale` | `Parse`, `ParseList`, `Canonicalize`, `New`, and locale info methods |
-| Exact mathematical numeric inputs | `decimal` | `Int`, `Uint`, `BigInt`, `Float`, `Parse` |
-| Show totals or ranges | `numberformat` | `New`, `Format`, `FormatInt`, `FormatFloat`, `AppendFormat`, `FormatToParts`, `FormatRange` |
-| Show delivery dates or intervals | `datetimeformat` | `New`, `Format`, `AppendFormat`, `FormatToParts`, `FormatRange`, `AppendFormatRange` |
-| Pick a message's plural category | `pluralrules` | `New`, `Select`, `SelectRange` |
-| Join item labels | `listformat` | `New`, `Format`, `AppendFormat`, `FormatToParts` |
-| Describe delivery relative to today | `relativetimeformat` | `New`, `Format`, `AppendFormat`, `FormatToParts` |
-| Display elapsed time | `durationformat` | `New`, `FromStd`, `Format`, `AppendFormat`, `FormatToParts` |
-| Localize a shipping destination code | `displaynames` | `New` and `Of` with a code and an explicit name type |
+| Parse language preferences | [`locale`](locale/) | `ParseList`, `Canonicalize` |
+| Read an exact amount | [`decimal`](decimal/) | `Parse` |
+| Show a total or price range | [`numberformat`](numberformat/) | `Format`, `FormatRange` |
+| Show a delivery date or interval | [`datetimeformat`](datetimeformat/) | `Format`, `FormatRange` |
+| Select a plural category for an item count | [`pluralrules`](pluralrules/) | `SelectInt` |
+| Join item labels | [`listformat`](listformat/) | `Format` |
+| Express delivery as “in 3 days” | [`relativetimeformat`](relativetimeformat/) | `Format` |
+| Display elapsed time | [`durationformat`](durationformat/) | `FromStd`, `Format` |
+| Show a destination name from a region code | [`displaynames`](displaynames/) | `New`, `Of` |
 
-Import only the formatter packages your application needs so unrelated CLDR tables are never linked into your binary. The root `intl` package (`github.com/agentable/go-intl`) imports only `errors`, `fmt`, and `strings` and provides shared `Error` types, error sentinels (`ErrInvalidOption`, `ErrUnsupportedOption`, `ErrInvalidValue`), `LocaleMatcher`, and `RangeSource`. [Go API documentation](https://pkg.go.dev/github.com/agentable/go-intl)
+## Choose a locale
 
-Use `errors.Is` and `errors.AsType[*intl.Error]` to inspect structured errors. Constructors return option and locale errors. Methods that validate runtime inputs, such as durations or range endpoints, return errors where applicable. [Options and errors](SPECS/12-abstract-operations.md)
+Pass a tag to `New` or an ordered `locale.List` to `NewForLocales`.
+Check which preferences a formatter supports with `SupportedLocalesOf`.
+Read `ResolvedOptions().Locale` to see which locale it selected.
 
-To select a translated resource from the locales your application actually ships, construct the experimental matcher from those available locales. A false match result lets the application apply its own fallback. [Resource matching API](x/README.md)
+To select one of your own translations, use the experimental
+[resource matcher](x/README.md). Your application chooses the fallback when
+no resource matches.
+
+## Handle errors
+
+Use `errors.Is` with `intl.ErrInvalidOption`, `intl.ErrUnsupportedOption`,
+or `intl.ErrInvalidValue` to classify failures. For the field name, rejected
+value, and expected input, use `detail, ok := errors.AsType[*intl.Error](err)`.
+For a price range with a NaN endpoint, `detail.Name` identifies `start` or
+`end`. If `errors.Is(err, intl.ErrRoundingTypeConflict)` is true, remove
+the rounding increment or switch to fixed fraction digits.
+See [options and errors](SPECS/12-abstract-operations.md) and the
+[Go API documentation](https://pkg.go.dev/github.com/agentable/go-intl).
 
 ## Development
 
-Run `task test` for offline parallel race tests, or `task verify` for full formatting, linting, dual-module verification, conformance, and vulnerability checks. Node and npm are required only for data regeneration (`task data` / `task data:verify`). [Contributor guide](AGENTS.md)
+Run `task test` for offline race tests. The [contributor guide](Agents.md)
+covers full verification, conformance fixtures, and data generation.
 
 ## License
 

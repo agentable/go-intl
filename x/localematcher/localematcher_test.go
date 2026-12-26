@@ -2,6 +2,7 @@ package localematcher_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -82,6 +83,15 @@ func TestMatcherMatch(t *testing.T) {
 		{"lookup actual parent", []string{"de"}, []string{"de-AT"}, intl.Lookup, "de"},
 		{"lookup strips unicode extension", []string{"en-US"}, []string{"en-US-u-ca-buddhist"}, intl.Lookup, "en-US"},
 		{"best fit strips unicode extension", []string{"en-US"}, []string{"en-US-u-nu-thai"}, "", "en-US"},
+		{"exact second request", []string{"en", "en-US"}, []string{"ko", "en-US-u-nu-thai"}, "", "en-US"},
+		{"exact resource first", []string{"en-US", "en"}, []string{"ko", "en-US-u-nu-thai"}, "", "en-US"},
+		{"exact without extension", []string{"en", "en-US"}, []string{"ko", "en-US"}, "", "en-US"},
+		{"exact first request", []string{"en", "en-US"}, []string{"en-US-u-nu-thai"}, "", "en-US"},
+		{"exact generic resource", []string{"en-US", "en"}, []string{"ko", "en"}, "", "en"},
+		{"exact private use", []string{"en", "en-x-shop"}, []string{"ko", "en-u-nu-thai-x-shop"}, "", "en-x-shop"},
+		{"tie without exact resource", []string{"en-US", "en"}, []string{"ko", "en-x-shop"}, "", "en-US"},
+		{"tie across requests", []string{"fr", "en"}, []string{"fr-CA", "en"}, "", "fr"},
+		{"later lower score", []string{"en", "fr"}, []string{"en-AU", "fr"}, "", "fr"},
 		{"canonical case", []string{"EN-us"}, []string{"en-us"}, intl.Lookup, "en-US"},
 		{"canonical aliases", []string{"he"}, []string{"iw"}, intl.Lookup, "he"},
 		{"duplicate available", []string{"en-US", "EN-us"}, []string{"en-US"}, "", "en-US"},
@@ -156,15 +166,25 @@ func TestMatcherPerKeyCatalog(t *testing.T) {
 
 func TestMatcherConcurrentRequests(t *testing.T) {
 	t.Parallel()
-	matcher, err := localematcher.New(intltest.LocaleList(t, "en", "zh-Hans", "zh-Hant"), localematcher.Options{})
+	matcher, err := localematcher.New(intltest.LocaleList(t, "en", "en-US", "zh-Hans", "zh-Hant"), localematcher.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 16 {
-		for _, tc := range []struct{ requested, want string }{{"zh-HK", "zh-Hant"}, {"zh-SG", "zh-Hans"}, {"ko", ""}} {
-			t.Run(tc.requested, func(t *testing.T) {
+		for _, tc := range []struct {
+			requested []string
+			want      string
+		}{
+			{[]string{"zh-HK"}, "zh-Hant"},
+			{[]string{"zh-SG"}, "zh-Hans"},
+			{[]string{"ko"}, ""},
+			{[]string{"en-US"}, "en-US"},
+			{[]string{"ko", "en-US-u-nu-thai"}, "en-US"},
+			{[]string{"ko", "en"}, "en"},
+		} {
+			t.Run(strings.Join(tc.requested, ","), func(t *testing.T) {
 				t.Parallel()
-				requested := intltest.LocaleList(t, tc.requested)
+				requested := intltest.LocaleList(t, tc.requested...)
 				for range 20 {
 					got, ok := matcher.Match(requested)
 					if ok != (tc.want != "") || ok && got.String() != tc.want {

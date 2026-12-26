@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
 )
@@ -323,11 +324,12 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 
 	if in.RoundingIncrement != 1 {
 		if out.RoundingType != RoundingTypeFractionDigits {
-			return ResolvedDigitOptions{}, invalidDigitOption(
-				"roundingIncrement",
-				strconv.Itoa(in.RoundingIncrement),
-				"roundingIncrement 1 when not using fraction digit rounding",
-			), true
+			return ResolvedDigitOptions{}, InvalidDigitOption{
+				Name:     "roundingIncrement",
+				Value:    strconv.Itoa(in.RoundingIncrement),
+				Expected: "roundingIncrement 1 when not using fraction digit rounding",
+				cause:    intl.ErrRoundingTypeConflict,
+			}, true
 		}
 		if out.MaximumFractionDigits != out.MinimumFractionDigits {
 			return ResolvedDigitOptions{}, invalidDigitOption(

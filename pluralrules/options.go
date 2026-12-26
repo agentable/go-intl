@@ -78,6 +78,8 @@ func (t Type) MarshalText() ([]byte, error) {
 //
 // Zero values select ECMA-402 defaults. Only MinimumFractionDigits and
 // MaximumFractionDigits are pointers so an explicit 0 is distinct from omitted.
+// RoundingIncrement greater than one requires fraction digit rounding
+// with equal bounds. A conflicting strategy returns [intl.ErrRoundingTypeConflict].
 type Options struct {
 	LocaleMatcher            intl.LocaleMatcher
 	Type                     Type

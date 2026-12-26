@@ -171,6 +171,25 @@ func TestMatcherBackedDefaultRegionWinsOverDerivedAlias(t *testing.T) {
 	}
 }
 
+func TestMatcherBestFitSecondRequestPrefersExactData(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		supported []string
+		want      string
+	}{
+		{[]string{"en", "en-US"}, "en-US"},
+		{[]string{"en-US", "en"}, "en-US"},
+		{[]string{"en"}, "en"},
+	} {
+		matcher := NewMatcher(tc.supported, defaultRegionTestMaximizer)
+		got := matcher.Match([]string{"ko", "en-US-u-nu-thai"}, "", AlgorithmBestFit)
+		want := Result{Locale: tc.want, DataLocale: tc.want, Extension: "-u-nu-thai", Distance: 40}
+		if got != want {
+			t.Errorf("NewMatcher(%v).Match() = %#v, want %#v", tc.supported, got, want)
+		}
+	}
+}
+
 func TestMatcherDoesNotExposeFullMaximizedTagAsAlias(t *testing.T) {
 	t.Parallel()
 

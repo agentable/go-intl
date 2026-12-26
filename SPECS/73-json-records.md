@@ -1,6 +1,34 @@
 # JSON records
 
-The JSON projection uses ECMA-402 property names. Always include required fields. An absent property is omitted. Preserve a present zero, false or empty value when legal. Pointer fields distinguish optional values from the Go zero value. Keep internal bridge fields private to Go. A locale marshals as its canonical text. A date formatter's fractionalSecondDigits option produces a part named fractionalSecond.
+Use ECMA-402 property names. Include required fields and omit absent properties.
+Preserve a present zero, false, or empty value when legal. Use pointers when
+the zero value must be distinguishable from absence. Keep internal fields
+private to Go. A locale marshals as its canonical text. The
+`fractionalSecondDigits` option produces a part named `fractionalSecond`.
+
+## Decimal values
+
+`decimal.Value` encodes as a JSON string. `String`, `AppendText` and
+`MarshalText` use the same spelling. Integers that would overflow
+[`decimal.Parse`](21-number-math.md#input-and-storage) use full decimal
+digits with an optional minus sign. Other magnitudes keep their canonical
+spelling, including `-0`, `NaN`, `Infinity` and `-Infinity`.
+`UnmarshalText` restores the value. It discards input scale and the
+`Int` or `Uint` constructor identity.
+
+### Migrating large integers
+
+Older writers could store 10⁴⁰⁰ as `1e400`. The full integer takes 401
+bytes instead of five. Check field limits, cache keys and signatures before
+switching readers and writers. Older readers turn the full integer into
+infinity. New readers reject the overflowing exponent.
+
+Isolate affected records. For known old writer output, verify the canonical
+exponent, sign, significant digits and expanded length before converting
+to full integers offline within application limits. Check the result against
+the original value before switching both ends. For unknown sources or values
+already stored as `Infinity`, consult the original data. Infinity cannot
+recover lost digits. Ordinary records need no conversion.
 
 ## Resolved options
 
@@ -30,10 +58,12 @@ The JSON projection uses ECMA-402 property names. Always include required fields
 | `RoundingPriority` | `roundingPriority` | Always |
 | `TrailingZeroDisplay` | `trailingZeroDisplay` | Always |
 
-NumberFormat branch-only resolved options (`currency`, `currencyDisplay`, `currencySign`, `unit`, `unitDisplay`, and `compactDisplay`) use pointer fields plus `omitempty`; `nil` is the Go bridge for an absent ECMA-402 property.
+Currency, unit, and compact display fields use string values with `omitempty`.
+Fraction digit limits use `*int` to preserve explicit zero. Significant digit
+limits use `int` with `omitzero`. The same digit rules apply to PluralRules.
 
 `UseGrouping` always emits a property. Its disabled value marshals as Boolean
-`false`; the enabled strategies marshal as `"auto"`, `"min2"`, or `"always"`.
+`false`. Enabled strategies marshal as `"auto"`, `"min2"`, or `"always"`.
 
 ### Intl.DateTimeFormat
 
@@ -59,7 +89,9 @@ NumberFormat branch-only resolved options (`currency`, `currencyDisplay`, `curre
 | `DateStyle` | `dateStyle` | When style shortcut is used |
 | `TimeStyle` | `timeStyle` | When style shortcut is used |
 
-DateTimeFormat branch-only resolved options (`hourCycle`, `hour12`, component fields, `fractionalSecondDigits`, `timeZoneName`, `dateStyle`, and `timeStyle`) use pointer fields plus `omitempty`; `nil` is the Go bridge for an absent ECMA-402 property. `hour12` is present whenever `hourCycle` is present and is derived from the resolved hour cycle rather than from user option presence.
+Only `Hour12` uses a pointer. Derive it from the resolved hour cycle and
+emit it whenever `hourCycle` is present, even when `hour12` is false.
+Omit empty component and style strings and a zero `FractionalSecondDigits`.
 
 Automatic AM/PM parts do not imply a `dayPeriod` resolved property. That
 property reports the width of a selected flexible day-period field.
@@ -117,6 +149,6 @@ A successful `FormatToParts` result with no parts encodes as `[]`. This includes
 | `locale.WeekInfo` | `Weekend` | `weekend` | Always |
 | `locale.TextInfo` | `Direction` | `direction` | When the direction is known |
 
-Locale options include `Variants *string`: nil preserves the source variants;
-an explicit empty string is invalid. Locale JSON remains the full canonical
-string, including grammatical unknown subtags.
+`locale.Options.Variants` is a string. An empty value preserves the source
+variants. Locale JSON remains the full canonical string, including grammatical
+unknown subtags. See [locale identity](10-locale.md).

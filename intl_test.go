@@ -2,6 +2,7 @@ package intl_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -149,6 +150,69 @@ func TestRootErrorSentinelsClassifyFormatterErrors(t *testing.T) {
 	} else {
 		testcontract.AssertIntlError(t, err, intl.InvalidValue, "decimal", "value", "not a number", "")
 		testcontract.AssertErrorExpected(t, err, "an Intl numeric string (decimal, binary, octal, hexadecimal, or Infinity), or NaN")
+	}
+}
+
+func TestRoundingIncrementValidation(t *testing.T) {
+	t.Parallel()
+
+	requested := locale.MustParseList("qaa", "en-US")
+	for _, tc := range []struct {
+		name         string
+		opts         numberformat.Options
+		field, value string
+		conflict     bool
+	}{
+		{name: "significant digits", opts: numberformat.Options{RoundingIncrement: 5, MaximumSignificantDigits: 2}, field: "roundingIncrement", value: "5", conflict: true},
+		{name: "more precision", opts: numberformat.Options{RoundingIncrement: 5, RoundingPriority: numberformat.MorePrecisionRoundingPriority}, field: "roundingIncrement", value: "5", conflict: true},
+		{name: "less precision", opts: numberformat.Options{RoundingIncrement: 5, RoundingPriority: numberformat.LessPrecisionRoundingPriority}, field: "roundingIncrement", value: "5", conflict: true},
+		{name: "compact defaults", opts: numberformat.Options{RoundingIncrement: 5, Notation: numberformat.CompactNotation}, field: "roundingIncrement", value: "5", conflict: true},
+		{name: "unequal bounds", opts: numberformat.Options{RoundingIncrement: 5, MaximumFractionDigits: new(2)}, field: "roundingIncrement", value: "5"},
+		{name: "invalid increment first", opts: numberformat.Options{RoundingIncrement: 3, MaximumSignificantDigits: 2}, field: "roundingIncrement", value: "3"},
+		{name: "invalid digits first", opts: numberformat.Options{RoundingIncrement: 5, MaximumFractionDigits: new(101), RoundingPriority: numberformat.MorePrecisionRoundingPriority}, field: "maximumFractionDigits", value: "101"},
+		{name: "standard defaults", opts: numberformat.Options{RoundingIncrement: 5}},
+		{name: "compact zero", opts: numberformat.Options{RoundingIncrement: 5, Notation: numberformat.CompactNotation, MaximumFractionDigits: new(0)}},
+		{name: "fixed bounds", opts: numberformat.Options{RoundingIncrement: 5, MinimumFractionDigits: new(2), MaximumFractionDigits: new(2)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			check := func(owner, loc string, nilInstance bool, err error) {
+				t.Helper()
+				if tc.field == "" {
+					if nilInstance || err != nil {
+						t.Fatalf("%s(%s) failed: %v", owner, loc, err)
+					}
+					return
+				}
+				if !nilInstance || err == nil {
+					t.Fatalf("%s(%s) must return nil and an error, got %v", owner, loc, err)
+				}
+				wrapped := fmt.Errorf("receipt: %w", err)
+				if !errors.Is(wrapped, intl.ErrInvalidOption) || errors.Is(wrapped, intl.ErrRoundingTypeConflict) != tc.conflict {
+					t.Fatalf("%s(%s) = %v, want invalid option with rounding conflict %t", owner, loc, err, tc.conflict)
+				}
+				testcontract.AssertIntlError(t, wrapped, intl.InvalidOption, owner, tc.field, tc.value, loc)
+			}
+
+			format, err := numberformat.New("", tc.opts)
+			check("numberformat", "en", format == nil, err)
+			format, err = numberformat.NewForLocales(requested, tc.opts)
+			check("numberformat", "qaa", format == nil, err)
+
+			opts := pluralrules.Options{
+				RoundingIncrement:        tc.opts.RoundingIncrement,
+				RoundingPriority:         pluralrules.RoundingPriority(tc.opts.RoundingPriority),
+				Notation:                 pluralrules.Notation(tc.opts.Notation),
+				MinimumFractionDigits:    tc.opts.MinimumFractionDigits,
+				MaximumFractionDigits:    tc.opts.MaximumFractionDigits,
+				MaximumSignificantDigits: tc.opts.MaximumSignificantDigits,
+			}
+			rules, err := pluralrules.New("", opts)
+			check("pluralrules", "en", rules == nil, err)
+			rules, err = pluralrules.NewForLocales(requested, opts)
+			check("pluralrules", "qaa", rules == nil, err)
+		})
 	}
 }
 

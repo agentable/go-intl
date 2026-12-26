@@ -123,3 +123,49 @@ func TestDecimalNormalizeStringExtremes(t *testing.T) {
 		t.Errorf("BigInt was range-normalized: %s", got)
 	}
 }
+
+func TestDecimalBigIntRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	standard, err := numberformat.New("en", numberformat.Options{UseGrouping: numberformat.UseGroupingFalse})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scientific, err := numberformat.New("en", numberformat.Options{Notation: numberformat.ScientificNotation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := pluralrules.New("ru", pluralrules.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(400), nil)
+	for _, tc := range []struct {
+		n    *big.Int
+		want pluralrules.Category
+	}{
+		{power, pluralrules.Many},
+		{new(big.Int).Add(power, big.NewInt(1)), pluralrules.One},
+	} {
+		v := decimal.BigInt(tc.n)
+		text, err := v.MarshalText()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored decimal.Value
+		if err := restored.UnmarshalText(text); err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range []decimal.Value{v, restored} {
+			if got := standard.Format(value); got != tc.n.String() {
+				t.Errorf("Format() = %q, want %s", got, tc.n)
+			}
+			if got := scientific.Format(value); got != "1E400" {
+				t.Errorf("scientific Format() = %q, want 1E400", got)
+			}
+			if got := rules.Select(value); got != tc.want {
+				t.Errorf("Select(%s) = %s, want %s", value, got, tc.want)
+			}
+		}
+	}
+}

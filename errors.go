@@ -10,7 +10,7 @@ import (
 type ErrorKind string
 
 const (
-	// InvalidOption classifies ECMA-402 RangeError-equivalent option failures.
+	// InvalidOption classifies invalid options and incompatible option combinations.
 	InvalidOption ErrorKind = "invalidOption"
 	// UnsupportedOption classifies valid options not backed by the active implementation.
 	UnsupportedOption ErrorKind = "unsupportedOption"
@@ -22,6 +22,10 @@ var (
 	// ErrInvalidOption classifies constructor and SupportedLocalesOf option
 	// validation failures.
 	ErrInvalidOption = sentinelOf(InvalidOption)
+	// ErrRoundingTypeConflict identifies a valid rounding increment greater
+	// than one combined with a rounding strategy other than fraction digits.
+	// These errors also match [ErrInvalidOption].
+	ErrRoundingTypeConflict = errors.New("intl: rounding increment requires fraction digit rounding")
 	// ErrUnsupportedOption classifies valid options not backed by the active
 	// implementation. It also matches [errors.ErrUnsupported].
 	ErrUnsupportedOption = sentinelOf(UnsupportedOption)

@@ -35,7 +35,7 @@ func (f *NumberFormat) AppendFormat(dst []byte, v pubdecimal.Value) []byte {
 			return appendIntegerDirect(dst, false, u, state)
 		}
 	}
-	return f.appendDecimal(dst, toInternalDecimal(v))
+	return f.appendDecimal(dst, decimal.Input(v).Decimal())
 }
 
 // Format formats an exact numeric value.
@@ -46,7 +46,7 @@ func (f *NumberFormat) Format(v pubdecimal.Value) string {
 
 // FormatToParts formats an exact numeric value into ECMA-402 parts.
 func (f *NumberFormat) FormatToParts(v pubdecimal.Value) []Part {
-	return formatDecimalToPartsAppend(nil, toInternalDecimal(v), &f.formatState)
+	return formatDecimalToPartsAppend(nil, decimal.Input(v).Decimal(), &f.formatState)
 }
 
 func (f *NumberFormat) appendInt(dst []byte, v int64) []byte {
@@ -68,22 +68,6 @@ func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
 		return dst
 	}
 	return appendDecimalDirect(dst, d, state)
-}
-
-func toInternalDecimal(v pubdecimal.Value) decimal.Decimal {
-	if n, ok := v.Int64(); ok {
-		return decimal.FromInt64(n)
-	}
-	if u, ok := v.Uint64(); ok {
-		return decimal.FromUint64(u)
-	}
-	var buf [64]byte
-	text, _ := v.AppendText(buf[:0])
-	d, err := decimal.ParseCanonical(text)
-	if err != nil {
-		return decimal.Zero
-	}
-	return d
 }
 
 type decimalFormatState struct {

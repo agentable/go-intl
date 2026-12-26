@@ -1,42 +1,55 @@
 # go-intl contributor guide
 
-go-intl implements eight ECMA-402 Intl constructors in Go and ships the CLDR data they consume. Read the [usage guide](README.md) and the [specification index](SPECS/00-vision-and-scope.md).
+go-intl implements eight ECMA-402 Intl constructors in Go and ships their
+CLDR data. Start with the [receipt example](README.md) and the
+[specification index](SPECS/00-vision-and-scope.md).
 
 ## Commands
 
+Run commands from this directory with the toolchain in [go.mod](go.mod).
+The [workspace](go.work) contains the public root module and the private
+[`tools` module](tools/go.mod). Keep the root free of external dependencies
+and preserve its published checksums.
+
 | Command | Scope |
 | --- | --- |
-| `task deps:update` | Tidy root and `tools` modules and sync `go.work` |
-| `task test` | Run offline root-module tests in parallel with `-race` |
-| `task lint` | Check module manifests and run pinned `golangci-lint` on root and `tools` |
-| `task modules:verify` | Test (`-race` on root with `GOWORK=off`), vet, and check tidy diffs for root and `tools` |
-| `task conformance:verify` | Validate fixture coverage, divergences, and Node v26 witnesses |
-| `task data:verify` | Regenerate CLDR + plural data and compare byte-for-byte with committed files |
-| `task verify` | Run formatting, lint, module checks, conformance, data contracts, and vulnerability checks |
+| `go test ./numberformat -run '^TestSupportedLocalesOf$'` | Example of a focused public API test |
+| `task test` | Run offline race tests for the root module |
+| `task lint` | Check manifests and run the pinned linter on both modules |
+| `task modules:verify` | Check tidy diffs, vet, and test both modules. Run root checks with `GOWORK=off` and root tests with `-race` |
+| `task conformance:verify` | Check fixture coverage, recorded differences, and Node v26 fixtures in Go |
+| `task conformance:witness` | Use Node to check fixture files for the active Node major version |
+| `task data:contract` | Test the bundled data without regenerating it |
+| `task data:verify` | Regenerate data in a temporary directory and compare it byte for byte with committed files |
+| `task verify` | Format code, then run lint, module checks, conformance, data contracts, and vulnerability checks |
+| `task deps:update` | Tidy both modules and sync `go.work` |
 
-Use the Go toolchain declared in `go.mod`. Day-to-day `task test` runs completely offline with zero npm or network dependencies. Data regeneration (`task data` / `task data:verify`) provisions pinned CLDR packages through npm and SHA-256-verified IANA inputs through `task data:fetch`.
+Use `task data` to replace the generated tables. Both `task data` and
+`task data:verify` fetch pinned CLDR packages through npm and verify the IANA
+archive against its SHA-256 digest. Run `task data:verify` separately after
+changes to the generator or its inputs.
 
 ## Workflow
 
 1. Identify the ECMA-402 algorithm that owns the behavior. Start with [the specification](.references/ecma402/spec/) and the matching [project contract](SPECS/00-vision-and-scope.md).
 2. For behavior changes, compare the relevant [FormatJS implementation](.references/formatjs/) and [Node/V8 behavior](.references/node/). Treat the pinned data profile as evidence for data-driven differences.
-3. Start with a focused regression that exercises the caller's formatter. Run `task verify` once the focused change passes. Run `task data:verify` when changing generation or generated inputs.
-4. Refresh each affected contract and example when public behavior changes. Record accepted differences with the fixtures for the affected constructor.
+3. Reproduce the problem through the caller's formatter. Test observable behavior and generated data. Keep prose in `SPECS/` and avoid tests that only repeat it.
+4. Update affected contracts and examples. Record accepted differences with the constructor's fixtures. Run `task verify` once the focused test passes.
 
 ## Boundaries
 
-- Keep root `package intl` zero-dependency (importing only `errors`, `fmt`, and `strings`). Public formatter packages own constructors (`New` / `NewForLocales`), value `Options`, `AppendFormat`/`Format`, and `Supported*` accessors. Put shared locale negotiation, validation, and pure decimal formatting in `internal/`.
-- Keep formatter-specific options and part types in their public packages. Preserve structured error categories through `errors.Is` and `errors.AsType[*intl.Error]`.
-- Resolve and copy options at construction. Preserve the read-only state of reusable formatters.
-- Access generated payloads through the domain package under `internal/cldr/`. Modify data only through `tools/gen-cldr` (`task data`). Locale support comes from the payload a formatter can actually use.
-- Keep ECMA-402 mathematical values in `decimal` / `internal/decimal`. Go numeric and time inputs use the bridges specified by their formatter. [Decimal contract](SPECS/21-number-math.md)
-- When a result crosses the Go/JSON boundary, exercise omitted fields, explicit zero and the caller-owned returned value. [JSON records](SPECS/73-json-records.md) Keep specification prose in SPECS and generator inputs in `./tools`. Report dependency defects instead of reimplementing the dependency.
+- Keep shared errors and enums in [`intl`](SPECS/60-facade.md). Import only `errors`, `fmt`, and `strings` there. Preserve error inspection with `errors.Is` and `errors.AsType[*intl.Error]`.
+- Each public package owns its constructors, options, operations, parts, and supported values. Resolve and copy options at construction so concurrent callers can safely reuse formatters.
+- Share locale negotiation, validation, and arithmetic in `internal/`. Keep mathematical values in [`decimal` and `internal/decimal`](SPECS/21-number-math.md). Follow each formatter's rules for Go numeric and time inputs.
+- Access [generated data](SPECS/50-cldr-data.md) through its domain package in `internal/cldr/`. Advertise only locales that the data can serve. Keep generation inputs in `tools/` and update tables only through `task data`.
+- Test [JSON records](SPECS/73-json-records.md) for omission, explicit zeros, and caller ownership of mutable results.
+- Keep [experimental resource matching](SPECS/80-x-modules.md) in `x/localematcher`. Match only resources the application supplies.
 
-## Dependency issues and release checks
+## Dependency issues
 
-File dependency defects as `reports/<dependency-name>.md`. Include the dependency version, trigger, expected and observed behavior, relevant error, and possible upstream fix.
-
-The workspace has two modules: the publishable zero-dependency root module (`.`) and the private unpublished tooling module (`./tools`). Release validation checks root with `GOWORK=off` in addition to the workspace gate. Preserve published root module checksums. [Workspace modules](go.work)
+Report a dependency defect in `reports/<dependency-name>.md` and leave the
+fix to the dependency. Include its version, trigger, expected and observed
+behavior, relevant error, and possible upstream fix.
 
 ## Documentation skills
 

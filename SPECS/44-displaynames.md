@@ -1,6 +1,6 @@
 # Display names
 
-Choose a type at construction, then call `Of(code)` to localize language, region, script, currency, calendar or date-time field identifiers. The triple result distinguishes a present name, absence under the none fallback, and an invalid code. Code fallback uses the canonical code when a well-formed identifier has no display name. Keep absence distinct from a successful empty string. Malformed codes return `ErrInvalidCode` even with fallback enabled.
+Choose a type at construction, then call `Of(code)` to localize language, region, script, currency, calendar or date-time field identifiers. The result `(name, ok, err)` distinguishes a present name, absence under the none fallback, and an invalid code. Code fallback uses the canonical code when a well-formed identifier has no display name. Keep absence distinct from a successful empty string. Malformed codes produce an error matching `intl.ErrInvalidValue` even with fallback enabled.
 
 Normalize each code using the grammar for its selected type. Use shared language identity parsing for language names, including grammatical unknown subtags. A dialect match can consume specific components. Compose remaining localized script, region and variant qualifiers in locale display order with localized separators, brackets and nesting. Standard mode retains the base-language presentation. Currency names use localized names rather than currency symbols. Resolve style fallbacks within a locale's data.
 

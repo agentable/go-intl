@@ -1,8 +1,11 @@
 package numberformat_test
 
 import (
+	"errors"
 	"fmt"
+	"math"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/numberformat"
 )
@@ -55,4 +58,27 @@ func ExampleNumberFormat_FormatToParts() {
 	// integer="1"
 	// decimal="."
 	// fraction="5"
+}
+
+func ExampleNumberFormat_FormatRange() {
+	prices, err := numberformat.New("en-US", numberformat.Options{})
+	if err != nil {
+		panic(err)
+	}
+	_, err = prices.FormatRange(decimal.Int(1), decimal.Float(math.NaN()))
+	if detail, ok := errors.AsType[*intl.Error](err); ok {
+		fmt.Println(detail.Name, detail.Value)
+	}
+	// Output: end NaN
+}
+
+func ExampleNew_roundingIncrement() {
+	_, err := numberformat.New("en-US", numberformat.Options{
+		RoundingIncrement: 5, MaximumSignificantDigits: 2,
+	})
+	fmt.Println(errors.Is(err, intl.ErrRoundingTypeConflict))
+	fmt.Println(errors.Is(err, intl.ErrInvalidOption))
+	// Output:
+	// true
+	// true
 }

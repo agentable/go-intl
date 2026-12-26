@@ -1,6 +1,10 @@
 # Formatting with Intl
 
-A caller parses an ordered list such as `fr-CA, fr`, constructs a formatter for that preference and a currency, then reuses it for every price on the page. The observable result is the localized string. A UI that styles the currency separately obtains the same bytes by joining the returned parts. Use the resolved options to tell which formatting context was selected.
+A caller parses ordered preferences with `locale.ParseList("fr-CA", "fr")`,
+constructs a currency formatter with `numberformat.NewForLocales`, and reuses
+it for every price on the page. Joining the values from `FormatToParts` must
+reproduce the exact string returned by `Format`. Use `ResolvedOptions` to
+inspect the selected locale and formatting settings.
 
 ## Public contracts
 
@@ -16,7 +20,12 @@ A caller parses an ordered list such as `fr-CA, fr`, constructs a formatter for 
 
 ## Architecture
 
-ECMA-402 owns the observable Intl operations. Public Go packages own their constructor (`New` / `NewForLocales`), value options, argument bridge, parts, and `AppendFormat`/`Format` operations. They depend on private shared operations for locale resolution and decimal arithmetic and on domain-specific CLDR accessors for data. The root `intl` package imports only `errors`, `fmt`, and `strings`, supplying shared error categories (`Error`, `ErrorKind`, sentinels), `LocaleMatcher`, and `RangeSource` with zero upward or downward coupling.
+ECMA-402 defines the observable Intl operations. Each public package owns
+its constructors, options, inputs, and results. Text formatters provide
+`Format`, `AppendFormat`, and `FormatToParts`. Plural rules select categories,
+and display names resolve codes. The packages share private locale resolution
+and decimal arithmetic, domain-specific CLDR accessors, and the
+[root package's errors and enums](60-facade.md).
 
 Run locale negotiation, option resolution, and pattern compilation when constructing a formatter. Freeze everything needed to render subsequent values. Keep request-specific data bounded, return caller-owned mutable results, and permit concurrent reads. String, `AppendFormat`, and parts paths must agree even when currency symbols contain directional marks, intervals share fields, or a template reverses its slots.
 

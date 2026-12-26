@@ -6,11 +6,13 @@ import (
 	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/cldr/plural"
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/ecma402"
+	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	pluralop "github.com/agentable/go-intl/internal/plural"
 )
 
-// SelectRange returns the plural category for a numeric range.
+// SelectRange returns the plural category for a numeric range. A NaN endpoint
+// returns [Other] and an intl.ErrInvalidValue error naming the first invalid
+// endpoint, "start" or "end".
 func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error) {
 	if f.integerOperands {
 		if si, ok1 := start.Int64(); ok1 {
@@ -32,13 +34,10 @@ func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error)
 			}
 		}
 	}
-	startDecimal := toInternalDecimal(start)
-	endDecimal := toInternalDecimal(end)
-	if startDecimal.IsNaN() {
-		return Other, invalidRangeValue("start", startDecimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
-	}
-	if endDecimal.IsNaN() {
-		return Other, invalidRangeValue("end", endDecimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
+	startDecimal := decimal.Input(start).Decimal()
+	endDecimal := decimal.Input(end).Decimal()
+	if err := ecma402nf.ValidateRange(pluralRulesOwner, f.resolved.Locale.String(), startDecimal, endDecimal); err != nil {
+		return Other, err
 	}
 	var startBuf, endBuf [64]byte
 	startFormatted, startCategory := f.resolveDecimalAppend(startBuf[:0], startDecimal)
@@ -55,8 +54,4 @@ func (f *PluralRules) selectRangeCategories(startCategory, endCategory Category)
 		pluralop.Category(startCategory),
 		pluralop.Category(endCategory),
 	))
-}
-
-func invalidRangeValue(name, value, loc string, err error) error {
-	return ecma402.InvalidValueErrorExpected(pluralRulesOwner, name, value, loc, "a numeric value other than NaN", err)
 }

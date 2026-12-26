@@ -1299,14 +1299,20 @@ func TestNumberFormatRoundingIncrementRequiresFixedFractionDigits(t *testing.T) 
 	if _, err := New("en", Options{MinimumFractionDigits: new(2), MaximumFractionDigits: new(2), RoundingIncrement: 5}); err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
-	if _, err := New("en", Options{MinimumFractionDigits: new(2), MaximumFractionDigits: new(2), RoundingIncrement: 5, RoundingPriority: MorePrecisionRoundingPriority}); !errors.Is(err, intl.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want intl.ErrInvalidOption", err)
+	if _, err := New("en", Options{MinimumFractionDigits: new(2), MaximumFractionDigits: new(2), RoundingIncrement: 5, RoundingPriority: MorePrecisionRoundingPriority}); !errors.Is(err, intl.ErrInvalidOption) || !errors.Is(err, intl.ErrRoundingTypeConflict) {
+		t.Fatalf("New() error = %v, want intl.ErrInvalidOption and intl.ErrRoundingTypeConflict", err)
 	} else {
 		testcontract.AssertOptionError(t, err, "numberformat", intl.InvalidOption, "roundingIncrement", "5", "en")
 		testcontract.AssertOptionExpected(t, err, "roundingIncrement 1 when not using fraction digit rounding")
 	}
-	if _, err := New("en", Options{MaximumFractionDigits: new(2), RoundingIncrement: 5}); !errors.Is(err, intl.ErrInvalidOption) {
-		t.Fatalf("New(unequal fraction digits + roundingIncrement) error = %v, want ErrInvalidOption", err)
+	usd, err := New("en", Options{Style: CurrencyStyle, Currency: "USD", MaximumFractionDigits: new(2), RoundingIncrement: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved = usd.ResolvedOptions()
+	if resolved.MinimumFractionDigits == nil || resolved.MaximumFractionDigits == nil ||
+		*resolved.MinimumFractionDigits != 2 || *resolved.MaximumFractionDigits != 2 {
+		t.Fatalf("USD fraction digits = %v/%v, want 2/2", resolved.MinimumFractionDigits, resolved.MaximumFractionDigits)
 	}
 }
 
