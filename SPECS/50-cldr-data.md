@@ -9,6 +9,8 @@ Import locale patterns, number symbols, names, likely subtags, matching rules, a
 
 Normalize and validate before publishing generated artifacts. Reject malformed templates, invalid references, cycles, duplicate canonical identities and ambiguous primary targets. Preserve meaningful absence and distinguish CLDR inheritance, an explicit value, a fallback policy and synthesized data. Compile plural functions and sparse range rules from the matching data profile. Preserve Unicode, FormatJS and Test262 licensing at their respective distribution boundaries.
 
+The generator and the [list formatter](41-listformat.md) share the same placeholder checks. The generator rejects language matching profiles with more than 64 match variables because each region uses a 64-bit mask.
+
 <a id="cldr-data-package-convention"></a>
 ## Generated data layout
 
