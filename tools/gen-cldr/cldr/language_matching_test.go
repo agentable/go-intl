@@ -1,6 +1,7 @@
 package cldr
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -90,6 +91,9 @@ func TestPinnedLanguageMatchingContract(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join("..", ".cldr-json", "node_modules")
+	if _, err := os.Stat(root); os.IsNotExist(err) && os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") != "1" {
+		t.Skip("pinned CLDR source missing, run task data:verify to fetch and check it")
+	}
 	got, err := loadLanguageMatching(root)
 	if err != nil {
 		t.Fatalf("loadLanguageMatching(pinned) error = %v", err)
