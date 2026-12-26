@@ -10,6 +10,8 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
+// DisplayNames translates language, region, script, currency, calendar, and
+// date-time field codes into localized names. It is safe for concurrent use.
 type DisplayNames struct {
 	resolved   ResolvedOptions
 	dataLocale string
@@ -19,44 +21,64 @@ var displayNamesLocaleMatcher = sync.OnceValue(func() *localematcher.Matcher {
 	return localematcher.NewMatcher(cldrdn.SupportedLocales(), cldrlocale.Maximize)
 })
 
-func New(locales locale.List, opts Options) (*DisplayNames, error) {
-	validationLocale := ecma402.ValidationLocale(locales)
-	matcher := string(BestFitLocaleMatcher)
-	style := string(LongStyle)
-	var kind string
-	fallback := string(CodeFallback)
-	languageDisplay := string(DialectLanguageDisplay)
-	ecma402.ApplyOption(&matcher, opts.LocaleMatcher)
-	ecma402.ApplyOption(&style, opts.Style)
-	ecma402.ApplyOption(&kind, opts.Type)
-	ecma402.ApplyOption(&fallback, opts.Fallback)
-	ecma402.ApplyOption(&languageDisplay, opts.LanguageDisplay)
-
-	if err := ecma402.ValidateStringOptions(
-		displayNamesOwner,
-		validationLocale.String(),
-		ecma402.LocaleMatcherOptionInput(matcher, opts.LocaleMatcher != nil),
-		ecma402.RequiredStringOption("style", style, displayNameStyleValues[:]...),
-		ecma402.RequiredStringOption("type", kind, displayNameTypeValues[:]...),
-		ecma402.RequiredStringOption("fallback", fallback, displayNameFallbackValues[:]...),
-		ecma402.RequiredStringOption("languageDisplay", languageDisplay, displayNameLanguageDisplayValues[:]...),
-	); err != nil {
+// New constructs a DisplayNames formatter for a single BCP 47 locale tag
+// (or empty string for the default locale) and required code Type.
+func New(tag string, typ Type, opts Options) (*DisplayNames, error) {
+	locales, err := ecma402.ParseSingleLocale(tag)
+	if err != nil {
 		return nil, err
 	}
+	return NewForLocales(locales, typ, opts)
+}
+
+// NewForLocales constructs a DisplayNames formatter from a prioritized list
+// of locales and required code Type.
+func NewForLocales(locales locale.List, typ Type, opts Options) (*DisplayNames, error) {
+	validationLocale := ecma402.ValidationLocale(locales)
+	valLoc := validationLocale.String()
+	style := opts.Style
+	if style == "" {
+		style = LongStyle
+	}
+	fallback := opts.Fallback
+	if fallback == "" {
+		fallback = CodeFallback
+	}
+	languageDisplay := opts.LanguageDisplay
+	if languageDisplay == "" {
+		languageDisplay = DialectLanguageDisplay
+	}
+
+	if err := ecma402.ValidateLocaleMatcher(displayNamesOwner, valLoc, opts.LocaleMatcher); err != nil {
+		return nil, err
+	}
+	if err := ecma402.ValidateStringOption(displayNamesOwner, valLoc, "style", string(style), true, displayNameStyleValues[:]); err != nil {
+		return nil, err
+	}
+	if err := ecma402.ValidateStringOption(displayNamesOwner, valLoc, "type", string(typ), true, displayNameTypeValues[:]); err != nil {
+		return nil, err
+	}
+	if err := ecma402.ValidateStringOption(displayNamesOwner, valLoc, "fallback", string(fallback), true, displayNameFallbackValues[:]); err != nil {
+		return nil, err
+	}
+	if err := ecma402.ValidateStringOption(displayNamesOwner, valLoc, "languageDisplay", string(languageDisplay), true, displayNameLanguageDisplayValues[:]); err != nil {
+		return nil, err
+	}
+
 	resolution := ecma402.ResolveConstructorLocale(ecma402.ConstructorLocaleOptions{
 		Locales:       locales,
 		Fallback:      validationLocale,
-		LocaleMatcher: matcher,
+		LocaleMatcher: opts.LocaleMatcher,
 		Matcher:       displayNamesLocaleMatcher(),
 	})
 	resolved := ResolvedOptions{
 		Locale:   resolution.Locale,
-		Style:    Style(style),
-		Type:     Type(kind),
-		Fallback: Fallback(fallback),
+		Style:    style,
+		Type:     typ,
+		Fallback: fallback,
 	}
 	if resolved.Type == Language {
-		resolved.LanguageDisplay = new(LanguageDisplay(languageDisplay))
+		resolved.LanguageDisplay = languageDisplay
 	}
 	return &DisplayNames{
 		resolved:   resolved,
@@ -65,30 +87,18 @@ func New(locales locale.List, opts Options) (*DisplayNames, error) {
 }
 
 // Of returns the localized display name for a code. Invalid code shape returns
-// gointl.ErrInvalidCode. When no name exists and Fallback is CodeFallback (the
+// [intl.ErrInvalidValue]. When no name exists and Fallback is CodeFallback (the
 // default), the canonicalized code is returned with ok=true; when Fallback is
-// NoneFallback, the empty string is returned with ok=false. The (string, bool)
-// pair is the Go bridge for the JS `string | undefined` return.
+// NoneFallback, the empty string is returned with ok=false.
 func (d *DisplayNames) Of(code string) (string, bool, error) {
 	resolved := d.resolved
-	dataLocale := d.dataLocale
-	typ := string(resolved.Type)
-	style := string(resolved.Style)
 	allowCodeFallback := resolved.Fallback == CodeFallback
 
-	canonical, err := ecma402.CanonicalCodeForDisplayNames(typ, code)
-	if err != nil {
-		localeName := resolved.Locale.String()
-		return "", false, ecma402.InvalidDisplayNamesCodeError(
-			displayNamesOwner,
-			typ,
-			code,
-			localeName,
-			err,
-		)
+	canonical, _, ok := canonicalCode(resolved.Type, code)
+	if !ok {
+		return "", false, invalidCodeError(resolved.Type, code, resolved.Locale.String())
 	}
-	languageDisplay := string(ecma402.ResolvedScalarValue(resolved.LanguageDisplay))
-	if value, ok := cldrdn.Of(dataLocale, typ, style, languageDisplay, canonical, allowCodeFallback); ok && value != "" {
+	if value, ok := cldrdn.Of(d.dataLocale, string(resolved.Type), string(resolved.Style), string(resolved.LanguageDisplay), canonical, allowCodeFallback); ok {
 		return value, true, nil
 	}
 	if !allowCodeFallback {

@@ -17,17 +17,21 @@ const (
 
 var dateStyleSlotOrder = [...]string{"full", "long", "medium", "short"}
 
-// encodeDates renders embedded date assets. The Gregorian index stores sorted
-// locale deltas and deduplicated (offset, length) spans into the calendar
-// payload. Supported locales and calendars store strings inline so narrow
-// queries never inflate _data.
-func encodeDates(input RuntimeInput, table *StringTable) (payloadOutput, error) {
+// encodeDates renders chunked inline-string date assets with a shared skeleton
+// key table and zero monolithic _data pool.
+func encodeDates(input RuntimeInput) (payloadOutput, error) {
 	dates := input.Dates
 	localeIndex := localeIndexMap(input.Locales)
 
 	gregLocales := dateGregorianLocales(dates)
-	gregorianIndex, gregorianData, err := appendDeduplicatedLocaleBlobs(gregLocales, localeIndex, func(e *blobEncoder, locale string) {
-		encodeCalendar(e, dates[locale].Calendars[dateCLDRGregorianCalendar], table)
+	allKeys := collectDateMapKeys(dates, gregLocales)
+	keyIndex := keyIndexMap(allKeys)
+
+	var keyBlob blobEncoder
+	keyBlob.appendInlineStringSlice(allKeys)
+
+	gregorianIndex, gregorianData, err := appendChunkedLocaleBlobs(gregLocales, localeIndex, func(e *blobEncoder, locale string) {
+		encodeCalendar(e, dates[locale].Calendars[dateCLDRGregorianCalendar], keyIndex)
 	})
 	if err != nil {
 		return payloadOutput{}, err
@@ -43,7 +47,7 @@ func encodeDates(input RuntimeInput, table *StringTable) (payloadOutput, error) 
 	if err := dayPeriods.appendLocaleDeltaRecords(dpLocales, localeIndex, func(locale string) {
 		rules := ruleSet[locale]
 		appendCountedSlice(&dayPeriods, rules, func(rule cldr.DayPeriodRange) {
-			appendDayPeriodRange(&dayPeriods, rule, table)
+			appendDayPeriodRange(&dayPeriods, rule)
 		})
 	}); err != nil {
 		return payloadOutput{}, err
@@ -59,52 +63,71 @@ func encodeDates(input RuntimeInput, table *StringTable) (payloadOutput, error) 
 	}
 	calendars.appendInlineStringSlice(calendarIDs)
 
-	return renderPayloadFiles("date", table, true,
+	return renderPayloadFiles("date",
+		payloadBlob{name: "_dateKeyBlob", bytes: keyBlob.bytes(), flate: true},
 		payloadBlob{name: "_dateGregorianIndexBlob", bytes: gregorianIndex},
-		payloadBlob{name: "_dateGregorianBlob", bytes: gregorianData, flate: true},
+		payloadBlob{name: "_dateGregorianBlob", bytes: gregorianData, chunked: true},
 		payloadBlob{name: "_dateDayPeriodBlob", bytes: dayPeriods.bytes(), flate: true},
 		payloadBlob{name: "_dateSupportedBlob", bytes: supported.bytes()},
 		payloadBlob{name: "_dateCalendarBlob", bytes: calendars.bytes()},
 	)
 }
 
-// encodeCalendar serializes one gregorian Calendar. The decoder reads the fields
-// back in this exact order directly into Gregorian.
-func encodeCalendar(e *blobEncoder, cal cldr.Calendar, table *StringTable) {
+func collectDateMapKeys(dates extract.Dates, locales []string) []string {
+	seen := make(map[string]struct{}, 256)
+	for _, loc := range locales {
+		cal := dates[loc].Calendars[dateCLDRGregorianCalendar]
+		for k := range cal.AvailableFormats {
+			seen[k] = struct{}{}
+		}
+		for skel, fields := range cal.IntervalFormats.BySkeleton {
+			seen[skel] = struct{}{}
+			for f := range fields {
+				seen[f] = struct{}{}
+			}
+		}
+		for k := range cal.AppendItems {
+			seen[k] = struct{}{}
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+func encodeCalendar(e *blobEncoder, cal cldr.Calendar, keyIndex map[string]uint64) {
 	for _, key := range calendarNameKeyOrder[:] {
-		encodeCalendarNames(e, cal.Names[key], table)
+		encodeCalendarNames(e, cal.Names[key])
 	}
-	encodeStyleSlots(e, cal.DateFormats, table)
-	encodeStyleSlots(e, cal.TimeFormats, table)
-	encodeStyleSlots(e, cal.DateTimeFormats, table)
-	encodeStyleSlots(e, cal.DateTimeAtFormats, table)
-	e.appendStringRefMap(cal.AvailableFormats, table)
-	e.appendStringRef(table.Add(cal.IntervalFormats.FallbackPattern))
-	encodeIntervalSkeletons(e, cal.IntervalFormats.BySkeleton, table)
-	e.appendStringRefMap(cal.AppendItems, table)
+	encodeStyleSlots(e, cal.DateFormats)
+	encodeStyleSlots(e, cal.TimeFormats)
+	encodeStyleSlots(e, cal.DateTimeFormats)
+	encodeStyleSlots(e, cal.DateTimeAtFormats)
+	appendIndexedStringMap(e, cal.AvailableFormats, keyIndex)
+	e.appendInlineString(cal.IntervalFormats.FallbackPattern)
+	appendIndexedKeyMap(e, cal.IntervalFormats.BySkeleton, keyIndex, func(intervals map[string]string) {
+		appendIndexedStringMap(e, intervals, keyIndex)
+	})
+	appendIndexedStringMap(e, cal.AppendItems, keyIndex)
 }
 
-func encodeStyleSlots(e *blobEncoder, values map[string]string, table *StringTable) {
+func encodeStyleSlots(e *blobEncoder, values map[string]string) {
 	for _, key := range dateStyleSlotOrder {
-		e.appendStringRef(table.Add(values[key]))
+		e.appendInlineString(values[key])
 	}
 }
 
-func encodeCalendarNames(e *blobEncoder, names cldr.CalendarNames, table *StringTable) {
-	e.appendStringRefSlice(names.Eras, table)
-	e.appendStringRefSlice(names.Months, table)
-	e.appendStringRefSlice(names.Weekdays, table)
-	e.appendStringRefSlice(names.DayPeriods, table)
+func encodeCalendarNames(e *blobEncoder, names cldr.CalendarNames) {
+	e.appendInlineStringSlice(names.Eras)
+	e.appendInlineStringSlice(names.Months)
+	e.appendInlineStringSlice(names.Weekdays)
+	e.appendInlineStringSlice(names.DayPeriods)
 }
 
-func appendDayPeriodRange(e *blobEncoder, rule cldr.DayPeriodRange, table *StringTable) {
+func appendDayPeriodRange(e *blobEncoder, rule cldr.DayPeriodRange) {
 	e.appendUvarint(uint64(rule.From))
 	e.appendUvarint(uint64(rule.To))
-	e.appendStringRef(table.Add(rule.Type))
+	e.appendInlineString(rule.Type)
 }
 
-// calendarNameKeyOrder is the fixed serialization order of the six CalendarNames
-// entries. The decoder rebuilds the calendarNameKey map from this same order.
 var calendarNameKeyOrder = [...]cldr.CalendarNameKey{
 	{Width: "wide", Context: "format"},
 	{Width: "abbreviated", Context: "format"},
@@ -114,14 +137,6 @@ var calendarNameKeyOrder = [...]cldr.CalendarNameKey{
 	{Width: "narrow", Context: "stand-alone"},
 }
 
-func encodeIntervalSkeletons(e *blobEncoder, values map[string]map[string]string, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(intervals map[string]string) {
-		e.appendStringRefMap(intervals, table)
-	})
-}
-
-// dateGregorianLocales returns the locales with gregorian calendar data in
-// sorted payload order.
 func dateGregorianLocales(dates extract.Dates) []string {
 	out := make([]string, 0, len(dates))
 	for _, locale := range sortedLocaleKeys(dates) {
@@ -132,10 +147,6 @@ func dateGregorianLocales(dates extract.Dates) []string {
 	return out
 }
 
-// dateDayPeriodRuleSet flattens the day-period rule set carried by every
-// locale's Dates record into one map keyed by ruleset-locale. Each locale's
-// DayPeriodRules holds the same full ruleset map (keyed by the supplemental
-// dayPeriods.json locales), so iterating any one locale's map yields the union.
 func dateDayPeriodRuleSet(dates extract.Dates) map[string][]cldr.DayPeriodRange {
 	out := make(map[string][]cldr.DayPeriodRange)
 	for _, locale := range sortedLocaleKeys(dates) {
@@ -144,9 +155,6 @@ func dateDayPeriodRuleSet(dates extract.Dates) map[string][]cldr.DayPeriodRange 
 	return out
 }
 
-// dateSupportedCalendars returns the ECMA-402 calendar identifiers supported by
-// the date payload: CLDR Gregorian maps to ECMA-402 Gregorian, and its presence
-// adds the ECMA-402 ISO 8601 bridge.
 func dateSupportedCalendars(dates extract.Dates) ([]string, error) {
 	hasGregorian := false
 	for _, locale := range sortedLocaleKeys(dates) {

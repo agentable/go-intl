@@ -1,29 +1,49 @@
 package durationformat
 
 import (
-	"math"
-	"math/big"
 	"math/bits"
 	"strconv"
-	"strings"
+	"time"
 
+	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/listformat"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/numberformat"
 )
 
 type Duration struct {
-	Years        float64 `json:"years"`
-	Months       float64 `json:"months"`
-	Weeks        float64 `json:"weeks"`
-	Days         float64 `json:"days"`
-	Hours        float64 `json:"hours"`
-	Minutes      float64 `json:"minutes"`
-	Seconds      float64 `json:"seconds"`
-	Milliseconds float64 `json:"milliseconds"`
-	Microseconds float64 `json:"microseconds"`
-	Nanoseconds  float64 `json:"nanoseconds"`
+	Years        int64 `json:"years"`
+	Months       int64 `json:"months"`
+	Weeks        int64 `json:"weeks"`
+	Days         int64 `json:"days"`
+	Hours        int64 `json:"hours"`
+	Minutes      int64 `json:"minutes"`
+	Seconds      int64 `json:"seconds"`
+	Milliseconds int64 `json:"milliseconds"`
+	Microseconds int64 `json:"microseconds"`
+	Nanoseconds  int64 `json:"nanoseconds"`
+}
+
+// FromStd decomposes a Go time.Duration into Hours..Nanoseconds with uniform sign.
+func FromStd(d time.Duration) Duration {
+	hours := int64(d / time.Hour)
+	d %= time.Hour
+	minutes := int64(d / time.Minute)
+	d %= time.Minute
+	seconds := int64(d / time.Second)
+	d %= time.Second
+	milliseconds := int64(d / time.Millisecond)
+	d %= time.Millisecond
+	microseconds := int64(d / time.Microsecond)
+	nanoseconds := int64(d % time.Microsecond)
+	return Duration{
+		Hours:        hours,
+		Minutes:      minutes,
+		Seconds:      seconds,
+		Milliseconds: milliseconds,
+		Microseconds: microseconds,
+		Nanoseconds:  nanoseconds,
+	}
 }
 
 type Part struct {
@@ -32,269 +52,252 @@ type Part struct {
 	Unit  Unit     `json:"unit,omitempty"`
 }
 
-const maxSafeIntFloat = float64(1 << 53)
+type durationRecord [unitCount]int64
 
-type durationRecord struct {
-	small    [unitCount]int64
-	overflow *[unitCount]big.Int
-}
-
-func durationRecordOf(duration Duration, loc locale.Locale) (durationRecord, error) {
-	numbers := [unitCount]float64{
-		yearsIndex:        duration.Years,
-		monthsIndex:       duration.Months,
-		weeksIndex:        duration.Weeks,
-		daysIndex:         duration.Days,
-		hoursIndex:        duration.Hours,
-		minutesIndex:      duration.Minutes,
-		secondsIndex:      duration.Seconds,
-		millisecondsIndex: duration.Milliseconds,
-		microsecondsIndex: duration.Microseconds,
-		nanosecondsIndex:  duration.Nanoseconds,
-	}
-	var record durationRecord
-	var exact big.Float
-	for _, spec := range durationUnitSpecs[:] {
-		number := numbers[spec.index]
-		if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number {
-			return durationRecord{}, invalidValue(spec.unit, durationNumberString(number), expectedDurationIntegerValue, loc)
-		}
-		if record.overflow == nil && number > -maxSafeIntFloat && number < maxSafeIntFloat {
-			record.small[spec.index] = int64(number)
-			continue
-		}
-		if record.overflow == nil {
-			record.overflow = new([unitCount]big.Int)
-			for i := range spec.index {
-				record.overflow[i].SetInt64(record.small[i])
-			}
-		}
-		exact.SetFloat64(number).Int(&record.overflow[spec.index])
-	}
-	return record, nil
-}
-
-func durationNumberString(number float64) string {
-	switch {
-	case math.IsInf(number, 1):
-		return "Infinity"
-	case math.IsInf(number, -1):
-		return "-Infinity"
-	default:
-		return strconv.FormatFloat(number, 'g', -1, 64)
+func durationRecordOf(d Duration) durationRecord {
+	return durationRecord{
+		yearsIndex:        d.Years,
+		monthsIndex:       d.Months,
+		weeksIndex:        d.Weeks,
+		daysIndex:         d.Days,
+		hoursIndex:        d.Hours,
+		minutesIndex:      d.Minutes,
+		secondsIndex:      d.Seconds,
+		millisecondsIndex: d.Milliseconds,
+		microsecondsIndex: d.Microseconds,
+		nanosecondsIndex:  d.Nanoseconds,
 	}
 }
 
 func (r *durationRecord) signOf(index unitIndex) int {
-	if r.overflow == nil {
-		v := r.small[index]
-		if v < 0 {
-			return -1
-		}
-		if v > 0 {
-			return 1
-		}
-		return 0
+	v := r[index]
+	if v < 0 {
+		return -1
 	}
-	return r.overflow[index].Sign()
+	if v > 0 {
+		return 1
+	}
+	return 0
 }
 
-func (r *durationRecord) integerValue(index unitIndex, negative bool) numberformat.Value {
-	if r.overflow == nil {
-		v := r.small[index]
-		if negative && v == 0 {
-			return numberformat.Float(math.Copysign(0, -1))
-		}
-		if !negative && v < 0 {
-			v = -v
-		}
-		return numberformat.Int(v)
+func (r *durationRecord) integerDecimal(index unitIndex, negative bool) decimal.Decimal {
+	v := r[index]
+	if v == 0 {
+		return decimal.WithSign(decimal.Zero, negative)
 	}
-	return integerValue(&r.overflow[index], negative)
+	return decimal.WithSign(decimal.FromUint64(decimal.Int64Magnitude(v)), negative)
+}
+
+// decimalValue computes the exact decimal value of unit index plus its fractional
+// sub-unit chain directly without string parsing or math/big.
+func (r *durationRecord) decimalValue(index unitIndex, negative bool) decimal.Decimal {
+	spec := durationUnitSpecs[index]
+	base := uint64(spec.nanosecondsPerUnit) // #nosec G115 -- positive constant.
+	// Sum magnitudes in 128-bit unsigned arithmetic (all fields share the same sign after validation).
+	hi, lo := bits.Mul64(decimal.Int64Magnitude(r[index]), base)
+	cur := spec
+	for cur.hasFractionalChild {
+		cur = durationUnitSpecs[cur.fractionalChild]
+		if child := r[cur.index]; child != 0 {
+			tHi, tLo := bits.Mul64(decimal.Int64Magnitude(child), uint64(cur.nanosecondsPerUnit)) // #nosec G115 -- positive constant.
+			var carry uint64
+			lo, carry = bits.Add64(lo, tLo, 0)
+			hi += tHi + carry
+		}
+	}
+	if hi == 0 && lo == 0 {
+		return decimal.WithSign(decimal.Zero, negative)
+	}
+	var buf [40]byte
+	raw := appendUint128(&buf, hi, lo)
+	width := fractionalDigitWidth(spec.nanosecondsPerUnit)
+	return decimal.FromDigits(negative, raw, int32(len(raw)-width)) // #nosec G115 -- len(raw) <= 39.
+}
+
+func appendUint128(buf *[40]byte, hi, lo uint64) []byte {
+	if hi == 0 {
+		return strconv.AppendUint(buf[:0], lo, 10)
+	}
+	const chunk = 1_000_000_000_000_000_000 // 1e18
+	pos := len(buf)
+	for hi > 0 {
+		qHi := hi / chunk
+		rHi := hi % chunk
+		qLo, rem := bits.Div64(rHi, lo, chunk)
+		hi, lo = qHi, qLo
+		for range 18 {
+			pos--
+			buf[pos] = byte('0' + rem%10)
+			rem /= 10
+		}
+	}
+	for lo > 0 {
+		pos--
+		buf[pos] = byte('0' + lo%10)
+		lo /= 10
+	}
+	return buf[pos:]
 }
 
 // Format formats a duration directly without intermediate Part allocations.
 func (f *DurationFormat) Format(duration Duration) (string, error) {
-	loc := f.resolved.Locale
-	values, err := durationRecordOf(duration, loc)
+	var buf [128]byte
+	out, err := f.AppendFormat(buf[:0], duration)
 	if err != nil {
 		return "", err
 	}
+	return string(out), nil
+}
+
+// AppendFormat appends the formatted duration to dst without intermediate Part allocations.
+func (f *DurationFormat) AppendFormat(dst []byte, duration Duration) ([]byte, error) {
+	loc := f.resolved.Locale
+	values := durationRecordOf(duration)
 	sign, err := validateDuration(&values, loc)
 	if err != nil {
-		return "", err
+		return dst, err
 	}
-	var items [unitCount]string
+	var raw [256]byte
+	buf := raw[:0]
+	var ends [unitCount]int
 	count := 0
 	for _, spec := range durationUnitSpecs[:] {
 		opt := f.unitOptions[spec.index]
 		negative := sign < 0 && count == 0
 		switch opt.style {
 		case NumericUnitStyle, TwoDigitUnitStyle:
-			text, ok, err := f.formatNumericUnitsString(&values, spec.index, negative)
-			if err != nil {
-				return "", err
-			}
+			start := len(buf)
+			var ok bool
+			buf, ok = f.appendNumericUnits(buf, &values, spec.index, negative)
 			if ok {
-				items[count] = text
+				ends[count] = len(buf)
 				count++
+			} else {
+				buf = buf[:start]
 			}
-			return f.formatItemList(items[:count]), nil
+			return f.appendFormattedItems(dst, buf, ends[:count]), nil
 		case LongUnitStyle, ShortUnitStyle, NarrowUnitStyle:
 			fractional := childIsFractional(f.unitOptions, spec)
 			if !durationUnitShownSign(values.signOf(spec.index), opt.display) && !fractional {
 				continue
 			}
 			if fractional {
-				text := values.decimalText(spec.index, negative)
-				if opt.display == AutoDisplay && (text == "0" || text == "-0") {
-					return f.formatItemList(items[:count]), nil
+				d := values.decimalValue(spec.index, negative)
+				if opt.display == AutoDisplay && d.IsZero() {
+					return f.appendFormattedItems(dst, buf, ends[:count]), nil
 				}
-				formatted, err := f.decimalString(spec.index, spec.unit, text)
-				if err != nil {
-					return "", err
-				}
-				items[count] = formatted
+				buf = f.appendUnitDecimal(buf, spec.index, d)
+				ends[count] = len(buf)
 				count++
-				return f.formatItemList(items[:count]), nil
+				return f.appendFormattedItems(dst, buf, ends[:count]), nil
 			}
-			items[count] = f.unitFormatter(spec.index).Format(values.integerValue(spec.index, negative))
+			buf = f.appendUnitDecimal(buf, spec.index, values.integerDecimal(spec.index, negative))
+			ends[count] = len(buf)
 			count++
 		case fractionalUnitStyle:
 			continue
 		}
 	}
-	return f.formatItemList(items[:count]), nil
+	return f.appendFormattedItems(dst, buf, ends[:count]), nil
 }
 
-func (f *DurationFormat) formatItemList(items []string) string {
-	switch len(items) {
+func (f *DurationFormat) appendFormattedItems(dst, buf []byte, ends []int) []byte {
+	switch len(ends) {
 	case 0:
-		return ""
+		return dst
 	case 1:
-		return items[0]
+		return append(dst, buf[:ends[0]]...)
 	default:
-		return f.listFormatter.Format(items)
+		joined := string(buf)
+		var items [unitCount]string
+		start := 0
+		for i, end := range ends {
+			items[i] = joined[start:end]
+			start = end
+		}
+		return f.listFormatter.AppendFormat(dst, items[:len(ends)])
 	}
 }
 
-func (f *DurationFormat) formatNumericUnitsString(values *durationRecord, first unitIndex, negative bool) (string, bool, error) {
+func (f *DurationFormat) appendNumericUnits(dst []byte, values *durationRecord, first unitIndex, negative bool) ([]byte, bool) {
 	layout := durationNumericLayoutFor(values, f.unitOptions, first)
 	if layout.count == 0 {
-		return "", false, nil
+		return dst, false
 	}
-	var out [64]byte
-	buf := out[:0]
 	for i := range layout.count {
 		index := layout.units[i]
 		if i > 0 {
-			buf = append(buf, f.separator...)
+			dst = append(dst, f.separator...)
 		}
 		showMinus := negative && i == 0
 		if index != secondsIndex {
-			buf = append(buf, f.unitFormatter(index).Format(values.integerValue(index, showMinus))...)
+			dst = f.appendUnitDecimal(dst, index, values.integerDecimal(index, showMinus))
 			continue
 		}
-		seconds := values.decimalText(secondsIndex, showMinus)
-		formatted, err := f.decimalString(index, string(Second), seconds)
-		if err != nil {
-			return "", false, err
-		}
-		buf = append(buf, formatted...)
+		dst = f.appendUnitDecimal(dst, index, values.decimalValue(secondsIndex, showMinus))
 	}
-	return string(buf), true, nil
-}
-
-func (f *DurationFormat) decimalString(index unitIndex, field, text string) (string, error) {
-	numericValue, err := numberformat.ParseValue(text)
-	if err != nil {
-		return "", invalidValue(field, text, expectedDurationUnitValue, f.resolved.Locale)
-	}
-	return f.unitFormatter(index).Format(numericValue), nil
+	return dst, true
 }
 
 func (f *DurationFormat) FormatToParts(duration Duration) ([]Part, error) {
 	loc := f.resolved.Locale
-	values, err := durationRecordOf(duration, loc)
-	if err != nil {
-		return nil, err
-	}
+	values := durationRecordOf(duration)
 	sign, err := validateDuration(&values, loc)
 	if err != nil {
 		return nil, err
 	}
-	groups, err := f.partition(&values, sign)
-	if err != nil {
-		return nil, err
-	}
+	groups := f.partition(&values, sign)
 	return durationListFormatParts(f.listFormatter, groups), nil
 }
 
-func (f *DurationFormat) partition(values *durationRecord, sign int) ([][]Part, error) {
+func (f *DurationFormat) partition(values *durationRecord, sign int) [][]Part {
 	result := make([][]Part, 0, len(durationUnitSpecs))
 	for _, spec := range durationUnitSpecs[:] {
 		opt := f.unitOptions[spec.index]
 		negative := sign < 0 && len(result) == 0
 		switch opt.style {
 		case NumericUnitStyle, TwoDigitUnitStyle:
-			parts, err := f.formatNumericUnits(values, spec.index, negative)
-			if err != nil {
-				return nil, err
-			}
+			parts := f.formatNumericUnits(values, spec.index, negative)
 			if len(parts) > 0 {
 				result = append(result, parts)
 			}
-			return result, nil
+			return result
 		case LongUnitStyle, ShortUnitStyle, NarrowUnitStyle:
 			fractional := childIsFractional(f.unitOptions, spec)
 			if !durationUnitShownSign(values.signOf(spec.index), opt.display) && !fractional {
 				continue
 			}
-
 			if fractional {
-				text := values.decimalText(spec.index, negative)
-				if opt.display == AutoDisplay && (text == "0" || text == "-0") {
-					return result, nil
+				d := values.decimalValue(spec.index, negative)
+				if opt.display == AutoDisplay && d.IsZero() {
+					return result
 				}
-				parts, err := f.decimalParts(spec.index, spec.unit, text)
-				if err != nil {
-					return nil, err
-				}
-				return append(result, parts), nil
+				return append(result, f.unitDecimalParts(spec.index, d))
 			}
-			result = append(result, f.numberParts(spec.index, values.integerValue(spec.index, negative)))
+			result = append(result, f.unitDecimalParts(spec.index, values.integerDecimal(spec.index, negative)))
 		case fractionalUnitStyle:
 			continue
 		}
 	}
-	return result, nil
+	return result
 }
 
-func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIndex, negative bool) ([]Part, error) {
+func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIndex, negative bool) []Part {
 	layout := durationNumericLayoutFor(values, f.unitOptions, first)
-
 	var out []Part
 	for i := range layout.count {
 		index := layout.units[i]
 		if i > 0 {
 			out = append(out, Part{Type: PartLiteral, Value: f.separator})
 		}
-
 		showMinus := negative && i == 0
 		if index != secondsIndex {
-			numericValue := values.integerValue(index, showMinus)
-			parts := f.numberParts(index, numericValue)
-			out = append(out, parts...)
+			out = append(out, f.unitDecimalParts(index, values.integerDecimal(index, showMinus))...)
 			continue
 		}
-		seconds := values.decimalText(secondsIndex, showMinus)
-		parts, err := f.decimalParts(index, string(Second), seconds)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, parts...)
+		out = append(out, f.unitDecimalParts(index, values.decimalValue(secondsIndex, showMinus))...)
 	}
-	return out, nil
+	return out
 }
 
 type durationNumericLayout struct {
@@ -344,14 +347,6 @@ func durationUnitShownSign(sign int, display Display) bool {
 	return display == AlwaysDisplay || sign != 0
 }
 
-func (f *DurationFormat) decimalParts(index unitIndex, field, text string) ([]Part, error) {
-	numericValue, err := numberformat.ParseValue(text)
-	if err != nil {
-		return nil, invalidValue(field, text, expectedDurationUnitValue, f.resolved.Locale)
-	}
-	return f.numberParts(index, numericValue), nil
-}
-
 func durationListFormatParts(formatter *listformat.ListFormat, groups [][]Part) []Part {
 	switch len(groups) {
 	case 0:
@@ -386,102 +381,12 @@ func childIsFractional(unitOptions [unitCount]resolvedUnitConfig, spec durationU
 	return spec.hasFractionalChild && unitOptions[spec.fractionalChild].style == fractionalUnitStyle
 }
 
-func (r *durationRecord) decimalText(index unitIndex, negative bool) string {
-	spec := durationUnitSpecs[index]
-	base := uint64(spec.nanosecondsPerUnit) // #nosec G115 -- spec.nanosecondsPerUnit is positive.
-	if r.overflow == nil {
-		// Sum magnitudes in 128-bit unsigned arithmetic (all fields share the same sign after validation).
-		hi, lo := bits.Mul64(ecma402.Int64Magnitude(r.small[index]), base)
-		cur := spec
-		for cur.hasFractionalChild {
-			cur = durationUnitSpecs[cur.fractionalChild]
-			if child := r.small[cur.index]; child != 0 {
-				tHi, tLo := bits.Mul64(ecma402.Int64Magnitude(child), uint64(cur.nanosecondsPerUnit)) // #nosec G115 -- positive constant.
-				var carry uint64
-				lo, carry = bits.Add64(lo, tLo, 0)
-				hi += tHi + carry
-			}
-		}
-		if hi < base {
-			integer, fraction := bits.Div64(hi, lo, base)
-			var buf [48]byte
-			out := buf[:0]
-			if negative {
-				out = append(out, '-')
-			}
-			out = strconv.AppendUint(out, integer, 10)
-			if fraction != 0 {
-				out = append(out, '.')
-				width := fractionalDigitWidth(spec.nanosecondsPerUnit)
-				var fbuf [24]byte
-				fdigits := strconv.AppendUint(fbuf[:0], fraction, 10)
-				for range width - len(fdigits) {
-					out = append(out, '0')
-				}
-				out = append(out, fdigits...)
-			}
-			return string(out)
-		}
-	}
-
-	scale := big.NewInt(spec.nanosecondsPerUnit)
-	var total, term, factor big.Int
-	total.Abs(r.bigValue(index))
-	total.Mul(&total, scale)
-	cur := spec
-	for cur.hasFractionalChild {
-		cur = durationUnitSpecs[cur.fractionalChild]
-		child := r.bigValue(cur.index)
-		if child.Sign() == 0 {
-			continue
-		}
-		term.Abs(child)
-		term.Mul(&term, factor.SetInt64(cur.nanosecondsPerUnit))
-		total.Add(&total, &term)
-	}
-	var integer, fraction big.Int
-	integer.QuoRem(&total, scale, &fraction)
-
-	value := integer.String()
-	if fraction.Sign() != 0 {
-		value += "." + leftPadString(fraction.String(), fractionalDigitWidth(spec.nanosecondsPerUnit))
-	}
-	if negative {
-		return "-" + value
-	}
-	return value
-}
-
-func (r *durationRecord) bigValue(index unitIndex) *big.Int {
-	if r.overflow != nil {
-		return &r.overflow[index]
-	}
-	return big.NewInt(r.small[index])
-}
-
 func fractionalDigitWidth(nanosecondsPerUnit int64) int {
 	width := 0
 	for scale := nanosecondsPerUnit; scale > nanosecondsPerNanosecond; scale /= 10 {
 		width++
 	}
 	return width
-}
-
-func leftPadString(value string, width int) string {
-	if len(value) >= width {
-		return value
-	}
-	return strings.Repeat("0", width-len(value)) + value
-}
-
-func (f *DurationFormat) numberParts(index unitIndex, value numberformat.Value) []Part {
-	unit := durationUnitSpecs[index].formatUnit
-	parts := f.unitFormatter(index).FormatToParts(value)
-	out := make([]Part, len(parts))
-	for i, part := range parts {
-		out[i] = Part{Type: PartType(part.Type), Value: part.Value, Unit: unit}
-	}
-	return out
 }
 
 func validateDuration(values *durationRecord, loc locale.Locale) (int, error) {
@@ -505,16 +410,8 @@ func validateDuration(values *durationRecord, loc locale.Locale) (int, error) {
 		if spec.maxAbsExclusive == 0 {
 			continue
 		}
-		if values.overflow == nil {
-			if ecma402.Int64Magnitude(values.small[spec.index]) >= spec.maxAbsExclusive {
-				return 0, invalidValue(spec.unit, strconv.FormatInt(values.small[spec.index], 10), expectedDurationCalendarUnitValue, loc)
-			}
-			continue
-		}
-		value := &values.overflow[spec.index]
-		var magnitude, limit big.Int
-		if magnitude.Abs(value).Cmp(limit.SetUint64(spec.maxAbsExclusive)) >= 0 {
-			return 0, invalidValue(spec.unit, value.String(), expectedDurationCalendarUnitValue, loc)
+		if decimal.Int64Magnitude(values[spec.index]) >= spec.maxAbsExclusive {
+			return 0, invalidValue(spec.unit, strconv.FormatInt(values[spec.index], 10), expectedDurationCalendarUnitValue, loc)
 		}
 	}
 	if normalizedSecondsOutOfRange(values) {
@@ -531,60 +428,32 @@ const (
 )
 
 func normalizedSecondsOutOfRange(values *durationRecord) bool {
-	if values.overflow == nil {
-		// All non-zero fields share the same sign after mixed-sign validation.
-		var hi, lo uint64
-		for _, spec := range durationUnitSpecs[:] {
-			if spec.nanosecondsPerUnit == 0 {
-				continue
-			}
-			v := values.small[spec.index]
-			if v == 0 {
-				continue
-			}
-			tHi, tLo := bits.Mul64(ecma402.Int64Magnitude(v), uint64(spec.nanosecondsPerUnit)) // #nosec G115 -- positive constant.
-			var carry uint64
-			lo, carry = bits.Add64(lo, tLo, 0)
-			var carry2 uint64
-			hi, carry2 = bits.Add64(hi, tHi, carry)
-			if carry2 != 0 {
-				return true
-			}
-		}
-		return hi > normalizedSecondsLimitHi || (hi == normalizedSecondsLimitHi && lo >= normalizedSecondsLimitLo)
-	}
-	var total, term, scale, limit big.Int
+	// All non-zero fields share the same sign after mixed-sign validation.
+	var hi, lo uint64
 	for _, spec := range durationUnitSpecs[:] {
-		value := &values.overflow[spec.index]
-		if spec.nanosecondsPerUnit == 0 || value.Sign() == 0 {
+		if spec.nanosecondsPerUnit == 0 {
 			continue
 		}
-		term.Mul(value, scale.SetInt64(spec.nanosecondsPerUnit))
-		total.Add(&total, &term)
+		v := values[spec.index]
+		if v == 0 {
+			continue
+		}
+		tHi, tLo := bits.Mul64(decimal.Int64Magnitude(v), uint64(spec.nanosecondsPerUnit)) // #nosec G115 -- positive constant.
+		var carry uint64
+		lo, carry = bits.Add64(lo, tLo, 0)
+		var carry2 uint64
+		hi, carry2 = bits.Add64(hi, tHi, carry)
+		if carry2 != 0 {
+			return true
+		}
 	}
-	limit.SetInt64(nanosecondsPerSecond).Lsh(&limit, 53)
-	return total.Abs(&total).Cmp(&limit) >= 0
-}
-
-func integerValue(value *big.Int, negative bool) numberformat.Value {
-	if negative && value.Sign() == 0 {
-		return numberformat.Float(math.Copysign(0, -1))
-	}
-	if !negative && value.Sign() < 0 {
-		value = new(big.Int).Abs(value)
-	}
-	if value.IsInt64() {
-		return numberformat.Int(value.Int64())
-	}
-	return numberformat.BigInt(value)
+	return hi > normalizedSecondsLimitHi || (hi == normalizedSecondsLimitHi && lo >= normalizedSecondsLimitLo)
 }
 
 const (
 	expectedDurationMixedSigns        = "all non-zero duration fields to have the same sign"
 	expectedDurationNormalizedSeconds = "normalized day and smaller fields below 1e9 * 2^53 nanoseconds"
 	expectedDurationCalendarUnitValue = "an absolute value less than 2^32"
-	expectedDurationIntegerValue      = "a finite integral ECMAScript Number"
-	expectedDurationUnitValue         = "a valid duration unit value"
 )
 
 func invalidValue(name, value, expected string, loc locale.Locale) error {

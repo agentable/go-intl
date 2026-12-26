@@ -4,21 +4,20 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
-	"github.com/agentable/go-intl/tools/conformance"
+	"github.com/agentable/go-intl/internal/conformance"
 )
 
 func TestResolvedOptionsJSONScalars(t *testing.T) {
-	if FixtureRunnerChild(t, func(t *testing.T, f conformance.Fixture) {
+	t.Parallel()
+
+	run := func(tb testing.TB, f conformance.Fixture) {
 		record := struct {
 			Zero  int    `json:"zero"`
 			False bool   `json:"false"`
 			Empty string `json:"empty"`
 		}{}
-		AssertResolvedOptionsJSON(t, record, f.ExpectedResolved)
-	}) {
-		return
+		AssertResolvedOptionsJSON(tb, record, f.ExpectedResolved)
 	}
-	t.Parallel()
 
 	tests := []struct {
 		name    string
@@ -42,7 +41,7 @@ func TestResolvedOptionsJSONScalars(t *testing.T) {
 				Options: jsontext.Value(`{}`), Input: jsontext.Value(`{}`),
 				ExpectedResolved: jsontext.Value(tc.want),
 			}
-			AssertFixtureRunner(t, "testcontract", "TestResolvedOptionsJSONScalars", f, tc.failure)
+			AssertFixture(t, "testcontract", f, run, tc.failure)
 		})
 	}
 }

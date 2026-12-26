@@ -114,7 +114,7 @@ func TestEncodeUnitsReturnsErrorsForInvalidInput(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := encodeUnits(tt.input, NewStringTable())
+			_, err := encodeUnits(tt.input)
 			assertErrorContains(t, "encodeUnits()", err, tt.want)
 		})
 	}

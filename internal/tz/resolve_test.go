@@ -238,18 +238,15 @@ func TestResolveUnknownZone(t *testing.T) {
 	t.Parallel()
 
 	_, err := Resolve("Mars/Olympus")
-	if !errors.Is(err, ErrUnsupportedTimeZone) {
-		t.Fatalf("Resolve(Mars/Olympus) error = %v, want ErrUnsupportedTimeZone", err)
+	if !errors.Is(err, ErrInvalidTimeZone) {
+		t.Fatalf("Resolve(Mars/Olympus) error = %v, want ErrInvalidTimeZone", err)
 	}
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("Resolve(Mars/Olympus) error = %v, want errors.ErrUnsupported", err)
-	}
-	detail, ok := errors.AsType[unsupportedTimeZoneError](err)
+	detail, ok := errors.AsType[invalidTimeZoneError](err)
 	if !ok {
-		t.Fatalf("Resolve(Mars/Olympus) error = %T, want unsupportedTimeZoneError", err)
+		t.Fatalf("Resolve(Mars/Olympus) error = %T, want invalidTimeZoneError", err)
 	}
 	if detail.name != "Mars/Olympus" {
-		t.Fatalf("unsupportedTimeZoneError.name = %q, want Mars/Olympus", detail.name)
+		t.Fatalf("invalidTimeZoneError.name = %q, want Mars/Olympus", detail.name)
 	}
 }
 
@@ -260,7 +257,7 @@ func TestResolveRejectsHostLoadableNameAbsentFromRegistry(t *testing.T) {
 		t.Skipf("host does not expose posixrules: %v", err)
 	}
 	_, err := Resolve("posixrules")
-	if !errors.Is(err, ErrUnsupportedTimeZone) {
+	if !errors.Is(err, ErrInvalidTimeZone) {
 		t.Fatalf("Resolve(posixrules) error = %v, want registry rejection", err)
 	}
 }
@@ -269,18 +266,15 @@ func TestResolveRejectsInvalidFixedOffset(t *testing.T) {
 	t.Parallel()
 
 	_, err := Resolve("+24:00")
-	if !errors.Is(err, ErrUnsupportedTimeZone) {
-		t.Fatalf("Resolve(+24:00) error = %v, want ErrUnsupportedTimeZone", err)
+	if !errors.Is(err, ErrInvalidTimeZone) {
+		t.Fatalf("Resolve(+24:00) error = %v, want ErrInvalidTimeZone", err)
 	}
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("Resolve(+24:00) error = %v, want errors.ErrUnsupported", err)
-	}
-	detail, ok := errors.AsType[unsupportedTimeZoneError](err)
+	detail, ok := errors.AsType[invalidTimeZoneError](err)
 	if !ok {
-		t.Fatalf("Resolve(+24:00) error = %T, want unsupportedTimeZoneError", err)
+		t.Fatalf("Resolve(+24:00) error = %T, want invalidTimeZoneError", err)
 	}
 	if detail.reason != "invalid offset" || detail.name != "+24:00" {
-		t.Fatalf("unsupportedTimeZoneError = %+v, want invalid offset +24:00", detail)
+		t.Fatalf("invalidTimeZoneError = %+v, want invalid offset +24:00", detail)
 	}
 }
 

@@ -7,29 +7,28 @@ import (
 	"strings"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/locale"
 )
 
-func mustFormatRange(t *testing.T, f *NumberFormat, start, end Value) string {
+func mustFormatRange(t *testing.T, f *NumberFormat, start, end pubdecimal.Value) string {
 	t.Helper()
 
 	out, err := f.FormatRange(start, end)
 	if err != nil {
-		t.Fatalf("FormatRange(%v, %v) error = %v", start.numeric.ToDecimal(), end.numeric.ToDecimal(), err)
+		t.Fatalf("FormatRange(%v, %v) error = %v", start, end, err)
 	}
 	return out
 }
 
-func mustFormatRangeToParts(t *testing.T, f *NumberFormat, start, end Value) []RangePart {
+func mustFormatRangeToParts(t *testing.T, f *NumberFormat, start, end pubdecimal.Value) []RangePart {
 	t.Helper()
 
 	parts, err := f.FormatRangeToParts(start, end)
 	if err != nil {
-		t.Fatalf("FormatRangeToParts(%v, %v) error = %v", start.numeric.ToDecimal(), end.numeric.ToDecimal(), err)
+		t.Fatalf("FormatRangeToParts(%v, %v) error = %v", start, end, err)
 	}
 	return parts
 }
@@ -37,11 +36,11 @@ func mustFormatRangeToParts(t *testing.T, f *NumberFormat, start, end Value) []R
 func TestNumberFormatFormatRangeEqual(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Float(1), Float(1)); got != "~1" {
+	if got := mustFormatRange(t, format, pubdecimal.Float(1), pubdecimal.Float(1)); got != "~1" {
 		t.Fatalf("FormatRange(1, 1) = %q, want ~1", got)
 	}
 }
@@ -49,36 +48,36 @@ func TestNumberFormatFormatRangeEqual(t *testing.T) {
 func TestNumberFormatRangeRejectsNaN(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := format.FormatRange(Float(math.NaN()), Int(1)); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatRange(NaN, 1) = %q, error %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", got, err)
+	if got, err := format.FormatRange(pubdecimal.Float(math.NaN()), pubdecimal.Int(1)); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+		t.Fatalf("FormatRange(NaN, 1) = %q, error %v, want intl.ErrInvalidValue and ErrInvalidDecimal", got, err)
 	} else if got != "" {
 		t.Fatalf("FormatRange(NaN, 1) = %q with error %v, want empty output", got, err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
 		testcontract.AssertErrorExpected(t, err, "numeric range values that are not NaN")
 	}
-	if parts, err := format.FormatRangeToParts(Float(math.NaN()), Int(1)); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatRangeToParts(NaN, 1) = %#v, error %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", parts, err)
+	if parts, err := format.FormatRangeToParts(pubdecimal.Float(math.NaN()), pubdecimal.Int(1)); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+		t.Fatalf("FormatRangeToParts(NaN, 1) = %#v, error %v, want intl.ErrInvalidValue and ErrInvalidDecimal", parts, err)
 	} else if parts != nil {
 		t.Fatalf("FormatRangeToParts(NaN, 1) = %#v with error %v, want nil parts", parts, err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
 		testcontract.AssertErrorExpected(t, err, "numeric range values that are not NaN")
 	}
-	start, err := ParseValue("NaN")
+	start, err := pubdecimal.Parse("NaN")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := format.FormatRange(start, Int(1)); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatRange(decimal NaN, 1) = %q, error %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", got, err)
+	if got, err := format.FormatRange(start, pubdecimal.Int(1)); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+		t.Fatalf("FormatRange(decimal NaN, 1) = %q, error %v, want intl.ErrInvalidValue and ErrInvalidDecimal", got, err)
 	} else if got != "" {
 		t.Fatalf("FormatRange(decimal NaN, 1) = %q with error %v, want empty output", got, err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "range", "start=NaN end=1", "en")
 		testcontract.AssertErrorExpected(t, err, "numeric range values that are not NaN")
 	}
 }
@@ -86,19 +85,19 @@ func TestNumberFormatRangeRejectsNaN(t *testing.T) {
 func TestNumberFormatRangeAcceptsInfinity(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	end, err := ParseValue("Infinity")
+	end, err := pubdecimal.Parse("Infinity")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Int(1), end); got != "1–∞" {
+	if got := mustFormatRange(t, format, pubdecimal.Int(1), end); got != "1–∞" {
 		t.Fatalf("FormatRange(1, Infinity) = %q, want 1–∞", got)
 	}
-	parts := mustFormatRangeToParts(t, format, Int(1), Float(math.Inf(1)))
-	if len(parts) != 3 || parts[2] != (RangePart{Type: PartInfinity, Value: "∞", Source: SourceEndRange}) {
+	parts := mustFormatRangeToParts(t, format, pubdecimal.Int(1), pubdecimal.Float(math.Inf(1)))
+	if len(parts) != 3 || parts[2] != (RangePart{Type: PartInfinity, Value: "∞", Source: intl.EndRange}) {
 		t.Fatalf("FormatRangeToParts(1, +Inf) = %#v, want end infinity part", parts)
 	}
 }
@@ -106,11 +105,11 @@ func TestNumberFormatRangeAcceptsInfinity(t *testing.T) {
 func TestNumberFormatFormatRangeDistinct(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Float(1), Float(2)); got != "1–2" {
+	if got := mustFormatRange(t, format, pubdecimal.Float(1), pubdecimal.Float(2)); got != "1–2" {
 		t.Fatalf("FormatRange(1, 2) = %q, want 1–2", got)
 	}
 }
@@ -130,11 +129,11 @@ func TestNumberFormatRangeUsesLocaleRangeSign(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, tc.locale)}, Options{})
+			format, err := New(tc.locale, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := mustFormatRange(t, format, Int(1), Int(2)); got != tc.want {
+			if got := mustFormatRange(t, format, pubdecimal.Int(1), pubdecimal.Int(2)); got != tc.want {
 				t.Fatalf("FormatRange(1, 2) for %s = %q, want %q", tc.locale, got, tc.want)
 			}
 		})
@@ -167,16 +166,16 @@ func TestNumberRangeSeparatorPreservesExistingSpacing(t *testing.T) {
 func TestNumberFormatFormatRangeToParts(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []RangePart{
-		{Type: PartInteger, Value: "1", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "–", Source: SourceShared},
-		{Type: PartInteger, Value: "2", Source: SourceEndRange},
+		{Type: PartInteger, Value: "1", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "–", Source: intl.Shared},
+		{Type: PartInteger, Value: "2", Source: intl.EndRange},
 	}
-	if got := mustFormatRangeToParts(t, format, Float(1), Float(2)); !reflect.DeepEqual(got, want) {
+	if got := mustFormatRangeToParts(t, format, pubdecimal.Float(1), pubdecimal.Float(2)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(1, 2) = %#v, want %#v", got, want)
 	}
 }
@@ -187,21 +186,21 @@ func TestNumberFormatRangeTextEqualsPartsJoin(t *testing.T) {
 	tests := []struct {
 		name       string
 		opts       Options
-		start, end Value
+		start, end pubdecimal.Value
 	}{
-		{name: "distinct", start: Int(1), end: Int(2)},
-		{name: "signed", start: Int(-1), end: Int(2)},
-		{name: "reversed", start: Int(2), end: Int(1)},
-		{name: "infinity", start: Int(1), end: Float(math.Inf(1))},
-		{name: "approximate", opts: Options{MaximumFractionDigits: new(0)}, start: Float(1.1), end: Float(1.2)},
-		{name: "scientific", opts: Options{Notation: stringPtr(ScientificNotation), MaximumFractionDigits: new(0)}, start: Int(1000), end: Int(10000)},
-		{name: "currency collapse", opts: Options{Style: stringPtr(CurrencyStyle), Currency: stringPtr("USD"), CurrencyDisplay: stringPtr(CurrencyDisplayCode)}, start: Int(1), end: Int(2)},
+		{name: "distinct", start: pubdecimal.Int(1), end: pubdecimal.Int(2)},
+		{name: "signed", start: pubdecimal.Int(-1), end: pubdecimal.Int(2)},
+		{name: "reversed", start: pubdecimal.Int(2), end: pubdecimal.Int(1)},
+		{name: "infinity", start: pubdecimal.Int(1), end: pubdecimal.Float(math.Inf(1))},
+		{name: "approximate", opts: Options{MaximumFractionDigits: new(0)}, start: pubdecimal.Float(1.1), end: pubdecimal.Float(1.2)},
+		{name: "scientific", opts: Options{Notation: ScientificNotation, MaximumFractionDigits: new(0)}, start: pubdecimal.Int(1000), end: pubdecimal.Int(10000)},
+		{name: "currency collapse", opts: Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode}, start: pubdecimal.Int(1), end: pubdecimal.Int(2)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en")}, tc.opts)
+			format, err := New("en", tc.opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,7 +220,7 @@ func TestNumberFormatRangeTextEqualsPartsJoin(t *testing.T) {
 func TestNumberFormatPublicRangeIntegerBridges(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{UseGrouping: stringPtr(UseGroupingFalse)})
+	format, err := New("en", Options{UseGrouping: UseGroupingFalse})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,10 +230,11 @@ func TestNumberFormatPublicRangeIntegerBridges(t *testing.T) {
 		format func() string
 		want   string
 	}{
-		{name: "int", format: func() string { return mustFormatRange(t, format, Int(int64(-1)), Int(int64(2))) }, want: "-1 – 2"},
-		{name: "int64", format: func() string { return mustFormatRange(t, format, Int(-1), Int(2)) }, want: "-1 – 2"},
-		{name: "uint", format: func() string { return mustFormatRange(t, format, Uint(uint64(1)), Uint(uint64(2))) }, want: "1–2"},
-		{name: "uint64 max", format: func() string { return mustFormatRange(t, format, Uint(^uint64(0)-1), Uint(^uint64(0))) }, want: "18446744073709551614–18446744073709551615"},
+		{name: "int64", format: func() string { return mustFormatRange(t, format, pubdecimal.Int(-1), pubdecimal.Int(2)) }, want: "-1 – 2"},
+		{name: "uint", format: func() string { return mustFormatRange(t, format, pubdecimal.Uint(1), pubdecimal.Uint(2)) }, want: "1–2"},
+		{name: "uint64 max", format: func() string {
+			return mustFormatRange(t, format, pubdecimal.Uint(^uint64(0)-1), pubdecimal.Uint(^uint64(0)))
+		}, want: "18446744073709551614–18446744073709551615"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -250,82 +250,82 @@ func TestNumberFormatPublicRangeIntegerBridges(t *testing.T) {
 func TestNumberFormatPublicRangeDecimalAndFloatBridges(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{UseGrouping: stringPtr(UseGroupingFalse)})
+	format, err := New("en", Options{UseGrouping: UseGroupingFalse})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	gotFloat := mustFormatRange(t, format, Float(1.5), Float(2.5))
+	gotFloat := mustFormatRange(t, format, pubdecimal.Float(1.5), pubdecimal.Float(2.5))
 	if gotFloat != "1.5–2.5" {
-		t.Fatalf("FormatRangeFloat64(1.5, 2.5) = %q, want 1.5–2.5", gotFloat)
+		t.Fatalf("FormatRange(1.5, 2.5) = %q, want 1.5–2.5", gotFloat)
 	}
 
-	start, err := ParseValue("1.25")
+	start, err := pubdecimal.Parse("1.25")
 	if err != nil {
 		t.Fatal(err)
 	}
-	end, err := ParseValue("1.50")
+	end, err := pubdecimal.Parse("1.50")
 	if err != nil {
 		t.Fatal(err)
 	}
 	gotDecimal := mustFormatRange(t, format, start, end)
 	if gotDecimal != "1.25–1.5" {
-		t.Fatalf("FormatRangeDecimal(1.25, 1.50) = %q, want 1.25–1.5", gotDecimal)
+		t.Fatalf("FormatRange(1.25, 1.50) = %q, want 1.25–1.5", gotDecimal)
 	}
 
-	equalStart, err := ParseValue("1.5")
+	equalStart, err := pubdecimal.Parse("1.5")
 	if err != nil {
 		t.Fatal(err)
 	}
-	equalEnd, err := ParseValue("1.50")
+	equalEnd, err := pubdecimal.Parse("1.50")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := mustFormatRange(t, format, equalStart, equalEnd); got != "~1.5" {
-		t.Fatalf("FormatRangeDecimal(1.5, 1.50) = %q, want ~1.5", got)
+		t.Fatalf("FormatRange(1.5, 1.50) = %q, want ~1.5", got)
 	}
 }
 
 func TestNumberFormatPublicRangeToPartsIntegerBridges(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{UseGrouping: stringPtr(UseGroupingFalse)})
+	format, err := New("en", Options{UseGrouping: UseGroupingFalse})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	intParts := mustFormatRangeToParts(t, format, Int(int64(-1)), Int(int64(2)))
-	if len(intParts) != 4 || intParts[0].Type != PartMinusSign || intParts[0].Source != SourceStartRange || intParts[2].Value != " – " || intParts[3].Source != SourceEndRange {
-		t.Fatalf("FormatRangeIntToParts(-1, 2) = %#v, want start minus, shared separator, end integer", intParts)
+	intParts := mustFormatRangeToParts(t, format, pubdecimal.Int(-1), pubdecimal.Int(2))
+	if len(intParts) != 4 || intParts[0].Type != PartMinusSign || intParts[0].Source != intl.StartRange || intParts[2].Value != " – " || intParts[3].Source != intl.EndRange {
+		t.Fatalf("FormatRangeToParts(-1, 2) = %#v, want start minus, shared separator, end integer", intParts)
 	}
 
-	uintParts := mustFormatRangeToParts(t, format, Uint(5), Uint(5))
-	if len(uintParts) != 2 || uintParts[0].Type != PartApproximatelySign || uintParts[0].Source != SourceShared || uintParts[1].Value != "5" || uintParts[1].Source != SourceShared {
-		t.Fatalf("FormatRangeUint64ToParts(5, 5) = %#v, want shared approximate 5", uintParts)
+	uintParts := mustFormatRangeToParts(t, format, pubdecimal.Uint(5), pubdecimal.Uint(5))
+	if len(uintParts) != 2 || uintParts[0].Type != PartApproximatelySign || uintParts[0].Source != intl.Shared || uintParts[1].Value != "5" || uintParts[1].Source != intl.Shared {
+		t.Fatalf("FormatRangeToParts(5, 5) = %#v, want shared approximate 5", uintParts)
 	}
 
-	uintBridgeParts := mustFormatRangeToParts(t, format, Uint(uint64(1)), Uint(uint64(2)))
+	uintBridgeParts := mustFormatRangeToParts(t, format, pubdecimal.Uint(1), pubdecimal.Uint(2))
 	if len(uintBridgeParts) != 3 || uintBridgeParts[0].Value != "1" || uintBridgeParts[1].Value != "–" || uintBridgeParts[2].Value != "2" {
-		t.Fatalf("FormatRangeUintToParts(1, 2) = %#v, want public uint bridge range parts", uintBridgeParts)
+		t.Fatalf("FormatRangeToParts(1, 2) = %#v, want public uint bridge range parts", uintBridgeParts)
 	}
 }
 
 func TestNumberFormatFormatRangeReversed(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Float(2), Float(1)); got != "2–1" {
+	if got := mustFormatRange(t, format, pubdecimal.Float(2), pubdecimal.Float(1)); got != "2–1" {
 		t.Fatalf("FormatRange(2, 1) = %q, want 2–1", got)
 	}
 	want := []RangePart{
-		{Type: PartInteger, Value: "2", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "–", Source: SourceShared},
-		{Type: PartInteger, Value: "1", Source: SourceEndRange},
+		{Type: PartInteger, Value: "2", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "–", Source: intl.Shared},
+		{Type: PartInteger, Value: "1", Source: intl.EndRange},
 	}
-	if got := mustFormatRangeToParts(t, format, Float(2), Float(1)); !reflect.DeepEqual(got, want) {
+	if got := mustFormatRangeToParts(t, format, pubdecimal.Float(2), pubdecimal.Float(1)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(2, 1) = %#v, want %#v", got, want)
 	}
 }
@@ -333,7 +333,7 @@ func TestNumberFormatFormatRangeReversed(t *testing.T) {
 func TestNumberFormatFormatRangeReversedUsesExactDecimalComparison(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{UseGrouping: stringPtr(UseGroupingFalse)})
+	format, err := New("en", Options{UseGrouping: UseGroupingFalse})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,18 +345,18 @@ func TestNumberFormatFormatRangeReversedUsesExactDecimalComparison(t *testing.T)
 func TestNumberFormatRangeEqualAfterRoundingUsesApproximateSign(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{MaximumFractionDigits: new(0)})
+	format, err := New("en", Options{MaximumFractionDigits: new(0)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Float(1.1), Float(1.2)); got != "~1" {
+	if got := mustFormatRange(t, format, pubdecimal.Float(1.1), pubdecimal.Float(1.2)); got != "~1" {
 		t.Fatalf("FormatRange(1.1, 1.2) = %q; want ~1", got)
 	}
 	want := []RangePart{
-		{Type: PartApproximatelySign, Value: "~", Source: SourceShared},
-		{Type: PartInteger, Value: "1", Source: SourceShared},
+		{Type: PartApproximatelySign, Value: "~", Source: intl.Shared},
+		{Type: PartInteger, Value: "1", Source: intl.Shared},
 	}
-	if got := mustFormatRangeToParts(t, format, Float(1.1), Float(1.2)); !reflect.DeepEqual(got, want) {
+	if got := mustFormatRangeToParts(t, format, pubdecimal.Float(1.1), pubdecimal.Float(1.2)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(1.1, 1.2) = %#v, want %#v", got, want)
 	}
 }
@@ -364,19 +364,19 @@ func TestNumberFormatRangeEqualAfterRoundingUsesApproximateSign(t *testing.T) {
 func TestNumberFormatRangeEqualAfterRoundingPreservesNegativeZero(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{MaximumFractionDigits: new(0)})
+	format, err := New("en", Options{MaximumFractionDigits: new(0)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Float(-0.1), Float(-0.2)); got != "~-0" {
+	if got := mustFormatRange(t, format, pubdecimal.Float(-0.1), pubdecimal.Float(-0.2)); got != "~-0" {
 		t.Fatalf("FormatRange(-0.1, -0.2) = %q; want ~-0", got)
 	}
 	want := []RangePart{
-		{Type: PartApproximatelySign, Value: "~", Source: SourceShared},
-		{Type: PartMinusSign, Value: "-", Source: SourceShared},
-		{Type: PartInteger, Value: "0", Source: SourceShared},
+		{Type: PartApproximatelySign, Value: "~", Source: intl.Shared},
+		{Type: PartMinusSign, Value: "-", Source: intl.Shared},
+		{Type: PartInteger, Value: "0", Source: intl.Shared},
 	}
-	if got := mustFormatRangeToParts(t, format, Float(-0.1), Float(-0.2)); !reflect.DeepEqual(got, want) {
+	if got := mustFormatRangeToParts(t, format, pubdecimal.Float(-0.1), pubdecimal.Float(-0.2)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(-0.1, -0.2) = %#v, want %#v", got, want)
 	}
 }
@@ -384,26 +384,26 @@ func TestNumberFormatRangeEqualAfterRoundingPreservesNegativeZero(t *testing.T) 
 func TestNumberFormatRangeScientificExponentChangesVisibleOutput(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Notation:              stringPtr(ScientificNotation),
+	format, err := New("en", Options{
+		Notation:              ScientificNotation,
 		MaximumFractionDigits: new(0),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Int(1000), Int(10000)); got != "1E3–1E4" {
+	if got := mustFormatRange(t, format, pubdecimal.Int(1000), pubdecimal.Int(10000)); got != "1E3–1E4" {
 		t.Fatalf("FormatRange(1000, 10000) = %q; want 1E3–1E4", got)
 	}
 	want := []RangePart{
-		{Type: PartInteger, Value: "1", Source: SourceStartRange},
-		{Type: PartExponentSeparator, Value: "E", Source: SourceStartRange},
-		{Type: PartExponentInteger, Value: "3", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "–", Source: SourceShared},
-		{Type: PartInteger, Value: "1", Source: SourceEndRange},
-		{Type: PartExponentSeparator, Value: "E", Source: SourceEndRange},
-		{Type: PartExponentInteger, Value: "4", Source: SourceEndRange},
+		{Type: PartInteger, Value: "1", Source: intl.StartRange},
+		{Type: PartExponentSeparator, Value: "E", Source: intl.StartRange},
+		{Type: PartExponentInteger, Value: "3", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "–", Source: intl.Shared},
+		{Type: PartInteger, Value: "1", Source: intl.EndRange},
+		{Type: PartExponentSeparator, Value: "E", Source: intl.EndRange},
+		{Type: PartExponentInteger, Value: "4", Source: intl.EndRange},
 	}
-	if got := mustFormatRangeToParts(t, format, Int(1000), Int(10000)); !reflect.DeepEqual(got, want) {
+	if got := mustFormatRangeToParts(t, format, pubdecimal.Int(1000), pubdecimal.Int(10000)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(1000, 10000) = %#v, want %#v", got, want)
 	}
 }
@@ -411,25 +411,25 @@ func TestNumberFormatRangeScientificExponentChangesVisibleOutput(t *testing.T) {
 func TestNumberFormatFormatRangeToPartsCollapsesCurrency(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Style: stringPtr(CurrencyStyle), Currency: stringPtr("USD"), CurrencyDisplay: stringPtr(CurrencyDisplayCode)})
+	format, err := New("en-US", Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustFormatRange(t, format, Float(1), Float(2)); got != "USD\u00a01.00–2.00" {
+	if got := mustFormatRange(t, format, pubdecimal.Float(1), pubdecimal.Float(2)); got != "USD\u00a01.00–2.00" {
 		t.Fatalf("FormatRange(1, 2) = %q, want USD\u00a01.00–2.00", got)
 	}
 	want := []RangePart{
-		{Type: PartCurrency, Value: "USD", Source: SourceShared},
-		{Type: PartLiteral, Value: "\u00a0", Source: SourceShared},
-		{Type: PartInteger, Value: "1", Source: SourceStartRange},
-		{Type: PartDecimal, Value: ".", Source: SourceStartRange},
-		{Type: PartFraction, Value: "00", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "–", Source: SourceShared},
-		{Type: PartInteger, Value: "2", Source: SourceEndRange},
-		{Type: PartDecimal, Value: ".", Source: SourceEndRange},
-		{Type: PartFraction, Value: "00", Source: SourceEndRange},
+		{Type: PartCurrency, Value: "USD", Source: intl.Shared},
+		{Type: PartLiteral, Value: "\u00a0", Source: intl.Shared},
+		{Type: PartInteger, Value: "1", Source: intl.StartRange},
+		{Type: PartDecimal, Value: ".", Source: intl.StartRange},
+		{Type: PartFraction, Value: "00", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "–", Source: intl.Shared},
+		{Type: PartInteger, Value: "2", Source: intl.EndRange},
+		{Type: PartDecimal, Value: ".", Source: intl.EndRange},
+		{Type: PartFraction, Value: "00", Source: intl.EndRange},
 	}
-	if got := mustFormatRangeToParts(t, format, Float(1), Float(2)); !reflect.DeepEqual(got, want) {
+	if got := mustFormatRangeToParts(t, format, pubdecimal.Float(1), pubdecimal.Float(2)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(1, 2) = %#v, want %#v", got, want)
 	}
 }
@@ -440,26 +440,26 @@ func TestNumberFormatRangeUsesPluralRangeCategory(t *testing.T) {
 	t.Run("czech long meter", func(t *testing.T) {
 		t.Parallel()
 
-		format, err := New(locale.List{intltest.Locale(t, "cs")}, Options{
-			Style:       stringPtr(UnitStyle),
-			Unit:        stringPtr("meter"),
-			UnitDisplay: stringPtr(LongUnitDisplay),
+		format, err := New("cs", Options{
+			Style:       UnitStyle,
+			Unit:        "meter",
+			UnitDisplay: LongUnitDisplay,
 		})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}
 		const want = "2–1 metrů"
-		if got := mustFormatRange(t, format, Int(2), Int(1)); got != want {
+		if got := mustFormatRange(t, format, pubdecimal.Int(2), pubdecimal.Int(1)); got != want {
 			t.Fatalf("FormatRange() = %q, want %q", got, want)
 		}
 		wantParts := []RangePart{
-			{Type: PartInteger, Value: "2", Source: SourceStartRange},
-			{Type: PartLiteral, Value: "–", Source: SourceShared},
-			{Type: PartInteger, Value: "1", Source: SourceEndRange},
-			{Type: PartLiteral, Value: " ", Source: SourceShared},
-			{Type: PartUnit, Value: "metrů", Source: SourceShared},
+			{Type: PartInteger, Value: "2", Source: intl.StartRange},
+			{Type: PartLiteral, Value: "–", Source: intl.Shared},
+			{Type: PartInteger, Value: "1", Source: intl.EndRange},
+			{Type: PartLiteral, Value: " ", Source: intl.Shared},
+			{Type: PartUnit, Value: "metrů", Source: intl.Shared},
 		}
-		if got := mustFormatRangeToParts(t, format, Int(2), Int(1)); !reflect.DeepEqual(got, wantParts) {
+		if got := mustFormatRangeToParts(t, format, pubdecimal.Int(2), pubdecimal.Int(1)); !reflect.DeepEqual(got, wantParts) {
 			t.Fatalf("FormatRangeToParts() = %#v, want %#v", got, wantParts)
 		}
 	})
@@ -467,27 +467,27 @@ func TestNumberFormatRangeUsesPluralRangeCategory(t *testing.T) {
 	t.Run("czech USD display name", func(t *testing.T) {
 		t.Parallel()
 
-		format, err := New(locale.List{intltest.Locale(t, "cs")}, Options{
-			Style:                 stringPtr(CurrencyStyle),
-			Currency:              stringPtr("USD"),
-			CurrencyDisplay:       stringPtr(CurrencyDisplayName),
+		format, err := New("cs", Options{
+			Style:                 CurrencyStyle,
+			Currency:              "USD",
+			CurrencyDisplay:       CurrencyDisplayName,
 			MaximumFractionDigits: new(0),
 		})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}
 		const want = "2–1 amerických dolarů"
-		if got := mustFormatRange(t, format, Int(2), Int(1)); got != want {
+		if got := mustFormatRange(t, format, pubdecimal.Int(2), pubdecimal.Int(1)); got != want {
 			t.Fatalf("FormatRange() = %q, want %q", got, want)
 		}
 		wantParts := []RangePart{
-			{Type: PartInteger, Value: "2", Source: SourceStartRange},
-			{Type: PartLiteral, Value: "–", Source: SourceShared},
-			{Type: PartInteger, Value: "1", Source: SourceEndRange},
-			{Type: PartLiteral, Value: " ", Source: SourceShared},
-			{Type: PartCurrency, Value: "amerických dolarů", Source: SourceShared},
+			{Type: PartInteger, Value: "2", Source: intl.StartRange},
+			{Type: PartLiteral, Value: "–", Source: intl.Shared},
+			{Type: PartInteger, Value: "1", Source: intl.EndRange},
+			{Type: PartLiteral, Value: " ", Source: intl.Shared},
+			{Type: PartCurrency, Value: "amerických dolarů", Source: intl.Shared},
 		}
-		if got := mustFormatRangeToParts(t, format, Int(2), Int(1)); !reflect.DeepEqual(got, wantParts) {
+		if got := mustFormatRangeToParts(t, format, pubdecimal.Int(2), pubdecimal.Int(1)); !reflect.DeepEqual(got, wantParts) {
 			t.Fatalf("FormatRangeToParts() = %#v, want %#v", got, wantParts)
 		}
 	})
@@ -500,8 +500,8 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 		name    string
 		locale  string
 		options Options
-		start   Value
-		end     Value
+		start   pubdecimal.Value
+		end     pubdecimal.Value
 		want    string
 		parts   []RangePart
 	}{
@@ -509,110 +509,110 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			name:   "negative percent shares paired affixes",
 			locale: "en",
 			options: Options{
-				Style:                 stringPtr(PercentStyle),
+				Style:                 PercentStyle,
 				MaximumFractionDigits: new(0),
 			},
-			start: Float(-0.01), end: Float(-0.02), want: "-1–2%",
+			start: pubdecimal.Float(-0.01), end: pubdecimal.Float(-0.02), want: "-1–2%",
 			parts: []RangePart{
-				{Type: PartMinusSign, Value: "-", Source: SourceShared},
-				{Type: PartInteger, Value: "1", Source: SourceStartRange},
-				{Type: PartLiteral, Value: "–", Source: SourceShared},
-				{Type: PartInteger, Value: "2", Source: SourceEndRange},
-				{Type: PartPercentSign, Value: "%", Source: SourceShared},
+				{Type: PartMinusSign, Value: "-", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartPercentSign, Value: "%", Source: intl.Shared},
 			},
 		},
 		{
 			name:   "unit suffix collapses",
 			locale: "fr",
 			options: Options{
-				Style:       stringPtr(UnitStyle),
-				Unit:        stringPtr("kilometer-per-hour"),
-				UnitDisplay: stringPtr(LongUnitDisplay),
+				Style:       UnitStyle,
+				Unit:        "kilometer-per-hour",
+				UnitDisplay: LongUnitDisplay,
 			},
-			start: Int(1), end: Int(2), want: "1–2\u00a0kilomètres par heure",
+			start: pubdecimal.Int(1), end: pubdecimal.Int(2), want: "1–2\u00a0kilomètres par heure",
 			parts: []RangePart{
-				{Type: PartInteger, Value: "1", Source: SourceStartRange},
-				{Type: PartLiteral, Value: "–", Source: SourceShared},
-				{Type: PartInteger, Value: "2", Source: SourceEndRange},
-				{Type: PartLiteral, Value: "\u00a0", Source: SourceShared},
-				{Type: PartUnit, Value: "kilomètres par heure", Source: SourceShared},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartLiteral, Value: "\u00a0", Source: intl.Shared},
+				{Type: PartUnit, Value: "kilomètres par heure", Source: intl.Shared},
 			},
 		},
 		{
 			name:   "narrow unit suffix collapses",
 			locale: "en",
 			options: Options{
-				Style:       stringPtr(UnitStyle),
-				Unit:        stringPtr("meter"),
-				UnitDisplay: stringPtr(NarrowUnitDisplay),
+				Style:       UnitStyle,
+				Unit:        "meter",
+				UnitDisplay: NarrowUnitDisplay,
 			},
-			start: Int(1), end: Int(2), want: "1–2m",
+			start: pubdecimal.Int(1), end: pubdecimal.Int(2), want: "1–2m",
 			parts: []RangePart{
-				{Type: PartInteger, Value: "1", Source: SourceStartRange},
-				{Type: PartLiteral, Value: "–", Source: SourceShared},
-				{Type: PartInteger, Value: "2", Source: SourceEndRange},
-				{Type: PartUnit, Value: "m", Source: SourceShared},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartUnit, Value: "m", Source: intl.Shared},
 			},
 		},
 		{
 			name:   "negative unit keeps endpoint signs",
 			locale: "en",
 			options: Options{
-				Style:       stringPtr(UnitStyle),
-				Unit:        stringPtr("meter"),
-				UnitDisplay: stringPtr(LongUnitDisplay),
+				Style:       UnitStyle,
+				Unit:        "meter",
+				UnitDisplay: LongUnitDisplay,
 			},
-			start: Int(-1), end: Int(-2), want: "-1 – -2 meters",
+			start: pubdecimal.Int(-1), end: pubdecimal.Int(-2), want: "-1 – -2 meters",
 			parts: []RangePart{
-				{Type: PartMinusSign, Value: "-", Source: SourceStartRange},
-				{Type: PartInteger, Value: "1", Source: SourceStartRange},
-				{Type: PartLiteral, Value: " – ", Source: SourceShared},
-				{Type: PartMinusSign, Value: "-", Source: SourceEndRange},
-				{Type: PartInteger, Value: "2", Source: SourceEndRange},
-				{Type: PartLiteral, Value: " ", Source: SourceShared},
-				{Type: PartUnit, Value: "meters", Source: SourceShared},
+				{Type: PartMinusSign, Value: "-", Source: intl.StartRange},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: " – ", Source: intl.Shared},
+				{Type: PartMinusSign, Value: "-", Source: intl.EndRange},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartUnit, Value: "meters", Source: intl.Shared},
 			},
 		},
 		{
 			name:   "negative currency name keeps endpoint signs",
 			locale: "en",
 			options: Options{
-				Style:                 stringPtr(CurrencyStyle),
-				Currency:              stringPtr("USD"),
-				CurrencyDisplay:       stringPtr(CurrencyDisplayName),
+				Style:                 CurrencyStyle,
+				Currency:              "USD",
+				CurrencyDisplay:       CurrencyDisplayName,
 				MaximumFractionDigits: new(0),
 			},
-			start: Int(-1), end: Int(-2), want: "-1 – -2 US dollars",
+			start: pubdecimal.Int(-1), end: pubdecimal.Int(-2), want: "-1 – -2 US dollars",
 			parts: []RangePart{
-				{Type: PartMinusSign, Value: "-", Source: SourceStartRange},
-				{Type: PartInteger, Value: "1", Source: SourceStartRange},
-				{Type: PartLiteral, Value: " – ", Source: SourceShared},
-				{Type: PartMinusSign, Value: "-", Source: SourceEndRange},
-				{Type: PartInteger, Value: "2", Source: SourceEndRange},
-				{Type: PartLiteral, Value: " ", Source: SourceShared},
-				{Type: PartCurrency, Value: "US dollars", Source: SourceShared},
+				{Type: PartMinusSign, Value: "-", Source: intl.StartRange},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: " – ", Source: intl.Shared},
+				{Type: PartMinusSign, Value: "-", Source: intl.EndRange},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartCurrency, Value: "US dollars", Source: intl.Shared},
 			},
 		},
 		{
 			name:   "accounting currency prefix and suffix",
 			locale: "en-US",
 			options: Options{
-				Style:        stringPtr(CurrencyStyle),
-				Currency:     stringPtr("USD"),
-				CurrencySign: stringPtr(AccountingCurrencySign),
+				Style:        CurrencyStyle,
+				Currency:     "USD",
+				CurrencySign: AccountingCurrencySign,
 			},
-			start: Int(-1), end: Int(-2), want: "($1.00–2.00)",
+			start: pubdecimal.Int(-1), end: pubdecimal.Int(-2), want: "($1.00–2.00)",
 			parts: []RangePart{
-				{Type: PartLiteral, Value: "(", Source: SourceShared},
-				{Type: PartCurrency, Value: "$", Source: SourceShared},
-				{Type: PartInteger, Value: "1", Source: SourceStartRange},
-				{Type: PartDecimal, Value: ".", Source: SourceStartRange},
-				{Type: PartFraction, Value: "00", Source: SourceStartRange},
-				{Type: PartLiteral, Value: "–", Source: SourceShared},
-				{Type: PartInteger, Value: "2", Source: SourceEndRange},
-				{Type: PartDecimal, Value: ".", Source: SourceEndRange},
-				{Type: PartFraction, Value: "00", Source: SourceEndRange},
-				{Type: PartLiteral, Value: ")", Source: SourceShared},
+				{Type: PartLiteral, Value: "(", Source: intl.Shared},
+				{Type: PartCurrency, Value: "$", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartDecimal, Value: ".", Source: intl.StartRange},
+				{Type: PartFraction, Value: "00", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartDecimal, Value: ".", Source: intl.EndRange},
+				{Type: PartFraction, Value: "00", Source: intl.EndRange},
+				{Type: PartLiteral, Value: ")", Source: intl.Shared},
 			},
 		},
 	}
@@ -620,7 +620,7 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, tc.locale)}, tc.options)
+			format, err := New(tc.locale, tc.options)
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
 			}
@@ -636,7 +636,7 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			}
 			seenShared := false
 			for _, part := range parts {
-				seenShared = seenShared || part.Source == SourceShared
+				seenShared = seenShared || part.Source == intl.Shared
 			}
 			if !seenShared {
 				t.Fatalf("FormatRangeToParts() has no shared affix or separator: %#v", parts)

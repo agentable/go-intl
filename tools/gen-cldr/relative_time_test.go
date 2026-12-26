@@ -50,7 +50,7 @@ func TestRunGeneratesRelativeTimeDomain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read relativetime/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package relativetime", "//go:embed data.bin", "_data", "_relativeTimeIndexBlob", "_relativeTimeFieldBlob", "_relativeTimeSupportedBlob") {
+	if !containsAll(string(payload), "package relativetime", "//go:embed data.bin", "_relativeTimeIndexBlob", "_relativeTimeFieldBlob", "_relativeTimeSupportedBlob") {
 		t.Fatalf("relativetime/data.go missing expected embedded payload:\n%s", payload)
 	}
 	// The _data const is emitted in 64-byte chunks, so human-readable patterns can

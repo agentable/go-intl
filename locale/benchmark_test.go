@@ -27,7 +27,7 @@ func BenchmarkLocale_ParseSimple(b *testing.B) {
 func BenchmarkLocale_New(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		loc, err := New("en-US", Options{Calendar: new("gregory"), HourCycle: new("h23"), NumberingSystem: new("latn")})
+		loc, err := New("en-US", Options{Calendar: "gregory", HourCycle: "h23", NumberingSystem: "latn"})
 		if err != nil {
 			b.Fatal(err)
 		}

@@ -1,6 +1,6 @@
 # Number formatting
 
-Construct once with a locale list and `numberformat.Options`. Use `Int`, `Uint`, `BigInt`, `Float` or `ParseValue` to express the input without routing exact money through binary floating point. `Format` returns the final display string and `FormatToParts` retains numeric fields, symbols and literals. Ranges additionally distinguish start, end and shared parts.
+Construct once with `New(tag, opts)` or `NewForLocales(locales, opts)`. Use `decimal.Int`, `decimal.Uint`, `decimal.BigInt`, `decimal.Float`, or `decimal.Parse` (or the convenience `FormatInt`/`FormatFloat` methods) to express the input without routing exact money through binary floating point. `Format` and `AppendFormat` produce the final display text, and `FormatToParts` retains numeric fields, symbols, and literals. Ranges additionally distinguish start, end, and shared parts via `intl.RangeSource`. Supported currencies, numbering systems, and units are exposed on `numberformat`.
 
 ## Resolve and round
 

@@ -17,10 +17,8 @@ const (
 	unitPatternLocaleIDMax  = unitPatternLocaleTagMax - 1
 )
 
-// encodeUnits renders the embedded payload for the unit domain with per-locale
-// deduplicated lazy tables for unit patterns and per-unit patterns. Unit names
-// and supported locales store strings inline so narrow queries never inflate _data.
-func encodeUnits(input RuntimeInput, table *StringTable) (payloadOutput, error) {
+// encodeUnits renders the chunked inline-string payload for the unit domain.
+func encodeUnits(input RuntimeInput) (payloadOutput, error) {
 	data := input.Units
 	localeIndex := localeIndexMap(input.Locales)
 	locales := sortedLocaleKeys(data)
@@ -35,12 +33,12 @@ func encodeUnits(input RuntimeInput, table *StringTable) (payloadOutput, error) 
 	}
 
 	var patternErr error
-	patternIndex, patternData, err := appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+	patternIndex, patternData, err := appendChunkedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
 		rows := unitPatternRowsForLocale(data[locale])
 		if err := appendUint32DeltaSlice(e, rows, func(row unitPatternRow) (uint32, error) {
 			return localUnitPatternKey(unitIDs, row)
 		}, func(row unitPatternRow) {
-			e.appendStringRef(table.Add(row.pattern))
+			e.appendInlineString(row.pattern)
 		}); err != nil && patternErr == nil {
 			patternErr = err
 		}
@@ -57,18 +55,18 @@ func encodeUnits(input RuntimeInput, table *StringTable) (payloadOutput, error) 
 	if err := appendUint32DeltaSlice(&compound, compoundRows, func(row compoundUnitPatternRow) (uint32, error) {
 		return compoundUnitKeyValue(localeIndex, row)
 	}, func(row compoundUnitPatternRow) {
-		compound.appendStringRef(table.Add(row.pattern))
+		compound.appendInlineString(row.pattern)
 	}); err != nil {
 		return payloadOutput{}, err
 	}
 
 	var perUnitErr error
-	perUnitIndex, perUnitData, err := appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+	perUnitIndex, perUnitData, err := appendChunkedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
 		rows := perUnitPatternRowsForLocale(data[locale])
 		if err := appendUint32DeltaSlice(e, rows, func(row perUnitPatternRow) (uint32, error) {
 			return localPerUnitPatternKey(unitIDs, row)
 		}, func(row perUnitPatternRow) {
-			e.appendStringRef(table.Add(row.pattern))
+			e.appendInlineString(row.pattern)
 		}); err != nil && perUnitErr == nil {
 			perUnitErr = err
 		}
@@ -86,12 +84,12 @@ func encodeUnits(input RuntimeInput, table *StringTable) (payloadOutput, error) 
 	var supported blobEncoder
 	supported.appendInlineStringSlice(locales)
 
-	return renderPayloadFiles("unit", table, true,
+	return renderPayloadFiles("unit",
 		payloadBlob{name: "_unitPatternIndexBlob", bytes: patternIndex},
-		payloadBlob{name: "_unitPatternBlob", bytes: patternData, flate: true},
+		payloadBlob{name: "_unitPatternBlob", bytes: patternData, chunked: true},
 		payloadBlob{name: "_compoundUnitBlob", bytes: compound.bytes()},
 		payloadBlob{name: "_perUnitPatternIndexBlob", bytes: perUnitIndex},
-		payloadBlob{name: "_perUnitPatternBlob", bytes: perUnitData, flate: true},
+		payloadBlob{name: "_perUnitPatternBlob", bytes: perUnitData, chunked: true},
 		payloadBlob{name: "_unitNameBlob", bytes: names.bytes()},
 		payloadBlob{name: "_unitSupportedBlob", bytes: supported.bytes()},
 	)

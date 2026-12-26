@@ -6,65 +6,69 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
 	t.Parallel()
 
-	conformance.RunFixtures(t, testcontract.FixtureRunnerRoot("."), func(t *testing.T, fixture conformance.Fixture) {
-		switch fixture.Feature {
-		case "canonicalize", "maximize", "minimize", "weekInfo":
-		default:
-			t.Fatalf("fixture %s: unsupported locale feature %q", fixture.ID, fixture.Feature)
-		}
-		if fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil || fixture.ExpectedParts != nil || fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil ||
-			fixture.ErrorCode != "" && (fixture.Expected != nil || fixture.ExpectedResolved != nil) ||
-			fixture.Feature == "weekInfo" && fixture.Expected != nil ||
-			fixture.Feature != "weekInfo" && fixture.ExpectedResolved != nil {
-			t.Fatalf("fixture %s: unsupported locale observation", fixture.ID)
-		}
-		var input string
-		if err := json.Unmarshal(fixture.Input, &input); err != nil {
-			t.Fatal(err)
-		}
-		var opts Options
-		if err := json.Unmarshal(fixture.Options, &opts, json.MatchCaseInsensitiveNames(true)); err != nil {
-			t.Fatal(err)
-		}
-		loc, err := New(input, opts)
-		if testcontract.AssertErrorCode(t, "New("+input+")", err, fixture.ErrorCode, func(code string) error {
-			return conformanceLocaleError(t, code)
-		}) {
-			return
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if fixture.Feature == "weekInfo" {
-			assertConformanceLocaleJSON(t, loc.GetWeekInfo(), fixture.ExpectedResolved)
-			return
-		}
-		want := fixture.RequiredExpected(t)
-		got := ""
-		switch fixture.Feature {
-		case "canonicalize":
-			got = loc.String()
-		case "maximize":
-			got = loc.Maximize().String()
-		case "minimize":
-			got = loc.Minimize().String()
-		default:
-			t.Fatalf("unsupported locale feature %q", fixture.Feature)
-		}
-		if got != want {
-			t.Fatalf("%s(%q) = %q, want %q", fixture.Feature, input, got, want)
-		}
-	})
+	conformance.RunFixtures(t, ".", runLocaleConformanceFixture)
 }
 
-func assertConformanceLocaleJSON(t *testing.T, got any, want jsontext.Value) {
+func runLocaleConformanceFixture(t testing.TB, fixture conformance.Fixture) {
+	t.Helper()
+
+	switch fixture.Feature {
+	case "canonicalize", "maximize", "minimize", "weekInfo":
+	default:
+		t.Fatalf("fixture %s: unsupported locale feature %q", fixture.ID, fixture.Feature)
+	}
+	if fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil || fixture.ExpectedParts != nil || fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil ||
+		fixture.ErrorCode != "" && (fixture.Expected != nil || fixture.ExpectedResolved != nil) ||
+		fixture.Feature == "weekInfo" && fixture.Expected != nil ||
+		fixture.Feature != "weekInfo" && fixture.ExpectedResolved != nil {
+		t.Fatalf("fixture %s: unsupported locale observation", fixture.ID)
+	}
+	var input string
+	if err := json.Unmarshal(fixture.Input, &input); err != nil {
+		t.Fatal(err)
+	}
+	var opts Options
+	if err := json.Unmarshal(fixture.Options, &opts, json.MatchCaseInsensitiveNames(true)); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := New(input, opts)
+	if testcontract.AssertErrorCode(t, "New("+input+")", err, fixture.ErrorCode, func(code string) error {
+		return conformanceLocaleError(t, code)
+	}) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixture.Feature == "weekInfo" {
+		assertConformanceLocaleJSON(t, loc.WeekInfo(), fixture.ExpectedResolved)
+		return
+	}
+	want := fixture.RequiredExpected(t)
+	got := ""
+	switch fixture.Feature {
+	case "canonicalize":
+		got = loc.String()
+	case "maximize":
+		got = loc.Maximize().String()
+	case "minimize":
+		got = loc.Minimize().String()
+	default:
+		t.Fatalf("unsupported locale feature %q", fixture.Feature)
+	}
+	if got != want {
+		t.Fatalf("%s(%q) = %q, want %q", fixture.Feature, input, got, want)
+	}
+}
+
+func assertConformanceLocaleJSON(t testing.TB, got any, want jsontext.Value) {
 	t.Helper()
 
 	if len(want) == 0 {
@@ -90,7 +94,7 @@ func jsonEqual(a, b []byte) bool {
 	return reflect.DeepEqual(got, want)
 }
 
-func conformanceLocaleError(t *testing.T, code string) error {
+func conformanceLocaleError(t testing.TB, code string) error {
 	t.Helper()
 
 	return testcontract.IntlErrorCode(t, "locale", code, "invalid_value", "invalid_option")
@@ -125,7 +129,7 @@ func TestLocaleConformanceObservations(t *testing.T) {
 			if f.Feature == "" {
 				f.Feature = "canonicalize"
 			}
-			testcontract.AssertFixtureRunner(t, "locale", "TestUnifiedConformanceFixtures", f, tc.failure)
+			testcontract.AssertFixture(t, "locale", f, runLocaleConformanceFixture, tc.failure)
 		})
 	}
 }

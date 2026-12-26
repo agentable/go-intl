@@ -8,6 +8,8 @@ package number
 import (
 	_ "embed"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
+
 	"github.com/agentable/go-intl/internal/cldr/codec/flateblob"
 )
 
@@ -15,9 +17,8 @@ import (
 var _payload string
 
 var (
-	_data                = flateblob.New(_payload[4:7963], 35064)
-	_numberIndexBlob     = _payload[7963:8466]
-	_numberBlob          = flateblob.New(_payload[8466:32594], 82374)
-	_numberSupportedBlob = _payload[32594:32906]
-	_numberingSystemBlob = _payload[32906:32996]
+	_numberIndexBlob     = codec.Span{Data: &_payload, Start: 4, End: 572}
+	_numberBlob          = flateblob.Chunked{Data: &_payload, Start: 572, End: 30823}
+	_numberSupportedBlob = codec.Span{Data: &_payload, Start: 30823, End: 31135}
+	_numberingSystemBlob = codec.Span{Data: &_payload, Start: 31135, End: 31225}
 )

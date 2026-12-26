@@ -5,8 +5,8 @@ import (
 	"encoding/json/v2"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestDurationResolvedSnapshots(t *testing.T) {
@@ -50,7 +50,7 @@ func TestDurationResolvedSnapshots(t *testing.T) {
 			if tc.options != "" {
 				f.Options = jsontext.Value(tc.options)
 			}
-			testcontract.AssertFixtureRunner(t, "durationformat", "TestDurationFormatConformance", f, tc.failure)
+			testcontract.AssertFixture(t, "durationformat", f, runDurationConformanceFixture, tc.failure)
 		})
 	}
 }

@@ -179,6 +179,40 @@ func (DateLocaleData) For(locale, key string) []string {
 	}
 }
 
+func (DateLocaleData) DefaultExtension(locale, key string) string {
+	switch key {
+	case "ca":
+		return "gregory"
+	case "hc":
+		return hourCyclePreferences(locale)[0]
+	case "nu":
+		if loc, ok := cldrlocale.ResolveLocale(locale); ok {
+			if ns := loc.DefaultNumberingSystem(); ns != "" {
+				return ns
+			}
+		}
+		return numbering.DefaultNumberingSystem
+	default:
+		return ""
+	}
+}
+
+func (DateLocaleData) SupportsExtension(_, key, value string) bool {
+	if value == "" {
+		return false
+	}
+	switch key {
+	case "ca":
+		return value == "gregory" || value == "iso8601"
+	case "hc":
+		return value == "h11" || value == "h12" || value == "h23" || value == "h24"
+	case "nu":
+		return numbering.IsSimpleNumberingSystem(value)
+	default:
+		return false
+	}
+}
+
 func numberingSystemLocaleData(locale string) []string {
 	defaultNumberingSystem := numbering.DefaultNumberingSystem
 	if loc, ok := cldrlocale.ResolveLocale(locale); ok {

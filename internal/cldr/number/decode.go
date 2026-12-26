@@ -1,5 +1,5 @@
 // Hand-written decode layer for the number domain. Number records decode once
-// per locale via codec.LazyLocaleTable; narrow indexes use inline strings.
+// per locale from chunked inline-string blocks.
 
 package number
 
@@ -50,10 +50,9 @@ type compactExponentPatterns map[int]compactPluralPatterns
 type compactPluralPatterns map[string]string
 
 var (
-	byLocale = codec.NewLazyLocaleTable[Locale, numberData](
+	byLocale = codec.NewLazyChunkedLocaleTable[Locale, numberData](
 		_numberIndexBlob,
-		_numberBlob.Get,
-		_data.Get,
+		_numberBlob.Chunk,
 		decodeNumberLocale,
 	)
 
@@ -63,78 +62,78 @@ var (
 	supported = codec.NewLazyInlineStrings(_numberSupportedBlob)
 )
 
-func decodeNumberLocale(r *codec.Reader, pool string) numberData {
+func decodeNumberLocale(r *codec.Reader) numberData {
 	return numberData{
-		defaultNumberingSystem: r.StringRef(pool),
+		defaultNumberingSystem: r.InlineString(),
 		minimumGroupingDigits:  int(r.Uvarint()),
-		symbols:                decodeNumberSymbols(r, pool),
-		decimal:                numberPatternsByNumberingSystem(r.StringRefMap(pool)),
-		percent:                numberPatternsByNumberingSystem(r.StringRefMap(pool)),
-		scientific:             numberPatternsByNumberingSystem(r.StringRefMap(pool)),
-		currency:               decodeCurrencyPatterns(r, pool),
-		currencySpacing:        codec.StringRefKeyMap[CurrencySpacing](r, pool, func(r *codec.Reader) CurrencySpacing { return decodeCurrencySpacing(r, pool) }),
-		currencyName:           decodeCurrencyNamePatterns(r, pool),
-		compact:                decodeCompactPatterns(r, pool),
-		currencyCompact:        decodeCompactPatterns(r, pool),
+		symbols:                decodeNumberSymbols(r),
+		decimal:                numberPatternsByNumberingSystem(r.InlineStringMap()),
+		percent:                numberPatternsByNumberingSystem(r.InlineStringMap()),
+		scientific:             numberPatternsByNumberingSystem(r.InlineStringMap()),
+		currency:               decodeCurrencyPatterns(r),
+		currencySpacing:        codec.InlineStringKeyMap[CurrencySpacing](r, decodeCurrencySpacing),
+		currencyName:           decodeCurrencyNamePatterns(r),
+		compact:                decodeCompactPatterns(r),
+		currencyCompact:        decodeCompactPatterns(r),
 	}
 }
 
-func decodeNumberSymbols(r *codec.Reader, pool string) numberSymbolsByNumberingSystem {
-	return codec.StringRefKeyMap[NumberSymbols](r, pool, func(r *codec.Reader) NumberSymbols {
+func decodeNumberSymbols(r *codec.Reader) numberSymbolsByNumberingSystem {
+	return codec.InlineStringKeyMap[NumberSymbols](r, func(r *codec.Reader) NumberSymbols {
 		return NumberSymbols{
-			Decimal:                r.StringRef(pool),
-			Group:                  r.StringRef(pool),
-			Percent:                r.StringRef(pool),
-			Plus:                   r.StringRef(pool),
-			Minus:                  r.StringRef(pool),
-			NaN:                    r.StringRef(pool),
-			Infinity:               r.StringRef(pool),
-			ApproxSign:             r.StringRef(pool),
-			RangeSign:              r.StringRef(pool),
-			PerMille:               r.StringRef(pool),
-			Exponential:            r.StringRef(pool),
-			SuperscriptingExponent: r.StringRef(pool),
-			TimeSeparator:          r.StringRef(pool),
-			CurrencyDecimal:        r.StringRef(pool),
-			CurrencyGroup:          r.StringRef(pool),
+			Decimal:                r.InlineString(),
+			Group:                  r.InlineString(),
+			Percent:                r.InlineString(),
+			Plus:                   r.InlineString(),
+			Minus:                  r.InlineString(),
+			NaN:                    r.InlineString(),
+			Infinity:               r.InlineString(),
+			ApproxSign:             r.InlineString(),
+			RangeSign:              r.InlineString(),
+			PerMille:               r.InlineString(),
+			Exponential:            r.InlineString(),
+			SuperscriptingExponent: r.InlineString(),
+			TimeSeparator:          r.InlineString(),
+			CurrencyDecimal:        r.InlineString(),
+			CurrencyGroup:          r.InlineString(),
 		}
 	})
 }
 
-func decodeCurrencyPatterns(r *codec.Reader, pool string) currencyPatternsByNumberingSystem {
-	return codec.StringRefKeyMap[currencySignPatterns](r, pool, func(r *codec.Reader) currencySignPatterns {
-		return currencySignPatterns(r.StringRefMap(pool))
+func decodeCurrencyPatterns(r *codec.Reader) currencyPatternsByNumberingSystem {
+	return codec.InlineStringKeyMap[currencySignPatterns](r, func(r *codec.Reader) currencySignPatterns {
+		return currencySignPatterns(r.InlineStringMap())
 	})
 }
 
-func decodeCurrencySpacing(r *codec.Reader, pool string) CurrencySpacing {
-	return CurrencySpacing{BeforeCurrency: r.StringRef(pool), AfterCurrency: r.StringRef(pool)}
+func decodeCurrencySpacing(r *codec.Reader) CurrencySpacing {
+	return CurrencySpacing{BeforeCurrency: r.InlineString(), AfterCurrency: r.InlineString()}
 }
 
-func decodeCurrencyNamePatterns(r *codec.Reader, pool string) currencyNamePatternsByNumberingSystem {
-	return codec.StringRefKeyMap[currencyNamePluralPatterns](r, pool, func(r *codec.Reader) currencyNamePluralPatterns {
-		return currencyNamePluralPatterns(r.StringRefMap(pool))
+func decodeCurrencyNamePatterns(r *codec.Reader) currencyNamePatternsByNumberingSystem {
+	return codec.InlineStringKeyMap[currencyNamePluralPatterns](r, func(r *codec.Reader) currencyNamePluralPatterns {
+		return currencyNamePluralPatterns(r.InlineStringMap())
 	})
 }
 
-func decodeCompactPatterns(r *codec.Reader, pool string) compactPatternsByNumberingSystem {
-	return codec.StringRefKeyMap[compactDisplayPatterns](r, pool, func(r *codec.Reader) compactDisplayPatterns {
+func decodeCompactPatterns(r *codec.Reader) compactPatternsByNumberingSystem {
+	return codec.InlineStringKeyMap[compactDisplayPatterns](r, func(r *codec.Reader) compactDisplayPatterns {
 		displayCount := r.Uvarint()
 		displays := make(compactDisplayPatterns, displayCount)
 		for range displayCount {
-			display := r.StringRef(pool)
-			displays[display] = decodeCompactExponents(r, pool)
+			display := r.InlineString()
+			displays[display] = decodeCompactExponents(r)
 		}
 		return displays
 	})
 }
 
-func decodeCompactExponents(r *codec.Reader, pool string) compactExponentPatterns {
+func decodeCompactExponents(r *codec.Reader) compactExponentPatterns {
 	exponentCount := r.Uvarint()
 	exponents := make(compactExponentPatterns, exponentCount)
 	for range exponentCount {
 		exponent := int(r.Uvarint())
-		exponents[exponent] = compactPluralPatterns(r.StringRefMap(pool))
+		exponents[exponent] = compactPluralPatterns(r.InlineStringMap())
 	}
 	return exponents
 }
@@ -144,6 +143,6 @@ func loadNumberingSystemExtras() {
 }
 
 func decodeNumberingSystemExtras() []string {
-	r := codec.NewReader(_numberingSystemBlob)
+	r := codec.NewReader(_numberingSystemBlob.Get())
 	return r.InlineStringSlice()
 }

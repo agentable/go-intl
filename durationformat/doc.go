@@ -1,7 +1,6 @@
 // Package durationformat implements the ECMA-402 Intl.DurationFormat constructor.
 //
-//	locales, _ := locale.ParseList("en-US")
-//	format, _ := durationformat.New(locales, durationformat.Options{})
+//	format, _ := durationformat.New("en-US", durationformat.Options{})
 //	out, _ := format.Format(durationformat.Duration{Hours: 1, Minutes: 2})
 //	_ = out
 //

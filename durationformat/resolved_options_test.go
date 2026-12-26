@@ -1,16 +1,11 @@
 package durationformat
 
-import (
-	"testing"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
-)
+import "testing"
 
 func TestDurationFormatResolvedOptionsPointerSnapshot(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{FractionalDigits: new(3)})
+	format, err := New("en", Options{FractionalDigits: new(3)})
 	if err != nil {
 		t.Fatal(err)
 	}

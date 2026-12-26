@@ -25,6 +25,8 @@ func main() {
 	flag.StringVar(&cfg.TZDataArchive, "tzdata-archive", "", "path to the pinned IANA tzdata tarball")
 	flag.StringVar(&cfg.VersionFile, "version-file", "", "path to internal/cldr/VERSION (defaults to <out>/VERSION)")
 	flag.StringVar(&cfg.ProfileFile, "profile", "", "path to tools/locale-profile.json")
+	flag.StringVar(&cfg.PluralOut, "plural-out", "", "optional output directory for generated plural rules (internal/cldr/plural)")
+	flag.StringVar(&cfg.PluralsFile, "plurals-file", "", "optional override path to cldr-core/supplemental/plurals.json")
 	flag.Parse()
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))

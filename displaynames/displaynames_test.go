@@ -4,47 +4,41 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/displaynames"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
 )
 
-func stringPtr[T ~string](v T) *string {
-	value := string(v)
-	return &value
-}
-
 func TestDisplayNames_Of(t *testing.T) {
 	t.Parallel()
-	en := intltest.Locale(t, "en")
 
 	tests := []struct {
 		name string
+		typ  displaynames.Type
 		opts displaynames.Options
 		code string
 		want string
 		ok   bool
 	}{
-		{"language", displaynames.Options{Type: stringPtr(displaynames.Language)}, "fr", "French", true},
-		{"language-tag", displaynames.Options{Type: stringPtr(displaynames.Language)}, "zh-Hans", "Simplified Chinese", true},
-		{"language-standard", displaynames.Options{Type: stringPtr(displaynames.Language), LanguageDisplay: stringPtr(displaynames.StandardLanguageDisplay)}, "en-GB", "English (United Kingdom)", true},
-		{"region", displaynames.Options{Type: stringPtr(displaynames.Region)}, "US", "United States", true},
-		{"region-lower-canonicalized", displaynames.Options{Type: stringPtr(displaynames.Region)}, "us", "United States", true},
-		{"region-short", displaynames.Options{Type: stringPtr(displaynames.Region), Style: stringPtr(displaynames.ShortStyle)}, "GB", "UK", true},
-		{"script", displaynames.Options{Type: stringPtr(displaynames.Script)}, "latn", "Latin", true},
-		{"currency", displaynames.Options{Type: stringPtr(displaynames.Currency)}, "usd", "US Dollar", true},
-		{"currency-narrow", displaynames.Options{Type: stringPtr(displaynames.Currency), Style: stringPtr(displaynames.NarrowStyle)}, "EUR", "Euro", true},
-		{"calendar", displaynames.Options{Type: stringPtr(displaynames.Calendar)}, "gregory", "Gregorian Calendar", true},
-		{"datetimefield", displaynames.Options{Type: stringPtr(displaynames.DateTimeField)}, "year", "year", true},
+		{"language", displaynames.Language, displaynames.Options{}, "fr", "French", true},
+		{"language-tag", displaynames.Language, displaynames.Options{}, "zh-Hans", "Simplified Chinese", true},
+		{"language-standard", displaynames.Language, displaynames.Options{LanguageDisplay: displaynames.StandardLanguageDisplay}, "en-GB", "English (United Kingdom)", true},
+		{"region", displaynames.Region, displaynames.Options{}, "US", "United States", true},
+		{"region-lower-canonicalized", displaynames.Region, displaynames.Options{}, "us", "United States", true},
+		{"region-short", displaynames.Region, displaynames.Options{Style: displaynames.ShortStyle}, "GB", "UK", true},
+		{"script", displaynames.Script, displaynames.Options{}, "latn", "Latin", true},
+		{"currency", displaynames.Currency, displaynames.Options{}, "usd", "US Dollar", true},
+		{"currency-narrow", displaynames.Currency, displaynames.Options{Style: displaynames.NarrowStyle}, "EUR", "Euro", true},
+		{"calendar", displaynames.Calendar, displaynames.Options{}, "gregory", "Gregorian Calendar", true},
+		{"datetimefield", displaynames.DateTimeField, displaynames.Options{}, "year", "year", true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dn, err := displaynames.New(locale.List{en}, tc.opts)
+			dn, err := displaynames.New("en", tc.typ, tc.opts)
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
@@ -64,11 +58,10 @@ func TestDisplayNames_Of(t *testing.T) {
 
 func TestDisplayNames_Fallback(t *testing.T) {
 	t.Parallel()
-	en := intltest.Locale(t, "en")
 
 	t.Run("code returns canonicalized code", func(t *testing.T) {
 		t.Parallel()
-		dn, err := displaynames.New(locale.List{en}, displaynames.Options{Type: stringPtr(displaynames.Region)})
+		dn, err := displaynames.New("en", displaynames.Region, displaynames.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +76,7 @@ func TestDisplayNames_Fallback(t *testing.T) {
 
 	t.Run("none returns empty", func(t *testing.T) {
 		t.Parallel()
-		dn, err := displaynames.New(locale.List{en}, displaynames.Options{Type: stringPtr(displaynames.Region), Fallback: stringPtr(displaynames.NoneFallback)})
+		dn, err := displaynames.New("en", displaynames.Region, displaynames.Options{Fallback: displaynames.NoneFallback})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,13 +106,9 @@ func TestDisplayNames_FallbackDoesNotCrossLocales(t *testing.T) {
 			t.Run(localeName+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 
-				dn, err := displaynames.New(
-					locale.List{intltest.Locale(t, localeName)},
-					displaynames.Options{
-						Type:     stringPtr(displaynames.Calendar),
-						Fallback: stringPtr(tc.fallback),
-					},
-				)
+				dn, err := displaynames.New(localeName, displaynames.Calendar, displaynames.Options{
+					Fallback: tc.fallback,
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -138,7 +127,7 @@ func TestDisplayNames_FallbackDoesNotCrossLocales(t *testing.T) {
 func TestDisplayNames_RejectsInvalidLanguageCodes(t *testing.T) {
 	t.Parallel()
 
-	dn, err := displaynames.New(locale.List{intltest.Locale(t, "en")}, displaynames.Options{Type: stringPtr(displaynames.Language)})
+	dn, err := displaynames.New("en", displaynames.Language, displaynames.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +144,8 @@ func TestDisplayNames_RejectsInvalidLanguageCodes(t *testing.T) {
 			t.Parallel()
 
 			_, _, err := dn.Of(code)
-			if !errors.Is(err, intlerr.ErrInvalidCode) {
-				t.Fatalf("Of(%q) error = %v, want intlerr.ErrInvalidCode", code, err)
+			if !errors.Is(err, intl.ErrInvalidValue) {
+				t.Fatalf("Of(%q) error = %v, want intl.ErrInvalidValue", code, err)
 			}
 		})
 	}
@@ -168,6 +157,7 @@ func TestDisplayNames_New_Errors(t *testing.T) {
 
 	tests := []struct {
 		name         string
+		typ          displaynames.Type
 		opts         displaynames.Options
 		wantName     string
 		wantValue    string
@@ -175,66 +165,41 @@ func TestDisplayNames_New_Errors(t *testing.T) {
 	}{
 		{
 			name:         "missing type",
+			typ:          "",
 			opts:         displaynames.Options{},
 			wantName:     "type",
 			wantExpected: `one of "language", "region", "script", "currency", "calendar", "dateTimeField"`,
 		},
 		{
-			name:         "empty type",
-			opts:         displaynames.Options{Type: stringPtr("")},
-			wantName:     "type",
-			wantExpected: `one of "language", "region", "script", "currency", "calendar", "dateTimeField"`,
-		},
-		{
 			name:         "invalid style",
-			opts:         displaynames.Options{Type: stringPtr(displaynames.Region), Style: stringPtr("bogus")},
+			typ:          displaynames.Region,
+			opts:         displaynames.Options{Style: displaynames.Style("bogus")},
 			wantName:     "style",
 			wantValue:    "bogus",
-			wantExpected: `one of "long", "short", "narrow"`,
-		},
-		{
-			name:         "empty style",
-			opts:         displaynames.Options{Type: stringPtr(displaynames.Region), Style: stringPtr("")},
-			wantName:     "style",
 			wantExpected: `one of "long", "short", "narrow"`,
 		},
 		{
 			name:         "invalid locale matcher",
-			opts:         displaynames.Options{LocaleMatcher: stringPtr("bogus"), Type: stringPtr(displaynames.Region)},
+			typ:          displaynames.Region,
+			opts:         displaynames.Options{LocaleMatcher: intl.LocaleMatcher("bogus")},
 			wantName:     "localeMatcher",
 			wantValue:    "bogus",
-			wantExpected: `one of "lookup", "best fit"`,
-		},
-		{
-			name:         "empty locale matcher",
-			opts:         displaynames.Options{LocaleMatcher: stringPtr(""), Type: stringPtr(displaynames.Region)},
-			wantName:     "localeMatcher",
 			wantExpected: `one of "lookup", "best fit"`,
 		},
 		{
 			name:         "invalid fallback",
-			opts:         displaynames.Options{Type: stringPtr(displaynames.Region), Fallback: stringPtr("bogus")},
+			typ:          displaynames.Region,
+			opts:         displaynames.Options{Fallback: displaynames.Fallback("bogus")},
 			wantName:     "fallback",
 			wantValue:    "bogus",
-			wantExpected: `one of "code", "none"`,
-		},
-		{
-			name:         "empty fallback",
-			opts:         displaynames.Options{Type: stringPtr(displaynames.Region), Fallback: stringPtr("")},
-			wantName:     "fallback",
 			wantExpected: `one of "code", "none"`,
 		},
 		{
 			name:         "invalid language display",
-			opts:         displaynames.Options{Type: stringPtr(displaynames.Language), LanguageDisplay: stringPtr("bogus")},
+			typ:          displaynames.Language,
+			opts:         displaynames.Options{LanguageDisplay: displaynames.LanguageDisplay("bogus")},
 			wantName:     "languageDisplay",
 			wantValue:    "bogus",
-			wantExpected: `one of "dialect", "standard"`,
-		},
-		{
-			name:         "empty language display",
-			opts:         displaynames.Options{Type: stringPtr(displaynames.Language), LanguageDisplay: stringPtr("")},
-			wantName:     "languageDisplay",
 			wantExpected: `one of "dialect", "standard"`,
 		},
 	}
@@ -242,11 +207,11 @@ func TestDisplayNames_New_Errors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := displaynames.New(locale.List{en}, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Errorf("err = %v, want intlerr.ErrInvalidOption", err)
+			_, err := displaynames.NewForLocales(locale.List{en}, tc.typ, tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Errorf("err = %v, want intl.ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "displaynames", intlerr.InvalidOption, tc.wantName, tc.wantValue, en.String())
+			testcontract.AssertOptionError(t, err, "displaynames", intl.InvalidOption, tc.wantName, tc.wantValue, en.String())
 			testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 		})
 	}
@@ -254,8 +219,7 @@ func TestDisplayNames_New_Errors(t *testing.T) {
 
 func TestDisplayNames_ResolvedOptions(t *testing.T) {
 	t.Parallel()
-	en := intltest.Locale(t, "en")
-	dn, err := displaynames.New(locale.List{en}, displaynames.Options{Type: stringPtr(displaynames.Region)})
+	dn, err := displaynames.New("en", displaynames.Region, displaynames.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,22 +233,20 @@ func TestDisplayNames_ResolvedOptions(t *testing.T) {
 	if got.Fallback != displaynames.CodeFallback {
 		t.Errorf("Fallback = %q, want %q", got.Fallback, displaynames.CodeFallback)
 	}
-	// ECMA-402 §12.4.2: LanguageDisplay is only written for Type=language.
-	if got.LanguageDisplay != nil {
-		t.Errorf("LanguageDisplay = %v, want nil for Type=Region", got.LanguageDisplay)
+	if got.LanguageDisplay != "" {
+		t.Errorf("LanguageDisplay = %q, want empty for Type=Region", got.LanguageDisplay)
 	}
 }
 
 func TestDisplayNames_ResolvedOptionsLanguageDisplayPresentForLanguageType(t *testing.T) {
 	t.Parallel()
-	en := intltest.Locale(t, "en")
-	dn, err := displaynames.New(locale.List{en}, displaynames.Options{Type: stringPtr(displaynames.Language), LanguageDisplay: stringPtr(displaynames.StandardLanguageDisplay)})
+	dn, err := displaynames.New("en", displaynames.Language, displaynames.Options{LanguageDisplay: displaynames.StandardLanguageDisplay})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := dn.ResolvedOptions()
-	if got.LanguageDisplay == nil || *got.LanguageDisplay != displaynames.StandardLanguageDisplay {
-		t.Errorf("LanguageDisplay = %v, want %q", got.LanguageDisplay, displaynames.StandardLanguageDisplay)
+	if got.LanguageDisplay != displaynames.StandardLanguageDisplay {
+		t.Errorf("LanguageDisplay = %q, want %q", got.LanguageDisplay, displaynames.StandardLanguageDisplay)
 	}
 }
 
@@ -293,17 +255,17 @@ func TestSupportedLocalesOf(t *testing.T) {
 
 	requested := locale.List{intltest.Locale(t, "en-US"), intltest.Locale(t, "xh")}
 	tests := []struct {
-		name string
-		opts displaynames.Options
-		want []string
+		name    string
+		matcher intl.LocaleMatcher
+		want    []string
 	}{
-		{name: "best fit", opts: displaynames.Options{}, want: []string{"en-US", "xh"}},
-		{name: "lookup", opts: displaynames.Options{LocaleMatcher: stringPtr(displaynames.LookupLocaleMatcher)}, want: []string{"en-US"}},
+		{name: "best fit", matcher: "", want: []string{"en-US", "xh"}},
+		{name: "lookup", matcher: intl.Lookup, want: []string{"en-US"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := displaynames.SupportedLocalesOf(requested, tc.opts)
+			got, err := displaynames.SupportedLocalesOf(requested, tc.matcher)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -316,33 +278,21 @@ func TestSupportedLocalesOfErrors(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "en-US")}
-	for _, matcher := range []string{"bogus", ""} {
-		t.Run(matcher, func(t *testing.T) {
-			t.Parallel()
-			_, err := displaynames.SupportedLocalesOf(requested, displaynames.Options{LocaleMatcher: stringPtr(matcher)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intlerr.ErrInvalidOption", err)
-			}
-			testcontract.AssertOptionError(t, err, "displaynames", intlerr.InvalidOption, "localeMatcher", matcher, "en-US")
-			testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
-		})
+	_, err := displaynames.SupportedLocalesOf(requested, intl.LocaleMatcher("bogus"))
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intl.ErrInvalidOption", err)
 	}
+	testcontract.AssertOptionError(t, err, "displaynames", intl.InvalidOption, "localeMatcher", "bogus", "en-US")
+	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }
 
-// TestCurrencyAllStylesEqual pins the counter-intuitive invariant that Currency
-// display names are identical across long/short/narrow: DisplayNames returns the
-// localized displayName, never a symbol (matching V8/Node). See SPECS/44.
 func TestCurrencyAllStylesEqual(t *testing.T) {
 	t.Parallel()
 
-	en := locale.List{intltest.Locale(t, "en")}
 	for _, code := range []string{"USD", "EUR", "JPY"} {
 		var long string
 		for _, style := range []displaynames.Style{displaynames.LongStyle, displaynames.ShortStyle, displaynames.NarrowStyle} {
-			dn, err := displaynames.New(en, displaynames.Options{
-				Type:  stringPtr(displaynames.Currency),
-				Style: stringPtr(style),
-			})
+			dn, err := displaynames.New("en", displaynames.Currency, displaynames.Options{Style: style})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -355,6 +305,27 @@ func TestCurrencyAllStylesEqual(t *testing.T) {
 			} else if got != long {
 				t.Errorf("Of(%s) [%s] = %q, want %q (all styles must match long)", code, style, got, long)
 			}
+		}
+	}
+}
+
+func TestDisplayNamesDialectScriptAndVariant(t *testing.T) {
+	t.Parallel()
+	dn, err := displaynames.New("en", displaynames.Language, displaynames.Options{
+		LanguageDisplay: displaynames.DialectLanguageDisplay,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ code, want string }{
+		{"sr-Cyrl-ME", "Serbian (Cyrillic, Montenegro)"},
+		{"de-AT", "Austrian German"},
+		{"es-419", "Latin American Spanish"},
+		{"en-GB-oxendict", "British English (Oxford English Dictionary spelling)"},
+	} {
+		got, ok, err := dn.Of(tc.code)
+		if err != nil || !ok || got != tc.want {
+			t.Errorf("Of(%q) = (%q, %v, %v), want (%q, true, nil)", tc.code, got, ok, err, tc.want)
 		}
 	}
 }

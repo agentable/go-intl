@@ -7,25 +7,37 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/cldr/plural"
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 )
 
+// AppendFormatRange appends the formatted numeric range to dst.
+func (f *NumberFormat) AppendFormatRange(dst []byte, start, end pubdecimal.Value) ([]byte, error) {
+	return appendNumberRangeText(dst, toInternalDecimal(start), toInternalDecimal(end), &f.formatState)
+}
+
 // FormatRange formats a numeric range.
-func (f *NumberFormat) FormatRange(start, end Value) (string, error) {
-	return formatNumberRangeText(start.numeric.ToDecimal(), end.numeric.ToDecimal(), &f.formatState)
+func (f *NumberFormat) FormatRange(start, end pubdecimal.Value) (string, error) {
+	var out [128]byte
+	b, err := f.AppendFormatRange(out[:0], start, end)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
 
 // FormatRangeToParts formats a numeric range into ECMA-402 range parts.
-func (f *NumberFormat) FormatRangeToParts(start, end Value) ([]RangePart, error) {
-	return partitionNumberRange(start.numeric.ToDecimal(), end.numeric.ToDecimal(), &f.formatState)
+func (f *NumberFormat) FormatRangeToParts(start, end pubdecimal.Value) ([]RangePart, error) {
+	return partitionNumberRange(toInternalDecimal(start), toInternalDecimal(end), &f.formatState)
 }
 
-func formatNumberRangeText(start, end decimal.Decimal, formatState *decimalFormatState) (string, error) {
+func appendNumberRangeText(dst []byte, start, end decimal.Decimal, formatState *decimalFormatState) ([]byte, error) {
 	if start.IsNaN() || end.IsNaN() {
-		return "", invalidNumberRange(start, end, formatState.resolved.Locale.String())
+		return dst, invalidNumberRange(start, end, formatState.resolved.Locale.String())
 	}
 	// Fast path: standard decimal ranges whose rounded endpoints have no sign
 	// produce no collapsible affixes, no leading sign, and no bidi literals.
@@ -33,20 +45,17 @@ func formatNumberRangeText(start, end decimal.Decimal, formatState *decimalForma
 		var sBuf, eBuf [64]byte
 		if sBytes, ok := appendUnsignedStandardDecimal(sBuf[:0], start, formatState); ok {
 			if eBytes, ok := appendUnsignedStandardDecimal(eBuf[:0], end, formatState); ok {
-				var out [128]byte
 				if bytes.Equal(sBytes, eBytes) {
-					dst := append(out[:0], formatState.symbols.ApproxSign...)
-					dst = append(dst, sBytes...)
-					return string(dst), nil
+					dst = append(dst, formatState.symbols.ApproxSign...)
+					return append(dst, sBytes...), nil
 				}
 				sign := formatState.symbols.RangeSign
 				if sign == "" {
 					sign = "–"
 				}
-				dst := append(out[:0], sBytes...)
+				dst = append(dst, sBytes...)
 				dst = append(dst, sign...)
-				dst = append(dst, eBytes...)
-				return string(dst), nil
+				return append(dst, eBytes...), nil
 			}
 		}
 	}
@@ -56,14 +65,12 @@ func formatNumberRangeText(start, end decimal.Decimal, formatState *decimalForma
 	endNumberParts, endOperand := formatDecimalOperandToPartsAppend(endBuf[:0], end, formatState)
 	startParts := applyStylePattern(startNumberParts, startOperand, formatState)
 	endParts := applyStylePattern(endNumberParts, endOperand, formatState)
-	var out [128]byte
-	dst := out[:0]
 	if partValuesEqual(startParts, endParts) {
 		dst = append(dst, formatState.symbols.ApproxSign...)
 		for _, p := range startParts {
 			dst = append(dst, p.Value...)
 		}
-		return string(dst), nil
+		return dst, nil
 	}
 	if styleUsesPluralCategory(formatState.resolved) {
 		category := plural.ResolveRange(
@@ -88,7 +95,7 @@ func formatNumberRangeText(start, end decimal.Decimal, formatState *decimalForma
 	for _, p := range suffix {
 		dst = append(dst, p.Value...)
 	}
-	return string(dst), nil
+	return dst, nil
 }
 
 func appendUnsignedStandardDecimal(dst []byte, d decimal.Decimal, state *decimalFormatState) ([]byte, bool) {
@@ -141,8 +148,8 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 	endParts := applyStylePattern(endNumberParts, endOperand, formatState)
 	if partValuesEqual(startParts, endParts) {
 		out := make([]RangePart, len(startParts)+1)
-		out[0] = RangePart{Type: PartApproximatelySign, Value: formatState.symbols.ApproxSign, Source: SourceShared}
-		fillRangeParts(out[1:], startParts, SourceShared)
+		out[0] = RangePart{Type: PartApproximatelySign, Value: formatState.symbols.ApproxSign, Source: intl.Shared}
+		fillRangeParts(out[1:], startParts, intl.Shared)
 		return out, nil
 	}
 	if styleUsesPluralCategory(formatState.resolved) {
@@ -163,14 +170,14 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 	}
 	out := make([]RangePart, len(prefix)+len(startParts)+1+len(endParts)+len(suffix))
 	n := len(prefix)
-	fillRangeParts(out[:n], prefix, SourceShared)
-	fillRangeParts(out[n:n+len(startParts)], startParts, SourceStartRange)
+	fillRangeParts(out[:n], prefix, intl.Shared)
+	fillRangeParts(out[n:n+len(startParts)], startParts, intl.StartRange)
 	n += len(startParts)
-	out[n] = RangePart{Type: PartLiteral, Value: string(sep), Source: SourceShared}
+	out[n] = RangePart{Type: PartLiteral, Value: string(sep), Source: intl.Shared}
 	n++
-	fillRangeParts(out[n:n+len(endParts)], endParts, SourceEndRange)
+	fillRangeParts(out[n:n+len(endParts)], endParts, intl.EndRange)
 	n += len(endParts)
-	fillRangeParts(out[n:], suffix, SourceShared)
+	fillRangeParts(out[n:], suffix, intl.Shared)
 	return out, nil
 }
 
@@ -204,7 +211,7 @@ func partValuesEqual(a, b []Part) bool {
 	}
 }
 
-func fillRangeParts(out []RangePart, parts []Part, source RangeSource) {
+func fillRangeParts(out []RangePart, parts []Part, source intl.RangeSource) {
 	for i, part := range parts {
 		out[i] = RangePart{Type: part.Type, Value: part.Value, Source: source}
 	}

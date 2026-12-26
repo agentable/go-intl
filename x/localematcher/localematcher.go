@@ -1,6 +1,7 @@
 package localematcher
 
 import (
+	intl "github.com/agentable/go-intl"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/localeid"
@@ -10,8 +11,8 @@ import (
 
 // Options corresponds to the official Intl.LocaleMatcher draft's options bag.
 type Options struct {
-	// Algorithm is "lookup" or "best fit"; nil defaults to "best fit".
-	Algorithm *string
+	// Algorithm is intl.Lookup or intl.BestFit; empty defaults to intl.BestFit.
+	Algorithm intl.LocaleMatcher
 }
 
 // Matcher selects from a fixed set of application resource locales. A Matcher
@@ -32,10 +33,11 @@ func New(available locale.List, opts Options) (*Matcher, error) {
 			return nil, ecma402.InvalidValueErrorExpected("localematcher", "availableLocales", loc.String(), loc.String(), "a locale without a Unicode locale extension", err)
 		}
 	}
-	algorithmValue := "best fit"
-	ecma402.ApplyOption(&algorithmValue, opts.Algorithm)
-	check := ecma402.RequiredStringOption("algorithm", algorithmValue, "lookup", "best fit")
-	if err := ecma402.ValidateStringOptions("localematcher", "", check); err != nil {
+	algorithmValue := opts.Algorithm
+	if algorithmValue == "" {
+		algorithmValue = intl.BestFit
+	}
+	if err := ecma402.ValidateStringOption("localematcher", "", "algorithm", string(algorithmValue), true, []string{string(intl.Lookup), string(intl.BestFit)}); err != nil {
 		return nil, err
 	}
 	algorithm, _ := ecma402.LocaleMatcherAlgorithm(algorithmValue)

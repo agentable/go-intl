@@ -1,0 +1,224 @@
+package intl_test
+
+import (
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/agentable/go-intl/datetimeformat"
+	"github.com/agentable/go-intl/decimal"
+	"github.com/agentable/go-intl/displaynames"
+	"github.com/agentable/go-intl/durationformat"
+	"github.com/agentable/go-intl/listformat"
+	"github.com/agentable/go-intl/locale"
+	"github.com/agentable/go-intl/numberformat"
+	"github.com/agentable/go-intl/pluralrules"
+	"github.com/agentable/go-intl/relativetimeformat"
+)
+
+func TestAllFormattersFormatMatchesJoinPartsAndAppendFormat(t *testing.T) {
+	t.Parallel()
+
+	locales := []string{"en-US", "fr-FR", "ar-EG", "ja-JP", "zh-Hans-CN", "ru-RU"}
+	now := time.Date(2026, time.May, 8, 14, 30, 15, 250_000_000, time.UTC)
+	later := now.Add(48*time.Hour + 20*time.Minute)
+
+	for _, tag := range locales {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+
+			// NumberFormat
+			nf, err := numberformat.New(tag, numberformat.Options{Style: numberformat.CurrencyStyle, Currency: "USD"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			val := decimal.Float(-12345.67)
+			gotNF := nf.Format(val)
+			var b strings.Builder
+			for _, p := range nf.FormatToParts(val) {
+				b.WriteString(p.Value)
+			}
+			if b.String() != gotNF {
+				t.Fatalf("numberformat: Format=%q != parts=%q", gotNF, b.String())
+			}
+			if app := string(nf.AppendFormat(nil, val)); app != gotNF {
+				t.Fatalf("numberformat: AppendFormat=%q != Format=%q", app, gotNF)
+			}
+
+			// DateTimeFormat
+			dtf, err := datetimeformat.New(tag, datetimeformat.Options{DateStyle: datetimeformat.MediumStyle, TimeStyle: datetimeformat.ShortStyle, TimeZone: "UTC"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotDTF := dtf.Format(now)
+			b.Reset()
+			for _, p := range dtf.FormatToParts(now) {
+				b.WriteString(p.Value)
+			}
+			if b.String() != gotDTF {
+				t.Fatalf("datetimeformat: Format=%q != parts=%q", gotDTF, b.String())
+			}
+			if app := string(dtf.AppendFormat(nil, now)); app != gotDTF {
+				t.Fatalf("datetimeformat: AppendFormat=%q != Format=%q", app, gotDTF)
+			}
+			gotRange := dtf.FormatRange(now, later)
+			b.Reset()
+			for _, p := range dtf.FormatRangeToParts(now, later) {
+				b.WriteString(p.Value)
+			}
+			if b.String() != gotRange {
+				t.Fatalf("datetimeformat: FormatRange=%q != parts=%q", gotRange, b.String())
+			}
+			if app := string(dtf.AppendFormatRange(nil, now, later)); app != gotRange {
+				t.Fatalf("datetimeformat: AppendFormatRange=%q != FormatRange=%q", app, gotRange)
+			}
+
+			// ListFormat
+			lf, err := listformat.New(tag, listformat.Options{Type: listformat.Conjunction, Style: listformat.LongStyle})
+			if err != nil {
+				t.Fatal(err)
+			}
+			items := []string{"Alpha", "Beta", "Gamma"}
+			gotLF := lf.Format(items)
+			b.Reset()
+			for _, p := range lf.FormatToParts(items) {
+				b.WriteString(p.Value)
+			}
+			if b.String() != gotLF {
+				t.Fatalf("listformat: Format=%q != parts=%q", gotLF, b.String())
+			}
+			if app := string(lf.AppendFormat(nil, items)); app != gotLF {
+				t.Fatalf("listformat: AppendFormat=%q != Format=%q", app, gotLF)
+			}
+
+			// RelativeTimeFormat
+			rtf, err := relativetimeformat.New(tag, relativetimeformat.Options{Numeric: relativetimeformat.NumericAuto})
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotRTF, err := rtf.Format(-3, relativetimeformat.Day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rtfParts, err := rtf.FormatToParts(-3, relativetimeformat.Day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Reset()
+			for _, p := range rtfParts {
+				b.WriteString(p.Value)
+			}
+			if b.String() != gotRTF {
+				t.Fatalf("relativetimeformat: Format=%q != parts=%q", gotRTF, b.String())
+			}
+			if app, err := rtf.AppendFormat(nil, -3, relativetimeformat.Day); err != nil || string(app) != gotRTF {
+				t.Fatalf("relativetimeformat: AppendFormat=%q, %v != %q", app, err, gotRTF)
+			}
+
+			// DurationFormat
+			df, err := durationformat.New(tag, durationformat.Options{Style: durationformat.ShortStyle})
+			if err != nil {
+				t.Fatal(err)
+			}
+			dur := durationformat.Duration{Hours: 2, Minutes: 35, Seconds: 10}
+			gotDF, err := df.Format(dur)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dfParts, err := df.FormatToParts(dur)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Reset()
+			for _, p := range dfParts {
+				b.WriteString(p.Value)
+			}
+			if b.String() != gotDF {
+				t.Fatalf("durationformat: Format=%q != parts=%q", gotDF, b.String())
+			}
+			if app, err := df.AppendFormat(nil, dur); err != nil || string(app) != gotDF {
+				t.Fatalf("durationformat: AppendFormat=%q, %v != %q", app, err, gotDF)
+			}
+		})
+	}
+}
+
+func TestAllConstructorsConcurrentRaceStress(t *testing.T) {
+	t.Parallel()
+
+	const workers = 16
+	locales := []string{"en-US", "de-DE", "zh-Hans-CN", "ar-EG", "ja-JP", "ru-RU", "fr-FR", "es-ES"}
+	instant := time.Date(2026, time.May, 8, 12, 0, 0, 0, time.UTC)
+
+	var wg sync.WaitGroup
+	for w := range workers {
+		wg.Go(func() {
+			tag := locales[w%len(locales)]
+
+			loc, err := locale.Parse(tag)
+			if err != nil {
+				t.Errorf("locale.Parse(%q): %v", tag, err)
+				return
+			}
+			_ = loc.Maximize().Minimize().WeekInfo()
+
+			nf, err := numberformat.New(tag, numberformat.Options{Notation: numberformat.CompactNotation})
+			if err != nil {
+				t.Errorf("numberformat.New(%q): %v", tag, err)
+				return
+			}
+			_ = nf.FormatInt(12500)
+
+			dtf, err := datetimeformat.New(tag, datetimeformat.Options{DateStyle: datetimeformat.MediumStyle, TimeZone: "America/New_York"})
+			if err != nil {
+				t.Errorf("datetimeformat.New(%q): %v", tag, err)
+				return
+			}
+			_ = dtf.Format(instant)
+			_ = dtf.FormatRange(instant, instant.Add(48*time.Hour))
+
+			pr, err := pluralrules.New(tag, pluralrules.Options{Notation: pluralrules.CompactNotation})
+			if err != nil {
+				t.Errorf("pluralrules.New(%q): %v", tag, err)
+				return
+			}
+			_ = pr.Select(decimal.Int(1000000))
+
+			lf, err := listformat.New(tag, listformat.Options{})
+			if err != nil {
+				t.Errorf("listformat.New(%q): %v", tag, err)
+				return
+			}
+			_ = lf.Format([]string{"a", "b", "c"})
+
+			rtf, err := relativetimeformat.New(tag, relativetimeformat.Options{})
+			if err != nil {
+				t.Errorf("relativetimeformat.New(%q): %v", tag, err)
+				return
+			}
+			if _, err := rtf.Format(-2, relativetimeformat.Day); err != nil {
+				t.Errorf("relativetimeformat.Format(%q): %v", tag, err)
+			}
+
+			df, err := durationformat.New(tag, durationformat.Options{Style: durationformat.ShortStyle})
+			if err != nil {
+				t.Errorf("durationformat.New(%q): %v", tag, err)
+				return
+			}
+			if _, err := df.Format(durationformat.Duration{Hours: 1, Minutes: 20}); err != nil {
+				t.Errorf("durationformat.Format(%q): %v", tag, err)
+			}
+
+			dn, err := displaynames.New(tag, displaynames.Language, displaynames.Options{})
+			if err != nil {
+				t.Errorf("displaynames.New(%q): %v", tag, err)
+				return
+			}
+			if _, _, err := dn.Of("zh-Hant-TW"); err != nil {
+				t.Errorf("displaynames.Of(%q): %v", tag, err)
+			}
+		})
+	}
+	wg.Wait()
+}

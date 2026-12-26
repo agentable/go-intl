@@ -5,8 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 )
 
 func TestCompoundUnitFormattingMatchesNative(t *testing.T) {
@@ -34,15 +33,15 @@ func TestCompoundUnitFormattingMatchesNative(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			f, err := New(locale.List{intltest.Locale(t, tc.locale)}, Options{
-				Style:       stringPtr(UnitStyle),
-				Unit:        stringPtr(tc.unit),
-				UnitDisplay: stringPtr(tc.display),
+			f, err := New(tc.locale, Options{
+				Style:       UnitStyle,
+				Unit:        tc.unit,
+				UnitDisplay: tc.display,
 			})
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
 			}
-			value := Int(tc.value)
+			value := pubdecimal.Int(tc.value)
 			gotParts := f.FormatToParts(value)
 			if !reflect.DeepEqual(gotParts, tc.parts) {
 				t.Errorf("FormatToParts() = %#v, want %#v", gotParts, tc.parts)
@@ -81,15 +80,15 @@ func TestUnitPatternsMayOmitNumericPartition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			f, err := New(locale.List{intltest.Locale(t, "ar")}, Options{
-				Style:       stringPtr(UnitStyle),
-				Unit:        stringPtr(tc.unit),
-				UnitDisplay: stringPtr(LongUnitDisplay),
+			f, err := New("ar", Options{
+				Style:       UnitStyle,
+				Unit:        tc.unit,
+				UnitDisplay: LongUnitDisplay,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			value := Int(tc.value)
+			value := pubdecimal.Int(tc.value)
 			if got := f.Format(value); got != tc.want {
 				t.Errorf("Format() = %q, want %q", got, tc.want)
 			}
@@ -103,10 +102,10 @@ func TestUnitPatternsMayOmitNumericPartition(t *testing.T) {
 func TestSimpleUnitKeepsDisplayPhraseInOnePart(t *testing.T) {
 	t.Parallel()
 
-	f, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Style:       stringPtr(UnitStyle),
-		Unit:        stringPtr("fluid-ounce"),
-		UnitDisplay: stringPtr(LongUnitDisplay),
+	f, err := New("en", Options{
+		Style:       UnitStyle,
+		Unit:        "fluid-ounce",
+		UnitDisplay: LongUnitDisplay,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +115,7 @@ func TestSimpleUnitKeepsDisplayPhraseInOnePart(t *testing.T) {
 		{Type: PartLiteral, Value: " "},
 		{Type: PartUnit, Value: "fluid ounces"},
 	}
-	if got := f.FormatToParts(Int(3)); !reflect.DeepEqual(got, want) {
+	if got := f.FormatToParts(pubdecimal.Int(3)); !reflect.DeepEqual(got, want) {
 		t.Errorf("FormatToParts() = %#v, want %#v", got, want)
 	}
 }

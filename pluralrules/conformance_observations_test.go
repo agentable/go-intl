@@ -4,14 +4,11 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestPluralConformanceObservations(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runPluralConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	resolved := jsontext.Value(`{"locale":"en","type":"cardinal","notation":"standard","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":3,"pluralCategories":["one","other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}`)
@@ -51,7 +48,7 @@ func TestPluralConformanceObservations(t *testing.T) {
 			if f.Input == nil {
 				f.Input = jsontext.Value(`1`)
 			}
-			testcontract.AssertFixtureRunner(t, "pluralrules", "TestPluralConformanceObservations", f, tc.failure)
+			testcontract.AssertFixture(t, "pluralrules", f, runPluralConformanceFixture, tc.failure)
 		})
 	}
 }

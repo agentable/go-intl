@@ -1,6 +1,6 @@
-// Hand-written decode layer for the locale kernel. Small metadata blobs store
-// strings inline so ResolveLocale, Direction, Numbering, HourCycles, WeekInfo,
-// and Calendars never inflate _maximizeBlob or _data.
+// Hand-written decode layer for the locale kernel. Likely subtags query
+// packed fixed-width tables directly in read-only data.bin with zero heap
+// allocation and zero startup decompression.
 
 package cldrlocale
 
@@ -17,8 +17,6 @@ type Locale uint16
 // Undefined is the "und" sentinel locale.
 const Undefined Locale = 0
 
-type maximizeSubtagRecord struct{ key, lang, script, region string }
-
 type scriptDirectionRecord struct {
 	script string
 	rtl    bool
@@ -34,9 +32,6 @@ var (
 	availableLocaleTags []string
 	localeIndex         map[string]Locale
 
-	likelySubtagsOnce sync.Once
-	likelySubtags     []maximizeSubtagRecord
-
 	scriptDirectionOnce sync.Once
 	scriptDirections    []scriptDirectionRecord
 
@@ -50,7 +45,7 @@ var (
 )
 
 func loadLocaleRegistry() {
-	r := codec.NewReader(_localeBlob)
+	r := codec.NewReader(_localeBlob.Get())
 	availableLocaleTags = r.InlineStringSlice()
 	localeIndex = make(map[string]Locale, len(availableLocaleTags))
 	for i, tag := range availableLocaleTags {
@@ -58,42 +53,30 @@ func loadLocaleRegistry() {
 	}
 }
 
-func loadLikelySubtags() {
-	maxReader := codec.NewReader(_maximizeBlob)
-	likelySubtags = codec.CountedSlice[maximizeSubtagRecord](&maxReader, func(r *codec.Reader) maximizeSubtagRecord {
-		return maximizeSubtagRecord{
-			key:    r.StringRef(_data),
-			lang:   r.StringRef(_data),
-			script: r.StringRef(_data),
-			region: r.StringRef(_data),
-		}
-	})
-}
-
 func loadScriptDirections() {
-	r := codec.NewReader(_directionBlob)
+	r := codec.NewReader(_directionBlob.Get())
 	scriptDirections = codec.CountedSlice[scriptDirectionRecord](&r, func(r *codec.Reader) scriptDirectionRecord {
 		return scriptDirectionRecord{script: r.InlineString(), rtl: r.Uvarint() != 0}
 	})
 }
 
 func loadNumbering() {
-	r := codec.NewReader(_numberingBlob)
+	r := codec.NewReader(_numberingBlob.Get())
 	numberingByLocale = codec.Uint16DeltaMap[Locale, string](&r, func(r *codec.Reader) string {
 		return r.InlineString()
 	})
 }
 
 func loadPreferenceData() {
-	hour := codec.NewReader(_hourCycleBlob)
+	hour := codec.NewReader(_hourCycleBlob.Get())
 	hourCyclePreference = codec.InlineStringKeyMap[[]string](&hour, func(r *codec.Reader) []string {
 		return r.InlineStringSlice()
 	})
 
-	week := codec.NewReader(_weekBlob)
+	week := codec.NewReader(_weekBlob.Get())
 	weekPreferenceByRegion = codec.InlineStringKeyMap[weekPreference](&week, decodeWeekPreference)
 
-	calendar := codec.NewReader(_calendarBlob)
+	calendar := codec.NewReader(_calendarBlob.Get())
 	calendarPreference = codec.InlineStringKeyMap[[]string](&calendar, func(r *codec.Reader) []string {
 		return r.InlineStringSlice()
 	})

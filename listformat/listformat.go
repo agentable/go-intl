@@ -4,51 +4,85 @@ import (
 	"sync"
 
 	cldrlist "github.com/agentable/go-intl/internal/cldr/list"
+	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
 )
 
+// ListFormat formats language-sensitive lists. It is safe for concurrent use.
 type ListFormat struct {
 	resolved  ResolvedOptions
-	templates listTemplates
+	templates *listTemplates
+}
+
+type listTemplateCacheKey struct {
+	loc   cldrlist.Locale
+	kind  Type
+	style Style
+}
+
+// Bounded by supported CLDR locales × 3 types × 3 styles (immutable CLDR data).
+var listTemplateCache sync.Map
+
+func cachedListTemplates(cldrLoc cldrlist.Locale, kind Type, style Style, dataLocale string) *listTemplates {
+	key := listTemplateCacheKey{loc: cldrLoc, kind: kind, style: style}
+	if cached, ok := listTemplateCache.Load(key); ok {
+		return cached.(*listTemplates)
+	}
+	compiled := compileListTemplates(cldrlist.Pattern(cldrLoc, string(kind), string(style)), dataLocale)
+	actual, _ := listTemplateCache.LoadOrStore(key, &compiled)
+	return actual.(*listTemplates)
 }
 
 var listLocaleMatcher = sync.OnceValue(func() *localematcher.Matcher {
-	return localematcher.NewMatcher(cldrlist.SupportedLocales(), cldrlist.Maximize)
+	return localematcher.NewMatcher(cldrlist.SupportedLocales(), cldrlocale.Maximize)
 })
 
-func New(locales locale.List, opts Options) (*ListFormat, error) {
-	validationLocale := ecma402.ValidationLocale(locales)
-	matcher := string(BestFitLocaleMatcher)
-	kind := string(Conjunction)
-	style := string(LongStyle)
-	ecma402.ApplyOption(&matcher, opts.LocaleMatcher)
-	ecma402.ApplyOption(&kind, opts.Type)
-	ecma402.ApplyOption(&style, opts.Style)
+// New constructs a ListFormat for a single BCP 47 locale tag (or empty string
+// for the default locale).
+func New(tag string, opts Options) (*ListFormat, error) {
+	locales, err := ecma402.ParseSingleLocale(tag)
+	if err != nil {
+		return nil, err
+	}
+	return NewForLocales(locales, opts)
+}
 
-	if err := ecma402.ValidateStringOptions(
-		listFormatOwner,
-		validationLocale.String(),
-		ecma402.LocaleMatcherOptionInput(matcher, opts.LocaleMatcher != nil),
-		ecma402.RequiredStringOption("type", kind, listTypeValues[:]...),
-		ecma402.RequiredStringOption("style", style, listStyleValues[:]...),
-	); err != nil {
+// NewForLocales constructs a ListFormat from a prioritized list of locales.
+func NewForLocales(locales locale.List, opts Options) (*ListFormat, error) {
+	validationLocale := ecma402.ValidationLocale(locales)
+	valLoc := validationLocale.String()
+	kind := opts.Type
+	if kind == "" {
+		kind = Conjunction
+	}
+	style := opts.Style
+	if style == "" {
+		style = LongStyle
+	}
+	if err := ecma402.ValidateLocaleMatcher(listFormatOwner, valLoc, opts.LocaleMatcher); err != nil {
+		return nil, err
+	}
+	if err := ecma402.ValidateStringOption(listFormatOwner, valLoc, "type", string(kind), true, listTypeValues[:]); err != nil {
+		return nil, err
+	}
+	if err := ecma402.ValidateStringOption(listFormatOwner, valLoc, "style", string(style), true, listStyleValues[:]); err != nil {
 		return nil, err
 	}
 	resolution := ecma402.ResolveConstructorLocale(ecma402.ConstructorLocaleOptions{
 		Locales:       locales,
 		Fallback:      validationLocale,
-		LocaleMatcher: matcher,
+		LocaleMatcher: opts.LocaleMatcher,
 		Matcher:       listLocaleMatcher(),
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrlist.ResolveLocale)
 	return &ListFormat{
 		resolved: ResolvedOptions{
 			Locale: resolution.Locale,
-			Type:   Type(kind),
-			Style:  Style(style),
+			Type:   kind,
+			Style:  style,
 		},
-		templates: compileListTemplates(cldrlist.Pattern(cldrLoc, kind, style), ecma402.ResolveDataLocaleTag(resolution)),
+		templates: cachedListTemplates(cldrLoc, kind, style, ecma402.ResolveDataLocaleTag(resolution)),
 	}, nil
 }

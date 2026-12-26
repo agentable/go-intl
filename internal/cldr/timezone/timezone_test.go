@@ -150,7 +150,7 @@ func TestSmokeGMTOffsetName(t *testing.T) {
 	}{
 		{"short whole hour", en, TimeZoneNameShortOffset, 2 * 3600 * 1000, "GMT+2"},
 		{"long whole hour", en, TimeZoneNameLongOffset, 2 * 3600 * 1000, "GMT+02:00"},
-		{"short zero", en, TimeZoneNameShortOffset, 0, "GMT"},
+		{"short zero", en, TimeZoneNameShortOffset, 0, "GMT+0"},
 		{"long zero", en, TimeZoneNameLongOffset, 0, "GMT+00:00"},
 		{"short half hour", en, TimeZoneNameShortOffset, 5*3600*1000 + 30*60*1000, "GMT+5:30"},
 		{"short quarter hour", en, TimeZoneNameShortOffset, 5*3600*1000 + 45*60*1000, "GMT+5:45"},

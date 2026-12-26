@@ -4,21 +4,23 @@ import (
 	"testing"
 
 	"github.com/agentable/go-intl/displaynames"
-	"github.com/agentable/go-intl/internal/intltest"
 )
 
 func TestStandardLanguageComposition(t *testing.T) {
 	t.Parallel()
-	for _, style := range []string{"long", "short", "narrow"} {
+	for _, style := range []displaynames.Style{displaynames.LongStyle, displaynames.ShortStyle, displaynames.NarrowStyle} {
 		for _, dataLocale := range []string{"en", "en-US"} {
-			t.Run(dataLocale+"/"+style, func(t *testing.T) {
+			t.Run(dataLocale+"/"+string(style), func(t *testing.T) {
 				t.Parallel()
-				d, err := displaynames.New(intltest.LocaleList(t, dataLocale), displaynames.Options{Type: new("language"), LanguageDisplay: new("standard"), Style: new(style)})
+				d, err := displaynames.New(dataLocale, displaynames.Language, displaynames.Options{
+					LanguageDisplay: displaynames.StandardLanguageDisplay,
+					Style:           style,
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
 				region := "United States"
-				if style != "long" {
+				if style != displaynames.LongStyle {
 					region = "US"
 				}
 				for _, tc := range []struct{ code, want string }{
@@ -34,16 +36,20 @@ func TestStandardLanguageComposition(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		loc, display, code, fallback, want string
-		ok                                 bool
+		loc      string
+		display  displaynames.LanguageDisplay
+		code     string
+		fallback displaynames.Fallback
+		want     string
+		ok       bool
 	}{
-		{"zh", "standard", "en-Cyrl-US", "code", "英语（西里尔文，美国）", true},
-		{"en", "standard", "en-Qaaa-US", "code", "English (Qaaa, United States)", true},
-		{"en", "standard", "en-Qaaa-US", "none", "", false},
-		{"en", "dialect", "zh-Hans-CN", "code", "Simplified Chinese (China)", true},
-		{"en", "dialect", "en-US", "code", "American English", true},
+		{"zh", displaynames.StandardLanguageDisplay, "en-Cyrl-US", displaynames.CodeFallback, "英语（西里尔文，美国）", true},
+		{"en", displaynames.StandardLanguageDisplay, "en-Qaaa-US", displaynames.CodeFallback, "English (Qaaa, United States)", true},
+		{"en", displaynames.StandardLanguageDisplay, "en-Qaaa-US", displaynames.NoneFallback, "", false},
+		{"en", displaynames.DialectLanguageDisplay, "zh-Hans-CN", displaynames.CodeFallback, "Simplified Chinese (China)", true},
+		{"en", displaynames.DialectLanguageDisplay, "en-US", displaynames.CodeFallback, "American English", true},
 	} {
-		d, err := displaynames.New(intltest.LocaleList(t, tc.loc), displaynames.Options{Type: new("language"), LanguageDisplay: new(tc.display), Fallback: new(tc.fallback)})
+		d, err := displaynames.New(tc.loc, displaynames.Language, displaynames.Options{LanguageDisplay: tc.display, Fallback: tc.fallback})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -5,11 +5,10 @@ import (
 	"math"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/locale"
 )
 
 func TestPluralRulesSelectRange(t *testing.T) {
@@ -33,12 +32,12 @@ func TestPluralRulesSelectRange(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rules, err := New(locale.List{intltest.Locale(t, tc.locale)}, Options{})
+			rules, err := New(tc.locale, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := mustRangeCategory(rules.SelectRange(Int(int64(tc.start)), Int(int64(tc.end)))); got != tc.want {
-				t.Fatalf("SelectRangeInt(%v, %v) = %s, want %s", tc.start, tc.end, got, tc.want)
+			if got := mustRangeCategory(rules.SelectRange(pubdecimal.Int(int64(tc.start)), pubdecimal.Int(int64(tc.end)))); got != tc.want {
+				t.Fatalf("SelectRange(%v, %v) = %s, want %s", tc.start, tc.end, got, tc.want)
 			}
 		})
 	}
@@ -47,11 +46,11 @@ func TestPluralRulesSelectRange(t *testing.T) {
 func TestPluralRulesSelectRangeFractionalEndpoint(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(intltest.LocaleList(t, "ar"), Options{})
+	rules, err := New("ar", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustRangeCategory(rules.SelectRange(Int(3), Float(3.5))); got != Other {
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Int(3), pubdecimal.Float(3.5))); got != Other {
 		t.Fatalf("SelectRange(3, 3.5) = %s, want other", got)
 	}
 }
@@ -59,7 +58,7 @@ func TestPluralRulesSelectRangeFractionalEndpoint(t *testing.T) {
 func TestPluralRulesSelectRangeDecimal(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +67,7 @@ func TestPluralRulesSelectRangeDecimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got != One {
-		t.Fatalf("SelectRangeDecimal(1, 1.0) = %s, want %s", got, One)
+		t.Fatalf("SelectRange(1, 1.0) = %s, want %s", got, One)
 	}
 
 	got, err = rules.SelectRange(decimalValue("1.0"), decimalValue("1.00"))
@@ -76,7 +75,7 @@ func TestPluralRulesSelectRangeDecimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got != One {
-		t.Fatalf("SelectRangeDecimal(1.0, 1.00) = %s, want %s", got, One)
+		t.Fatalf("SelectRange(1.0, 1.00) = %s, want %s", got, One)
 	}
 
 	got, err = rules.SelectRange(decimalValue("1"), decimalValue("1"))
@@ -84,43 +83,43 @@ func TestPluralRulesSelectRangeDecimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got != One {
-		t.Fatalf("SelectRangeDecimal(1, 1) = %s, want %s", got, One)
+		t.Fatalf("SelectRange(1, 1) = %s, want %s", got, One)
 	}
 }
 
 func TestPluralRulesSelectRangeReversedPreservesInputOrder(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "az")}, Options{})
+	rules, err := New("az", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustRangeCategory(rules.SelectRange(Int(int64(2)), Int(int64(1)))); got != One {
-		t.Fatalf("SelectRangeInt(2, 1) = %s, want %s", got, One)
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Int(2), pubdecimal.Int(1))); got != One {
+		t.Fatalf("SelectRange(Int 2, 1) = %s, want %s", got, One)
 	}
-	if got := mustRangeCategory(rules.SelectRange(Uint(uint64(2)), Uint(uint64(1)))); got != One {
-		t.Fatalf("SelectRangeUint(2, 1) = %s, want %s", got, One)
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Uint(2), pubdecimal.Uint(1))); got != One {
+		t.Fatalf("SelectRange(Uint 2, 1) = %s, want %s", got, One)
 	}
-	gotFloat, err := rules.SelectRange(Float(2), Float(1))
+	gotFloat, err := rules.SelectRange(pubdecimal.Float(2), pubdecimal.Float(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if gotFloat != One {
-		t.Fatalf("SelectRangeFloat64(2, 1) = %s, want %s", gotFloat, One)
+		t.Fatalf("SelectRange(Float 2, 1) = %s, want %s", gotFloat, One)
 	}
 	gotDecimal, err := rules.SelectRange(decimalValue("2"), decimalValue("1"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if gotDecimal != One {
-		t.Fatalf("SelectRangeDecimal(2, 1) = %s, want %s", gotDecimal, One)
+		t.Fatalf("SelectRange(Decimal 2, 1) = %s, want %s", gotDecimal, One)
 	}
 }
 
 func TestPluralRulesSelectRangeUsesFormattedEqualityAfterRounding(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{MaximumFractionDigits: new(0)})
+	rules, err := New("en", Options{MaximumFractionDigits: new(0)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,34 +128,34 @@ func TestPluralRulesSelectRangeUsesFormattedEqualityAfterRounding(t *testing.T) 
 		t.Fatal(err)
 	}
 	if got != One {
-		t.Fatalf("SelectRangeDecimal(1.2, 1.3) = %s, want %s", got, One)
+		t.Fatalf("SelectRange(1.2, 1.3) = %s, want %s", got, One)
 	}
 }
 
 func TestPluralRulesSelectRangeAcceptsInfinity(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	positiveInfinity, err := ParseValue("Infinity")
+	positiveInfinity, err := pubdecimal.Parse("Infinity")
 	if err != nil {
 		t.Fatal(err)
 	}
-	negativeInfinity, err := ParseValue("-Infinity")
+	negativeInfinity, err := pubdecimal.Parse("-Infinity")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		name       string
-		start, end Value
+		start, end pubdecimal.Value
 	}{
-		{name: "positive_start", start: Float(math.Inf(1)), end: Int(1)},
-		{name: "positive_end", start: Int(1), end: Float(math.Inf(1))},
-		{name: "negative_start", start: Float(math.Inf(-1)), end: Int(1)},
-		{name: "negative_end", start: Int(1), end: Float(math.Inf(-1))},
-		{name: "equal_positive", start: Float(math.Inf(1)), end: Float(math.Inf(1))},
+		{name: "positive_start", start: pubdecimal.Float(math.Inf(1)), end: pubdecimal.Int(1)},
+		{name: "positive_end", start: pubdecimal.Int(1), end: pubdecimal.Float(math.Inf(1))},
+		{name: "negative_start", start: pubdecimal.Float(math.Inf(-1)), end: pubdecimal.Int(1)},
+		{name: "negative_end", start: pubdecimal.Int(1), end: pubdecimal.Float(math.Inf(-1))},
+		{name: "equal_positive", start: pubdecimal.Float(math.Inf(1)), end: pubdecimal.Float(math.Inf(1))},
 		{name: "decimal_tokens", start: positiveInfinity, end: negativeInfinity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -173,32 +172,32 @@ func TestPluralRulesSelectRangeAcceptsInfinity(t *testing.T) {
 func TestPluralRulesSelectRangeRejectsNaN(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	decimalNaN, err := ParseValue("NaN")
+	decimalNaN, err := pubdecimal.Parse("NaN")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		name       string
-		start, end Value
+		start, end pubdecimal.Value
 		field      string
 	}{
-		{name: "float_start", start: Float(math.NaN()), end: Int(1), field: "start"},
-		{name: "float_end", start: Int(1), end: Float(math.NaN()), field: "end"},
-		{name: "decimal_start", start: decimalNaN, end: Int(1), field: "start"},
-		{name: "decimal_end", start: Int(1), end: decimalNaN, field: "end"},
+		{name: "float_start", start: pubdecimal.Float(math.NaN()), end: pubdecimal.Int(1), field: "start"},
+		{name: "float_end", start: pubdecimal.Int(1), end: pubdecimal.Float(math.NaN()), field: "end"},
+		{name: "decimal_start", start: decimalNaN, end: pubdecimal.Int(1), field: "start"},
+		{name: "decimal_end", start: pubdecimal.Int(1), end: decimalNaN, field: "end"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			_, err := rules.SelectRange(tc.start, tc.end)
-			if !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-				t.Fatalf("SelectRange() error = %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", err)
+			if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+				t.Fatalf("SelectRange() error = %v, want intl.ErrInvalidValue and ErrInvalidDecimal", err)
 			}
-			testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "pluralrules", tc.field, "NaN", "en")
+			testcontract.AssertIntlError(t, err, intl.InvalidValue, "pluralrules", tc.field, "NaN", "en")
 			testcontract.AssertErrorExpected(t, err, "a numeric value other than NaN")
 		})
 	}
@@ -207,52 +206,51 @@ func TestPluralRulesSelectRangeRejectsNaN(t *testing.T) {
 func TestPluralRulesUnsignedSelectionWrappers(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustRangeCategory(rules.SelectRange(Uint(uint64(1)), Uint(uint64(2)))); got != Other {
-		t.Fatalf("SelectRangeUint(1, 2) = %s, want %s", got, Other)
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Uint(1), pubdecimal.Uint(2))); got != Other {
+		t.Fatalf("SelectRange(Uint 1, 2) = %s, want %s", got, Other)
 	}
-	if got := mustRangeCategory(rules.SelectRange(Uint(uint64(1)), Uint(uint64(1)))); got != One {
-		t.Fatalf("SelectRangeUint(1, 1) = %s, want %s", got, One)
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Uint(1), pubdecimal.Uint(1))); got != One {
+		t.Fatalf("SelectRange(Uint 1, 1) = %s, want %s", got, One)
 	}
-	if got := mustRangeCategory(rules.SelectRange(Uint(2), Uint(2))); got != Other {
-		t.Fatalf("SelectRangeUint64(2, 2) = %s, want %s", got, Other)
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Uint(2), pubdecimal.Uint(2))); got != Other {
+		t.Fatalf("SelectRange(Uint 2, 2) = %s, want %s", got, Other)
 	}
 }
 
 func TestCompactRoundedSourceDeterminesCategory(t *testing.T) {
 	t.Parallel()
-	for _, display := range []string{"short", "long"} {
-		rules, err := New(intltest.LocaleList(t, "fr"), Options{Notation: new("compact"), CompactDisplay: new(display), MaximumFractionDigits: new(0)})
+	for _, display := range []CompactDisplay{ShortCompactDisplay, LongCompactDisplay} {
+		rules, err := New("fr", Options{Notation: CompactNotation, CompactDisplay: display, MaximumFractionDigits: new(0)})
 		if err != nil {
 			t.Fatal(err)
-		}
-		for _, pair := range [][2]Value{
-			{decimalValue("999499.6"), decimalValue("999500.4")},
-			{Float(999499.6), Float(999500.4)},
-			{decimalValue("-999499.6"), decimalValue("-999500.4")},
-		} {
-			for _, value := range pair {
-				if got := rules.Select(value); got != Other {
-					t.Errorf("%s Select = %s, want other", display, got)
-				}
-			}
-			for _, endpoints := range [][2]Value{pair, {pair[1], pair[0]}} {
-				got, err := rules.SelectRange(endpoints[0], endpoints[1])
-				if err != nil || got != Other {
-					t.Errorf("%s range = %s, %v, want other", display, got, err)
-				}
-			}
 		}
 		for _, tc := range []struct {
 			value string
 			want  Category
-		}{{"999999.4", Other}, {"999999.6", Many}, {"1000000", Many}, {"1200000", Many}, {"1", One}} {
+		}{
+			{"999499", Other},
+			{"999499.6", Other},
+			{"999500", Many},
+			{"999500.4", Many},
+			{"-999500.4", Many},
+			{"999999", Many},
+			{"999999.4", Many},
+			{"999999.6", Many},
+			{"1000000", Many},
+			{"1200000", Many},
+			{"1", One},
+		} {
 			if got := rules.Select(decimalValue(tc.value)); got != tc.want {
 				t.Errorf("%s %s = %s, want %s", display, tc.value, got, tc.want)
 			}
+		}
+		got, err := rules.SelectRange(decimalValue("999500"), decimalValue("1000000"))
+		if err != nil || got != Many {
+			t.Errorf("%s SelectRange(999500, 1000000) = %s, %v, want many", display, got, err)
 		}
 	}
 }

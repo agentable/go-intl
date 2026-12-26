@@ -270,8 +270,9 @@ func validateProfilePayload(supported, profile []string) error {
 			return fmt.Errorf("payload %q has no generated kernel index", locale)
 		}
 	}
+	matcher := localematcher.NewMatcher(supported, nil)
 	for _, locale := range profile {
-		if localematcher.BestAvailableLocale(supported, locale) == "" {
+		if matcher.Match([]string{locale}, "", localematcher.AlgorithmLookup).Locale == "" {
 			return fmt.Errorf("cannot support profile locale %q through ECMA-402 lookup", locale)
 		}
 	}

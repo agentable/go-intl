@@ -1,7 +1,6 @@
 // Package listformat implements the ECMA-402 Intl.ListFormat constructor.
 //
-//	locales, _ := locale.ParseList("en-US")
-//	format, _ := listformat.New(locales, listformat.Options{})
+//	format, _ := listformat.New("en-US", listformat.Options{})
 //	out := format.Format([]string{"apples", "bananas"})
 //	_ = out
 //

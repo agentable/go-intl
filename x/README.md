@@ -25,7 +25,7 @@ if matched, ok := matcher.Match(requested); ok {
 ```
 
 Import `locale` and `x/localematcher` from `github.com/agentable/go-intl`.
-`Options{}` selects best fit; use `Algorithm: gointl.String("lookup")` for
+`Options{}` selects best fit; use `Algorithm: intl.Lookup` for
 lookup. Available locales containing Unicode `u` extensions are rejected.
 Matching returns only a canonical locale from your available set. It adds no
 parent resources or aliases to that set, drops requested Unicode extensions,

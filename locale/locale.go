@@ -41,6 +41,16 @@ func Parse(s string) (Locale, error) {
 	}, nil
 }
 
+// MustParse parses a BCP 47 language tag and panics on invalid input.
+// Use it only for known-good static constants or initialization.
+func MustParse(s string) Locale {
+	loc, err := Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
+
 func New(tag string, opts Options) (Locale, error) {
 	loc, err := Parse(tag)
 	if err != nil {

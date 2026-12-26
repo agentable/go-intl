@@ -37,7 +37,7 @@ func TestRenderLeafCLDRFilesOwnsLocaleKernelFiles(t *testing.T) {
 		}
 	}
 	for name, wants := range map[string][]string{
-		"locale/data.go":     {"//go:embed data.bin", "_data", "_localeBlob", "_maximizeBlob", "_numberingBlob"},
+		"locale/data.go":     {"//go:embed data.bin", "_localeBlob", "_likelyBareTable", "_likelyCompoundTable", "_numberingBlob"},
 		"locale/manifest.go": {"var dataManifest = DataManifest", `Generator: "tools/gen-cldr"`, `Name: "VERSION"`},
 	} {
 		assertSourceContainsAll(t, name, byName[name], wants...)

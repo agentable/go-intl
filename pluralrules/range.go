@@ -3,6 +3,7 @@ package pluralrules
 import (
 	"bytes"
 
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/cldr/plural"
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
@@ -10,27 +11,29 @@ import (
 )
 
 // SelectRange returns the plural category for a numeric range.
-func (f *PluralRules) SelectRange(start, end Value) (Category, error) {
-	startNumeric := start.numeric
-	endNumeric := end.numeric
+func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error) {
 	if f.integerOperands {
-		switch {
-		case startNumeric.Kind == ecma402.NumericValueInt64 && endNumeric.Kind == ecma402.NumericValueInt64:
-			startCategory := selectInteger(startNumeric.Int64, f.rule)
-			if ecma402.Int64Magnitude(startNumeric.Int64) == ecma402.Int64Magnitude(endNumeric.Int64) {
-				return startCategory, nil
+		if si, ok1 := start.Int64(); ok1 {
+			if ei, ok2 := end.Int64(); ok2 {
+				startCategory := selectInteger(si, f.rule)
+				if decimal.Int64Magnitude(si) == decimal.Int64Magnitude(ei) {
+					return startCategory, nil
+				}
+				return f.selectRangeCategories(startCategory, selectInteger(ei, f.rule)), nil
 			}
-			return f.selectRangeCategories(startCategory, selectInteger(endNumeric.Int64, f.rule)), nil
-		case startNumeric.Kind == ecma402.NumericValueUint64 && endNumeric.Kind == ecma402.NumericValueUint64:
-			startCategory := selectUnsignedInteger(startNumeric.Uint64, f.rule)
-			if startNumeric.Uint64 == endNumeric.Uint64 {
-				return startCategory, nil
+		}
+		if su, ok1 := start.Uint64(); ok1 {
+			if eu, ok2 := end.Uint64(); ok2 {
+				startCategory := selectUnsignedInteger(su, f.rule)
+				if su == eu {
+					return startCategory, nil
+				}
+				return f.selectRangeCategories(startCategory, selectUnsignedInteger(eu, f.rule)), nil
 			}
-			return f.selectRangeCategories(startCategory, selectUnsignedInteger(endNumeric.Uint64, f.rule)), nil
 		}
 	}
-	startDecimal := startNumeric.ToDecimal()
-	endDecimal := endNumeric.ToDecimal()
+	startDecimal := toInternalDecimal(start)
+	endDecimal := toInternalDecimal(end)
 	if startDecimal.IsNaN() {
 		return Other, invalidRangeValue("start", startDecimal.String(), f.resolved.Locale.String(), decimal.ErrInvalidDecimal)
 	}

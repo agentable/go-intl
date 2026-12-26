@@ -4,14 +4,11 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestDateTimeConformanceObservations(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runDateTimeConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	// Node 26.10.0, en, Gregorian year-only UTC observations.
@@ -61,7 +58,7 @@ func TestDateTimeConformanceObservations(t *testing.T) {
 			if f.Input == nil {
 				f.Input = jsontext.Value(`"1970-01-01T00:00:00Z"`)
 			}
-			testcontract.AssertFixtureRunner(t, "datetimeformat", "TestDateTimeConformanceObservations", f, tc.failure)
+			testcontract.AssertFixture(t, "datetimeformat", f, runDateTimeConformanceFixture, tc.failure)
 		})
 	}
 }

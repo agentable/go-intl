@@ -2,16 +2,19 @@ package relativetimeformat
 
 import "github.com/agentable/go-intl/locale"
 
-type LocaleMatcher string
+// Style selects the verbosity of relative time units.
 type Style string
+
+// Numeric controls whether literal words like "yesterday" are used.
 type Numeric string
+
+// Unit identifies a relative time unit.
 type Unit string
+
+// PartType identifies a formatted relative-time partition.
 type PartType string
 
 const (
-	LookupLocaleMatcher  LocaleMatcher = "lookup"
-	BestFitLocaleMatcher LocaleMatcher = "best fit"
-
 	LongStyle   Style = "long"
 	ShortStyle  Style = "short"
 	NarrowStyle Style = "narrow"
@@ -28,11 +31,6 @@ const (
 	Quarter Unit = "quarter"
 	Year    Unit = "year"
 
-	// PartType values emitted by Format/FormatToParts.
-	// ECMA-402 §17.5.6 PartitionRelativeTimePattern produces literal parts
-	// for the pattern, and embeds NumberFormat partition records for the value.
-	// RelativeTimeFormat's embedded NumberFormat uses Style="decimal" with no
-	// Notation, so only the number-style-neutral part types can appear.
 	PartLiteral   PartType = "literal"
 	PartInteger   PartType = "integer"
 	PartGroup     PartType = "group"
@@ -44,6 +42,7 @@ const (
 	PartNaN       PartType = "nan"
 )
 
+// ResolvedOptions reports the resolved configuration of a [RelativeTimeFormat].
 type ResolvedOptions struct {
 	Locale          locale.Locale `json:"locale"`
 	Style           Style         `json:"style"`
@@ -51,6 +50,7 @@ type ResolvedOptions struct {
 	NumberingSystem string        `json:"numberingSystem"`
 }
 
+// ResolvedOptions returns the resolved configuration of f.
 func (f *RelativeTimeFormat) ResolvedOptions() ResolvedOptions {
 	return f.resolved
 }

@@ -4,13 +4,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestNewWithOptions(t *testing.T) {
 	t.Parallel()
 
-	loc, err := New("ja", Options{Calendar: new("japanese"), HourCycle: new("h23")})
+	loc, err := New("ja", Options{Calendar: "japanese", HourCycle: "h23"})
 	if err != nil {
 		t.Fatalf("New err = %v", err)
 	}
@@ -49,18 +49,18 @@ func TestUnicodeTypeAliasesAreCanonicalizedByKey(t *testing.T) {
 func TestUnicodeTypeAliasDoesNotMakeMalformedInputValid(t *testing.T) {
 	t.Parallel()
 
-	if _, err := Parse("en-u-ca-gregorian"); !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("Parse(en-u-ca-gregorian) error = %v, want intlerr.ErrInvalidValue", err)
+	if _, err := Parse("en-u-ca-gregorian"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("Parse(en-u-ca-gregorian) error = %v, want intl.ErrInvalidValue", err)
 	}
-	if _, err := New("en", Options{Calendar: new("gregorian")}); !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New(calendar=gregorian) error = %v, want intlerr.ErrInvalidOption", err)
+	if _, err := New("en", Options{Calendar: "gregorian"}); !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("New(calendar=gregorian) error = %v, want intl.ErrInvalidOption", err)
 	}
 }
 
 func TestNewOptionsOverrideTagExtensions(t *testing.T) {
 	t.Parallel()
 
-	loc, err := New("en-US-u-ca-buddhist-hc-h12", Options{Calendar: new("gregory"), HourCycle: new("h23")})
+	loc, err := New("en-US-u-ca-buddhist-hc-h12", Options{Calendar: "gregory", HourCycle: "h23"})
 	if err != nil {
 		t.Fatalf("New err = %v", err)
 	}
@@ -73,9 +73,9 @@ func TestNewLanguageIdentifierOptions(t *testing.T) {
 	t.Parallel()
 
 	loc, err := New("en-US-pinyin-u-nu-arab", Options{
-		Language: new("ZH"),
-		Script:   new("hANS"),
-		Region:   new("cn"),
+		Language: "ZH",
+		Script:   "hANS",
+		Region:   "cn",
 	})
 	if err != nil {
 		t.Fatalf("New language options err = %v", err)
@@ -92,9 +92,9 @@ func TestNewLanguageIdentifierOptionsPreserveExtensions(t *testing.T) {
 	t.Parallel()
 
 	loc, err := New("de-1901-t-en-u-ca-gregory-x-private", Options{
-		Language: new("fr"),
-		Script:   new("Latn"),
-		Region:   new("CA"),
+		Language: "fr",
+		Script:   "Latn",
+		Region:   "CA",
 	})
 	if err != nil {
 		t.Fatalf("New language options error = %v", err)
@@ -123,13 +123,13 @@ func TestNewLanguageOptionsPreserveExplicitUnknownSubtags(t *testing.T) {
 		opts Options
 		want string
 	}{
-		{"en-Zzzz-ZZ", Options{Language: new("fr")}, "fr-Zzzz-ZZ"},
-		{"en-Zzzz-ZZ", Options{Script: new("Latn")}, "en-Latn-ZZ"},
-		{"en-Zzzz-ZZ", Options{Region: new("GB")}, "en-Zzzz-GB"},
-		{"en-Zzzz", Options{Region: new("GB")}, "en-Zzzz-GB"},
-		{"en-ZZ", Options{Script: new("Latn")}, "en-Latn-ZZ"},
-		{"en-Latn-US", Options{Script: new("Zzzz")}, "en-Zzzz-US"},
-		{"en-Latn-US", Options{Region: new("ZZ")}, "en-Latn-ZZ"},
+		{"en-Zzzz-ZZ", Options{Language: "fr"}, "fr-Zzzz-ZZ"},
+		{"en-Zzzz-ZZ", Options{Script: "Latn"}, "en-Latn-ZZ"},
+		{"en-Zzzz-ZZ", Options{Region: "GB"}, "en-Zzzz-GB"},
+		{"en-Zzzz", Options{Region: "GB"}, "en-Zzzz-GB"},
+		{"en-ZZ", Options{Script: "Latn"}, "en-Latn-ZZ"},
+		{"en-Latn-US", Options{Script: "Zzzz"}, "en-Zzzz-US"},
+		{"en-Latn-US", Options{Region: "ZZ"}, "en-Latn-ZZ"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			t.Parallel()
@@ -146,36 +146,15 @@ func TestNewLanguageOptionsPreserveExplicitUnknownSubtags(t *testing.T) {
 	}
 }
 
-func TestNewRejectsExplicitEmptyStringOptions(t *testing.T) {
+func TestNewTreatsEmptyStringOptionsAsOmitted(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name     string
-		opts     Options
-		expected string
-	}{
-		{name: "language", opts: Options{Language: new("")}, expected: localeLanguageExpected},
-		{name: "script", opts: Options{Script: new("")}, expected: localeScriptExpected},
-		{name: "region", opts: Options{Region: new("")}, expected: localeRegionExpected},
-		{name: "calendar", opts: Options{Calendar: new("")}, expected: localeUnicodeTypeExpected},
-		{name: "collation", opts: Options{Collation: new("")}, expected: localeUnicodeTypeExpected},
-		{name: "hourCycle", opts: Options{HourCycle: new("")}, expected: localeHourCycleExpected},
-		{name: "caseFirst", opts: Options{CaseFirst: new("")}, expected: localeCaseFirstExpected},
-		{name: "numberingSystem", opts: Options{NumberingSystem: new("")}, expected: localeUnicodeTypeExpected},
-		{name: "firstDayOfWeek", opts: Options{FirstDayOfWeek: new("")}, expected: localeFirstDayExpected},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, err := New("en", tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(empty %s) error = %v, want intlerr.ErrInvalidOption", tc.name, err)
-			}
-			detail := assertStructuredLocaleError(t, err, intlerr.InvalidOption)
-			if detail.Name != tc.name || detail.Value != "" || detail.Expected != tc.expected {
-				t.Fatalf("New(empty %s) error detail = %+v, want name=%q value empty expected %q", tc.name, detail, tc.name, tc.expected)
-			}
-		})
+	loc, err := New("en-US-u-ca-gregory-hc-h23", Options{})
+	if err != nil {
+		t.Fatalf("New(zero options) error = %v", err)
+	}
+	if got, want := loc.String(), "en-US-u-ca-gregory-hc-h23"; got != want {
+		t.Fatalf("New(zero options).String() = %q, want %q", got, want)
 	}
 }
 
@@ -183,11 +162,11 @@ func TestNewNormalizesRawOptionValuesDuringValidation(t *testing.T) {
 	t.Parallel()
 
 	loc, err := New("en", Options{
-		Calendar:        new("GREGORY"),
-		HourCycle:       new("h23"),
-		CaseFirst:       new("upper"),
-		NumberingSystem: new("ARAB"),
-		FirstDayOfWeek:  new("MON"),
+		Calendar:        "GREGORY",
+		HourCycle:       "h23",
+		CaseFirst:       "upper",
+		NumberingSystem: "ARAB",
+		FirstDayOfWeek:  "MON",
 	})
 	if err != nil {
 		t.Fatalf("New err = %v", err)
@@ -220,18 +199,18 @@ func TestNewRejectsUnicodeFoldedTypeOptions(t *testing.T) {
 		name string
 		opts Options
 	}{
-		{name: "calendar", opts: Options{Calendar: new(foldedASCII)}},
-		{name: "collation", opts: Options{Collation: new(foldedASCII)}},
-		{name: "numberingSystem", opts: Options{NumberingSystem: new(foldedASCII)}},
+		{name: "calendar", opts: Options{Calendar: foldedASCII}},
+		{name: "collation", opts: Options{Collation: foldedASCII}},
+		{name: "numberingSystem", opts: Options{NumberingSystem: foldedASCII}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			_, err := New("en", tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(%s) error = %v, want intlerr.ErrInvalidOption", tc.name, err)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(%s) error = %v, want intl.ErrInvalidOption", tc.name, err)
 			}
-			detail := assertStructuredLocaleError(t, err, intlerr.InvalidOption)
+			detail := assertStructuredLocaleError(t, err, intl.InvalidOption)
 			if detail.Name != tc.name || detail.Value != foldedASCII || detail.Expected != localeUnicodeTypeExpected {
 				t.Fatalf("New(%s) error detail = %+v, want name=%q value=%q expected %q",
 					tc.name, detail, tc.name, foldedASCII, localeUnicodeTypeExpected)
@@ -250,18 +229,18 @@ func TestNewRejectsNonASCIIEnumOptions(t *testing.T) {
 		value    string
 		expected string
 	}{
-		{name: "hourCycle", opts: Options{HourCycle: new(foldedASCII + "23")}, value: foldedASCII + "23", expected: localeHourCycleExpected},
-		{name: "caseFirst", opts: Options{CaseFirst: new(foldedASCII + "upper")}, value: foldedASCII + "upper", expected: localeCaseFirstExpected},
-		{name: "firstDayOfWeek", opts: Options{FirstDayOfWeek: new(foldedASCII + "mon")}, value: foldedASCII + "mon", expected: localeFirstDayExpected},
+		{name: "hourCycle", opts: Options{HourCycle: foldedASCII + "23"}, value: foldedASCII + "23", expected: localeHourCycleExpected},
+		{name: "caseFirst", opts: Options{CaseFirst: foldedASCII + "upper"}, value: foldedASCII + "upper", expected: localeCaseFirstExpected},
+		{name: "firstDayOfWeek", opts: Options{FirstDayOfWeek: foldedASCII + "mon"}, value: foldedASCII + "mon", expected: localeFirstDayExpected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			_, err := New("en", tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(%s) error = %v, want intlerr.ErrInvalidOption", tc.name, err)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(%s) error = %v, want intl.ErrInvalidOption", tc.name, err)
 			}
-			detail := assertStructuredLocaleError(t, err, intlerr.InvalidOption)
+			detail := assertStructuredLocaleError(t, err, intl.InvalidOption)
 			if detail.Name != tc.name || detail.Value != tc.value || detail.Expected != tc.expected {
 				t.Fatalf("New(%s) error detail = %+v, want name=%q value=%q expected %q",
 					tc.name, detail, tc.name, tc.value, tc.expected)
@@ -273,9 +252,9 @@ func TestNewRejectsNonASCIIEnumOptions(t *testing.T) {
 func TestLocaleNewRejectsInvalidOption(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("en", Options{HourCycle: new("h25")})
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New err = %v, want intlerr.ErrInvalidOption", err)
+	_, err := New("en", Options{HourCycle: "h25"})
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("New err = %v, want intl.ErrInvalidOption", err)
 	}
 }
 
@@ -299,7 +278,7 @@ func TestNewCanonicalizesNumericFirstDayOfWeek(t *testing.T) {
 		t.Run(tc.value, func(t *testing.T) {
 			t.Parallel()
 
-			loc, err := New("en-US", Options{FirstDayOfWeek: new(tc.value)})
+			loc, err := New("en-US", Options{FirstDayOfWeek: tc.value})
 			if err != nil {
 				t.Fatalf("New err = %v", err)
 			}
@@ -383,7 +362,7 @@ func TestTextMarshaling(t *testing.T) {
 func TestNewPreservesExistingVariantsWhenLanguageOptionsChange(t *testing.T) {
 	t.Parallel()
 
-	loc, err := New("de-1901", Options{Region: new("AT")})
+	loc, err := New("de-1901", Options{Region: "AT"})
 	if err != nil {
 		t.Fatalf("New err = %v", err)
 	}
@@ -400,8 +379,8 @@ func TestUnmarshalTextRejectsInvalidLocale(t *testing.T) {
 	t.Parallel()
 
 	var loc Locale
-	if err := loc.UnmarshalText([]byte("")); !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("UnmarshalText(empty) error = %v, want intlerr.ErrInvalidValue", err)
+	if err := loc.UnmarshalText([]byte("")); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("UnmarshalText(empty) error = %v, want intl.ErrInvalidValue", err)
 	}
 }
 
@@ -414,20 +393,20 @@ func TestNewValidatesOnlyExplicitUnicodeOptions(t *testing.T) {
 		bad       bool
 	}{
 		{name: "unknown tag", tag: "en-u-hc-h25-kf-middle", want: "en-u-hc-h25-kf-middle"},
-		{name: "override unknown", tag: "en-u-hc-h25", opts: Options{HourCycle: new("h23")}, want: "en-u-hc-h23"},
-		{name: "hour casing", tag: "en", opts: Options{HourCycle: new("H23")}, bad: true},
-		{name: "case first casing", tag: "en", opts: Options{CaseFirst: new("UPPER")}, bad: true},
-		{name: "unknown weekday", tag: "en-US", opts: Options{FirstDayOfWeek: new("funday")}, want: "en-US-u-fw-funday"},
-		{name: "weekday compound type", tag: "en", opts: Options{FirstDayOfWeek: new("foo-bar")}, want: "en-u-fw-foo-bar"},
-		{name: "weekday malformed", tag: "en", opts: Options{FirstDayOfWeek: new("foo_b ar")}, bad: true},
+		{name: "override unknown", tag: "en-u-hc-h25", opts: Options{HourCycle: "h23"}, want: "en-u-hc-h23"},
+		{name: "hour casing", tag: "en", opts: Options{HourCycle: "H23"}, bad: true},
+		{name: "case first casing", tag: "en", opts: Options{CaseFirst: "UPPER"}, bad: true},
+		{name: "unknown weekday", tag: "en-US", opts: Options{FirstDayOfWeek: "funday"}, want: "en-US-u-fw-funday"},
+		{name: "weekday compound type", tag: "en", opts: Options{FirstDayOfWeek: "foo-bar"}, want: "en-u-fw-foo-bar"},
+		{name: "weekday malformed", tag: "en", opts: Options{FirstDayOfWeek: "foo_b ar"}, bad: true},
 		{name: "empty presence", tag: "en-u-ca", want: "en-u-ca"},
-		{name: "true option", tag: "en", opts: Options{Calendar: new("true")}, want: "en-u-ca"},
+		{name: "true option", tag: "en", opts: Options{Calendar: "true"}, want: "en-u-ca"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			loc, err := New(tc.tag, tc.opts)
 			if tc.bad {
-				if !errors.Is(err, intlerr.ErrInvalidOption) {
+				if !errors.Is(err, intl.ErrInvalidOption) {
 					t.Fatalf("error = %v, want invalid option", err)
 				}
 				return
@@ -464,10 +443,10 @@ func TestUnicodeKeyGrammar(t *testing.T) {
 						t.Fatalf("%s(%q): %v", name, tc.tag, err)
 					}
 				} else {
-					if !errors.Is(err, intlerr.ErrInvalidValue) {
+					if !errors.Is(err, intl.ErrInvalidValue) {
 						t.Fatalf("%s(%q) error = %v, want invalid value", name, tc.tag, err)
 					}
-					detail := assertStructuredLocaleError(t, err, intlerr.InvalidValue)
+					detail := assertStructuredLocaleError(t, err, intl.InvalidValue)
 					if detail.Value != tc.tag {
 						t.Fatalf("error value = %q, want %q", detail.Value, tc.tag)
 					}
@@ -483,19 +462,17 @@ func TestVariantsOption(t *testing.T) {
 		{"1996", "1996"}, {"FONIPA", "fonipa"}, {"foobar", "foobar"}, {"1996-fonipa", "1996-fonipa"},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
-			input := tc.value
-			loc, err := New("de-1901-t-en-u-nu-latn-x-private", Options{Variants: &input})
+			loc, err := New("de-1901-t-en-u-nu-latn-x-private", Options{Variants: tc.value})
 			if err != nil {
 				t.Fatal(err)
 			}
-			input = "invalid-change"
 			if want := "de-" + tc.want + "-t-en-u-nu-latn-x-private"; loc.String() != want {
 				t.Fatalf("got %s, want %s", loc, want)
 			}
 		})
 	}
-	for _, value := range []string{"", "abcd", "1996-1996", "POSIX-posix", "1996-", "1996-u-ca-gregory"} {
-		if _, err := New("de", Options{Variants: &value}); !errors.Is(err, intlerr.ErrInvalidOption) {
+	for _, value := range []string{"abcd", "1996-1996", "POSIX-posix", "1996-", "1996-u-ca-gregory"} {
+		if _, err := New("de", Options{Variants: value}); !errors.Is(err, intl.ErrInvalidOption) {
 			t.Errorf("Variants(%q): %v", value, err)
 		}
 	}

@@ -46,6 +46,7 @@ type compiledLanguageMatchRule struct {
 type compiledDistanceRules struct {
 	regionMasks    map[string]uint64
 	langExact      map[langPair]int
+	langNeighbors  map[string][]string
 	langFallback   []compiledLanguageMatchRule
 	langDefault    int
 	scriptExact    map[langScriptPair]int
@@ -54,6 +55,18 @@ type compiledDistanceRules struct {
 	regionByLang   map[langPair][]compiledLanguageMatchRule
 	regionFallback []compiledLanguageMatchRule
 	regionDefault  int
+}
+
+const (
+	paradigmLangBit uint8 = 1 << iota
+	paradigmLangScriptBit
+	paradigmFullBit
+)
+
+type localeDistanceMeta struct {
+	lsr          languageScriptRegion
+	paradigmBits uint8
+	regionMask   uint64
 }
 
 type compiledLanguageMatchingProfile struct {
@@ -109,6 +122,7 @@ func compileDistanceRules(profile *languageMatchingProfile) *compiledDistanceRul
 	out := &compiledDistanceRules{
 		regionMasks:   regionMasks,
 		langExact:     make(map[langPair]int, len(profile.rules)),
+		langNeighbors: make(map[string][]string, len(profile.rules)),
 		langDefault:   math.MaxInt / 4,
 		scriptExact:   make(map[langScriptPair]int, 64),
 		scriptDefault: math.MaxInt / 4,
@@ -139,11 +153,17 @@ func compileDistanceRules(profile *languageMatchingProfile) *compiledDistanceRul
 				k := langPair{rule.desired.language, rule.supported.language}
 				if _, exists := out.langExact[k]; !exists {
 					out.langExact[k] = rule.distance
+					if k.desired != k.supported {
+						out.langNeighbors[k.desired] = append(out.langNeighbors[k.desired], k.supported)
+					}
 				}
 				if !rule.oneWay {
 					rev := langPair{rule.supported.language, rule.desired.language}
 					if _, exists := out.langExact[rev]; !exists {
 						out.langExact[rev] = rule.distance
+						if rev.desired != rev.supported {
+							out.langNeighbors[rev.desired] = append(out.langNeighbors[rev.desired], rev.supported)
+						}
 					}
 				}
 			} else {
@@ -205,30 +225,54 @@ func compileDistanceRules(profile *languageMatchingProfile) *compiledDistanceRul
 	return out
 }
 
+func (p compiledLanguageMatchingProfile) metaFor(lsr languageScriptRegion) localeDistanceMeta {
+	var bits uint8
+	if p.paradigms[languageScriptRegion{language: lsr.language}] {
+		bits |= paradigmLangBit
+	}
+	if p.paradigms[languageScriptRegion{language: lsr.language, script: lsr.script}] {
+		bits |= paradigmLangScriptBit
+	}
+	if p.paradigms[lsr] {
+		bits |= paradigmFullBit
+	}
+	return localeDistanceMeta{
+		lsr:          lsr,
+		paradigmBits: bits,
+		regionMask:   p.rules.regionMasks[lsr.region],
+	}
+}
+
 func (p compiledLanguageMatchingProfile) distance(desired, supported languageScriptRegion) int {
 	if desired == supported {
 		return 0
 	}
+	return p.distanceMeta(p.metaFor(desired), p.metaFor(supported))
+}
+
+func (p compiledLanguageMatchingProfile) distanceMeta(desired, supported localeDistanceMeta) int {
+	if desired.lsr == supported.lsr {
+		return 0
+	}
 	r := p.rules
 	distance := 0
-	if desired.language != supported.language {
-		d := r.langDistance(desired.language, supported.language)
-		if p.paradigms[languageScriptRegion{language: desired.language}] != p.paradigms[languageScriptRegion{language: supported.language}] {
+	if desired.lsr.language != supported.lsr.language {
+		d := r.langDistance(desired.lsr.language, supported.lsr.language)
+		if (desired.paradigmBits^supported.paradigmBits)&paradigmLangBit != 0 {
 			d--
 		}
 		distance += d
 	}
-	if desired.script != supported.script {
-		d := r.scriptDistance(desired.language, desired.script, supported.language, supported.script)
-		if p.paradigms[languageScriptRegion{language: desired.language, script: desired.script}] !=
-			p.paradigms[languageScriptRegion{language: supported.language, script: supported.script}] {
+	if desired.lsr.script != supported.lsr.script {
+		d := r.scriptDistance(desired.lsr.language, desired.lsr.script, supported.lsr.language, supported.lsr.script)
+		if (desired.paradigmBits^supported.paradigmBits)&paradigmLangScriptBit != 0 {
 			d--
 		}
 		distance += d
 	}
-	if desired.region != supported.region {
-		d := r.regionDistance(desired, supported)
-		if p.paradigms[desired] != p.paradigms[supported] {
+	if desired.lsr.region != supported.lsr.region {
+		d := r.regionDistanceWithMasks(desired.lsr, desired.regionMask, supported.lsr, supported.regionMask)
+		if (desired.paradigmBits^supported.paradigmBits)&paradigmFullBit != 0 {
 			d--
 		}
 		distance += d
@@ -270,10 +314,8 @@ func (r *compiledDistanceRules) scriptDistance(dLang, dScript, sLang, sScript st
 	return r.scriptDefault
 }
 
-func (r *compiledDistanceRules) regionDistance(desired, supported languageScriptRegion) int {
+func (r *compiledDistanceRules) regionDistanceWithMasks(desired languageScriptRegion, dMask uint64, supported languageScriptRegion, sMask uint64) int {
 	if rules := r.regionByLang[langPair{desired.language, supported.language}]; len(rules) > 0 {
-		dMask := r.regionMasks[desired.region]
-		sMask := r.regionMasks[supported.region]
 		for i := range rules {
 			rule := &rules[i]
 			if matchesRegionPattern(desired, dMask, &rule.desired) && matchesRegionPattern(supported, sMask, &rule.supported) {
@@ -285,8 +327,6 @@ func (r *compiledDistanceRules) regionDistance(desired, supported languageScript
 		}
 	}
 	if len(r.regionFallback) > 0 {
-		dMask := r.regionMasks[desired.region]
-		sMask := r.regionMasks[supported.region]
 		for i := range r.regionFallback {
 			rule := &r.regionFallback[i]
 			if matchesRegionPattern(desired, dMask, &rule.desired) && matchesRegionPattern(supported, sMask, &rule.supported) {

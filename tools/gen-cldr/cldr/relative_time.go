@@ -64,7 +64,7 @@ func loadRelativeTimeFields(root string, locales []string) (map[string]RelativeT
 
 func parseRelativeTimeFields(raw map[string]map[string]jsontext.Value) (RelativeTimeFields, error) {
 	out := make(RelativeTimeFields)
-	for _, key := range relativeTimeFieldKeys {
+	for _, key := range &relativeTimeFieldKeys {
 		rawField, ok := raw[key.cldr]
 		if !ok {
 			continue

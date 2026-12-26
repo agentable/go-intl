@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestParseUnicodeExtensions(t *testing.T) {
@@ -79,8 +79,8 @@ func TestParseRejectsNumericFirstDayOfWeekType(t *testing.T) {
 	t.Parallel()
 
 	_, err := Parse("en-US-u-fw-0")
-	if !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("Parse(en-US-u-fw-0) error = %v, want intlerr.ErrInvalidValue", err)
+	if !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("Parse(en-US-u-fw-0) error = %v, want intl.ErrInvalidValue", err)
 	}
 }
 
@@ -96,7 +96,7 @@ func TestParseUnicodeExtensionBaseNameExcludesExtension(t *testing.T) {
 func TestNewOptionsOverrideKnownUnicodeExtensionOnly(t *testing.T) {
 	t.Parallel()
 
-	loc, err := New("en-US-u-foo-ca-buddhist-zz-abc", Options{Calendar: new("gregory")})
+	loc, err := New("en-US-u-foo-ca-buddhist-zz-abc", Options{Calendar: "gregory"})
 	if err != nil {
 		t.Fatalf("New err = %v", err)
 	}
@@ -109,7 +109,7 @@ func TestNewOptionsPreserveUnknownUnicodeKeywordsWhileReplacingKnownKeywords(t *
 	t.Parallel()
 
 	loc, err := New("en-US-u-foo-ca-buddhist-kk-true-zz-abc", Options{
-		Calendar: new("gregory"),
+		Calendar: "gregory",
 		Numeric:  new(true),
 	})
 	if err != nil {
@@ -135,10 +135,10 @@ func TestParseInvalidUnicodeExtensions(t *testing.T) {
 		t.Run(tc.in, func(t *testing.T) {
 			t.Parallel()
 			_, err := Parse(tc.in)
-			if !errors.Is(err, intlerr.ErrInvalidValue) {
-				t.Fatalf("Parse(%q) err = %v, want intlerr.ErrInvalidValue", tc.in, err)
+			if !errors.Is(err, intl.ErrInvalidValue) {
+				t.Fatalf("Parse(%q) err = %v, want intl.ErrInvalidValue", tc.in, err)
 			}
-			detail := assertStructuredLocaleError(t, err, intlerr.InvalidValue)
+			detail := assertStructuredLocaleError(t, err, intl.InvalidValue)
 			if detail.Name != tc.name || detail.Value != tc.value || detail.Expected != tc.expected {
 				t.Fatalf("Parse(%q) error detail = %+v, want name=%q value=%q expected=%q", tc.in, detail, tc.name, tc.value, tc.expected)
 			}
@@ -182,7 +182,7 @@ func TestUnknownWeekdayUsesRegionPreference(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := parseLocaleForTest("en-US")
-	if got, want := loc.GetWeekInfo().FirstDay, base.GetWeekInfo().FirstDay; got != want {
+	if got, want := loc.WeekInfo().FirstDay, base.WeekInfo().FirstDay; got != want {
 		t.Fatalf("firstDay = %v, want %v", got, want)
 	}
 }
@@ -193,7 +193,7 @@ func TestEmptyUnicodeTypesHavePresentCandidateLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, got := range map[string][]string{"calendars": loc.GetCalendars(), "collations": loc.GetCollations(), "hourCycles": loc.GetHourCycles(), "numberingSystems": loc.GetNumberingSystems()} {
+	for name, got := range map[string][]string{"calendars": loc.Calendars(), "collations": loc.Collations(), "hourCycles": loc.HourCycles(), "numberingSystems": loc.NumberingSystems()} {
 		if len(got) != 1 || got[0] != "" {
 			t.Errorf("%s = %q, want one empty type", name, got)
 		}

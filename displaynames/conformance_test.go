@@ -1,16 +1,14 @@
 package displaynames
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
@@ -19,14 +17,14 @@ func TestUnifiedConformanceFixtures(t *testing.T) {
 	conformance.RunFixtures(t, ".", runDisplayNamesConformanceFixture)
 }
 
-func runDisplayNamesConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runDisplayNamesConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	if fixture.ExpectedParts != nil || fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil {
 		t.Fatal("unsupported displaynames observation")
 	}
 	if fixture.ErrorCode != "" {
-		if fixture.Expected != nil || fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil || fixture.ErrorCode == "invalidOption" && fixture.ExpectedResolved != nil {
+		if fixture.Expected != nil || fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil || fixture.ErrorCode == "invalid_option" && fixture.ExpectedResolved != nil {
 			t.Fatal("unsupported displaynames observation")
 		}
 	}
@@ -34,8 +32,9 @@ func runDisplayNamesConformanceFixture(t *testing.T, fixture conformance.Fixture
 		if fixture.Expected != nil || fixture.ExpectedOK != nil || fixture.ExpectedResolved != nil {
 			t.Fatal("unsupported displaynames observation")
 		}
+		_, opts := conformanceDisplayNamesOptions(t, fixture)
 		testcontract.AssertSupportedLocalesOfFixture(t, fixture, intltest.LocaleListJSON, func(locales locale.List) (locale.List, error) {
-			return SupportedLocalesOf(locales, conformanceDisplayNamesOptions(t, fixture))
+			return SupportedLocalesOf(locales, opts.LocaleMatcher)
 		}, func(code string) error { return conformanceDisplayNamesConstructorError(t, code) })
 		return
 	}
@@ -46,9 +45,10 @@ func runDisplayNamesConformanceFixture(t *testing.T, fixture conformance.Fixture
 		t.Fatal("unsupported displaynames observation")
 	}
 
-	format, err := New(locale.List{intltest.Locale(t, fixture.Locale)}, conformanceDisplayNamesOptions(t, fixture))
-	if fixture.ErrorCode == "invalidOption" {
-		testcontract.AssertErrorCode(t, "New()", err, fixture.ErrorCode, func(code string) error {
+	typ, opts := conformanceDisplayNamesOptions(t, fixture)
+	format, err := NewForLocales(locale.List{intltest.Locale(t, fixture.Locale)}, typ, opts)
+	if fixture.ErrorCode == "invalid_option" {
+		testcontract.AssertErrorCode(t, "NewForLocales()", err, fixture.ErrorCode, func(code string) error {
 			return conformanceDisplayNamesConstructorError(t, code)
 		})
 		return
@@ -83,35 +83,21 @@ func runDisplayNamesConformanceFixture(t *testing.T, fixture conformance.Fixture
 	}
 }
 
-func TestConformanceDisplayNamesOptionsPreserveExplicitEmptyString(t *testing.T) {
-	t.Parallel()
-
-	_, err := New(intltest.LocaleList(t, "en"), conformanceDisplayNamesOptions(t, conformance.Fixture{
-		Options: jsontext.Value(`{"type":"language","style":""}`),
-	}))
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want %v", err, intlerr.ErrInvalidOption)
-	}
-	testcontract.AssertOptionError(t, err, "displaynames", intlerr.InvalidOption, "style", "", "en")
-	testcontract.AssertOptionExpected(t, err, `one of "long", "short", "narrow"`)
-}
-
-func conformanceDisplayNamesOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformanceDisplayNamesOptions(t testing.TB, fixture conformance.Fixture) (Type, Options) {
 	t.Helper()
 
 	var options struct {
-		LocaleMatcher   *string `json:"localeMatcher"`
-		Type            *string `json:"type"`
-		Style           *string `json:"style"`
-		Fallback        *string `json:"fallback"`
-		LanguageDisplay *string `json:"languageDisplay"`
+		LocaleMatcher   intl.LocaleMatcher `json:"localeMatcher"`
+		Type            Type               `json:"type"`
+		Style           Style              `json:"style"`
+		Fallback        Fallback           `json:"fallback"`
+		LanguageDisplay LanguageDisplay    `json:"languageDisplay"`
 	}
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)
 	}
-	return Options{
+	return options.Type, Options{
 		LocaleMatcher:   options.LocaleMatcher,
-		Type:            options.Type,
 		Style:           options.Style,
 		Fallback:        options.Fallback,
 		LanguageDisplay: options.LanguageDisplay,
@@ -121,11 +107,11 @@ func conformanceDisplayNamesOptions(t *testing.T, fixture conformance.Fixture) O
 func conformanceDisplayNamesConstructorError(t testing.TB, code string) error {
 	t.Helper()
 
-	return testcontract.IntlErrorCode(t, "displaynames constructor", code, "invalidOption")
+	return testcontract.IntlErrorCode(t, "displaynames constructor", code, "invalid_option")
 }
 
 func conformanceDisplayNamesOfError(t testing.TB, code string) error {
 	t.Helper()
 
-	return testcontract.IntlErrorCode(t, "displaynames Of", code, "invalidCode")
+	return testcontract.IntlErrorCode(t, "displaynames Of", code, "invalid_value")
 }

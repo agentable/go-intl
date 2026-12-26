@@ -2,16 +2,15 @@ package durationformat_test
 
 import (
 	"fmt"
+	"time"
 
-	gointl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/durationformat"
-	"github.com/agentable/go-intl/locale"
 )
 
 // Example demonstrates Intl.DurationFormat.prototype.format from ECMA-402.
 func Example() {
-	format, err := durationformat.New(mustLocaleList("en"), durationformat.Options{
-		Style: gointl.String(durationformat.DigitalStyle),
+	format, err := durationformat.New("en", durationformat.Options{
+		Style: durationformat.DigitalStyle,
 	})
 	if err != nil {
 		panic(err)
@@ -34,8 +33,8 @@ func Example() {
 
 // Example_options demonstrates Intl.DurationFormat constructor options from ECMA-402.
 func Example_options() {
-	format, err := durationformat.New(mustLocaleList("en"), durationformat.Options{
-		Style: gointl.String(durationformat.LongStyle),
+	format, err := durationformat.New("en", durationformat.Options{
+		Style: durationformat.LongStyle,
 	})
 	if err != nil {
 		panic(err)
@@ -55,10 +54,30 @@ func Example_options() {
 	// 1 hour, 2 minutes
 }
 
+// ExampleFromStd demonstrates converting a standard library time.Duration.
+func ExampleFromStd() {
+	format, err := durationformat.New("en", durationformat.Options{
+		Style: durationformat.LongStyle,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	out, err := format.Format(durationformat.FromStd(90*time.Minute + 5*time.Second))
+	if err != nil {
+		panic(err)
+	}
+
+	fmt.Println(out)
+
+	// Output:
+	// 1 hour, 30 minutes, 5 seconds
+}
+
 // ExampleDurationFormat_FormatToParts demonstrates Intl.DurationFormat.prototype.formatToParts from ECMA-402.
 func ExampleDurationFormat_FormatToParts() {
-	format, err := durationformat.New(mustLocaleList("en"), durationformat.Options{
-		Style: gointl.String(durationformat.DigitalStyle),
+	format, err := durationformat.New("en", durationformat.Options{
+		Style: durationformat.DigitalStyle,
 	})
 	if err != nil {
 		panic(err)
@@ -82,31 +101,4 @@ func ExampleDurationFormat_FormatToParts() {
 	// integer="02" unit="minute"
 	// literal=":" unit=""
 	// integer="03" unit="second"
-}
-
-func ExampleDurationFormat_Format_wideNumber() {
-	format, err := durationformat.New(mustLocaleList("en"), durationformat.Options{
-		Style: gointl.String(durationformat.DigitalStyle),
-	})
-	if err != nil {
-		panic(err)
-	}
-
-	out, err := format.Format(durationformat.Duration{Nanoseconds: 1e20})
-	if err != nil {
-		panic(err)
-	}
-
-	fmt.Println(out)
-
-	// Output:
-	// 0:00:100000000000
-}
-
-func mustLocaleList(tags ...string) locale.List {
-	locales, err := locale.ParseList(tags...)
-	if err != nil {
-		panic(err)
-	}
-	return locales
 }

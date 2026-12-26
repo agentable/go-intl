@@ -4,14 +4,11 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestDisplayNamesResolvedSnapshots(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runDisplayNamesConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	// ECMA-402 DisplayNames resolvedOptions table; Node 26.10.0 witness.
@@ -38,7 +35,7 @@ func TestDisplayNamesResolvedSnapshots(t *testing.T) {
 				Input:   jsontext.Value(`"US"`), Expected: new("United States"),
 				ExpectedResolved: jsontext.Value(tc.want),
 			}
-			testcontract.AssertFixtureRunner(t, "displaynames", "TestDisplayNamesResolvedSnapshots", f, tc.failure)
+			testcontract.AssertFixture(t, "displaynames", f, runDisplayNamesConformanceFixture, tc.failure)
 		})
 	}
 }

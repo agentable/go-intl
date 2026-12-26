@@ -1,6 +1,7 @@
 package durationformat
 
 import (
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/ecma402"
 )
 
@@ -38,37 +39,37 @@ var (
 )
 
 type Options struct {
-	LocaleMatcher       *string
-	NumberingSystem     *string
-	Style               *string
-	Years               *string
-	YearsDisplay        *string
-	Months              *string
-	MonthsDisplay       *string
-	Weeks               *string
-	WeeksDisplay        *string
-	Days                *string
-	DaysDisplay         *string
-	Hours               *string
-	HoursDisplay        *string
-	Minutes             *string
-	MinutesDisplay      *string
-	Seconds             *string
-	SecondsDisplay      *string
-	Milliseconds        *string
-	MillisecondsDisplay *string
-	Microseconds        *string
-	MicrosecondsDisplay *string
-	Nanoseconds         *string
-	NanosecondsDisplay  *string
-	FractionalDigits    *int
+	LocaleMatcher       intl.LocaleMatcher
+	NumberingSystem     string
+	Style               Style
+	Years               UnitStyle
+	YearsDisplay        Display
+	Months              UnitStyle
+	MonthsDisplay       Display
+	Weeks               UnitStyle
+	WeeksDisplay        Display
+	Days                UnitStyle
+	DaysDisplay         Display
+	Hours               UnitStyle
+	HoursDisplay        Display
+	Minutes             UnitStyle
+	MinutesDisplay      Display
+	Seconds             UnitStyle
+	SecondsDisplay      Display
+	Milliseconds        UnitStyle
+	MillisecondsDisplay Display
+	Microseconds        UnitStyle
+	MicrosecondsDisplay Display
+	Nanoseconds         UnitStyle
+	NanosecondsDisplay  Display
+	// FractionalDigits is a pointer because explicit 0 (truncate all subsecond
+	// digits) differs from omitted (show up to 9 significant subsecond digits).
+	FractionalDigits *int
 }
 
 type config struct {
-	localeMatcher       string
-	hasLocaleMatcher    bool
+	localeMatcher       intl.LocaleMatcher
 	numberingSystem     string
-	hasNumberingSystem  bool
 	style               string
 	units               [unitCount]unitConfig
 	fractionalDigits    int
@@ -89,17 +90,24 @@ type resolvedUnitConfig struct {
 
 func defaultConfig() config {
 	return config{
-		localeMatcher: string(BestFitLocaleMatcher),
+		localeMatcher: intl.BestFit,
 		style:         string(ShortStyle),
 	}
 }
 
 func applyOptions(cfg *config, opts Options) {
-	ecma402.ApplyOptionInput(&cfg.localeMatcher, &cfg.hasLocaleMatcher, opts.LocaleMatcher)
-	ecma402.ApplyOptionInput(&cfg.numberingSystem, &cfg.hasNumberingSystem, opts.NumberingSystem)
-	ecma402.ApplyOption(&cfg.style, opts.Style)
+	if opts.LocaleMatcher != "" {
+		cfg.localeMatcher = opts.LocaleMatcher
+	}
+	cfg.numberingSystem = opts.NumberingSystem
+	if opts.Style != "" {
+		cfg.style = string(opts.Style)
+	}
 	cfg.units = optionUnitConfigs(opts)
-	ecma402.ApplyOptionInput(&cfg.fractionalDigits, &cfg.hasFractionalDigits, opts.FractionalDigits)
+	if opts.FractionalDigits != nil {
+		cfg.fractionalDigits = *opts.FractionalDigits
+		cfg.hasFractionalDigits = true
+	}
 }
 
 func optionUnitConfigs(opts Options) [unitCount]unitConfig {
@@ -117,43 +125,33 @@ func optionUnitConfigs(opts Options) [unitCount]unitConfig {
 	}
 }
 
-func optionUnitConfig(style, display *string) unitConfig {
-	var cfg unitConfig
-	ecma402.ApplyOptionInput(&cfg.style, &cfg.hasStyle, style)
-	ecma402.ApplyOptionInput(&cfg.display, &cfg.hasDisplay, display)
-	return cfg
+func optionUnitConfig(style UnitStyle, display Display) unitConfig {
+	return unitConfig{
+		style:      string(style),
+		hasStyle:   style != "",
+		display:    string(display),
+		hasDisplay: display != "",
+	}
 }
 
-func durationStyleOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("style", value, durationStyleValues[:]...)
-}
-
-func durationDisplayOption(name, value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption(name, value, durationDisplayValues[:]...)
-}
-
-func durationUnitStyleOption(name, value string, set durationUnitStyleSet) ecma402.StringOption {
+func durationUnitStyleValues(set durationUnitStyleSet) []string {
 	switch set {
 	case durationDateUnitStyleSet:
-		return ecma402.RequiredStringOption(name, value, durationDateUnitStyleValues[:]...)
+		return durationDateUnitStyleValues[:]
 	case durationTimeUnitStyleSet:
-		return ecma402.RequiredStringOption(name, value, durationTimeUnitStyleValues[:]...)
+		return durationTimeUnitStyleValues[:]
 	case durationSubsecondUnitStyleSet:
-		return ecma402.RequiredStringOption(name, value, durationSubsecondUnitStyleValues[:]...)
+		return durationSubsecondUnitStyleValues[:]
 	default:
-		return ecma402.RequiredStringOption(name, value)
+		return nil
 	}
 }
 
 func (cfg config) validateLocaleOptions(locName string) error {
-	if err := ecma402.ValidateStringOptions(
-		durationFormatOwner,
-		locName,
-		ecma402.LocaleMatcherOptionInput(cfg.localeMatcher, cfg.hasLocaleMatcher),
-	); err != nil {
+	if err := ecma402.ValidateLocaleMatcher(durationFormatOwner, locName, cfg.localeMatcher); err != nil {
 		return err
 	}
-	return ecma402.ValidateUnicodeTypeOptionInput(durationFormatOwner, "numberingSystem", cfg.numberingSystem, locName, cfg.hasNumberingSystem)
+	return ecma402.ValidateUnicodeTypeOption(durationFormatOwner, "numberingSystem", cfg.numberingSystem, locName)
 }
 
 func resolveUnitOptions(cfg config, locName string) ([unitCount]resolvedUnitConfig, error) {
@@ -170,25 +168,6 @@ func resolveUnitOptions(cfg config, locName string) ([unitCount]resolvedUnitConf
 		}
 	}
 	return out, nil
-}
-
-// ResolveUnitStyle validates a single DurationFormat unit's options at their
-// observation point and returns the resolved style to pass to the next time
-// unit. Pass an empty previous style before hours and an empty base style for
-// the default ShortStyle. Empty style and display values are omitted options.
-// The unit uses its plural option name, such as "minutes".
-func ResolveUnitStyle(base Style, unit string, style UnitStyle, display Display, previous UnitStyle) (UnitStyle, error) {
-	if base == "" {
-		base = ShortStyle
-	}
-	for _, spec := range &durationUnitSpecs {
-		if spec.unit == unit {
-			cfg := unitConfig{style: string(style), hasStyle: style != "", display: string(display), hasDisplay: display != ""}
-			resolved, err := getDurationUnitOptions(spec, cfg, base, previous, "")
-			return resolved.style, err
-		}
-	}
-	return "", invalidDurationUnitOption(unit, unit, "a DurationFormat unit option", "")
 }
 
 func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle Style, prevStyle UnitStyle, loc string) (resolvedUnitConfig, error) {
@@ -211,7 +190,7 @@ func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle St
 			displayDefault = AutoDisplay
 		}
 	}
-	if err := ecma402.ValidateStringOptions(durationFormatOwner, loc, durationUnitStyleOption(spec.unit, string(style), spec.styleSet)); err != nil {
+	if err := ecma402.ValidateStringOption(durationFormatOwner, loc, spec.unit, string(style), true, durationUnitStyleValues(spec.styleSet)); err != nil {
 		return resolvedUnitConfig{}, err
 	}
 	if style == NumericUnitStyle && spec.fractional {
@@ -222,11 +201,7 @@ func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle St
 	if !unit.hasDisplay {
 		display = displayDefault
 	}
-	if err := ecma402.ValidateStringOptions(
-		durationFormatOwner,
-		loc,
-		durationDisplayOption(spec.unit+"Display", string(display)),
-	); err != nil {
+	if err := ecma402.ValidateStringOption(durationFormatOwner, loc, spec.unit+"Display", string(display), true, durationDisplayValues[:]); err != nil {
 		return resolvedUnitConfig{}, err
 	}
 	if err := validateDurationUnitStyle(spec.unit, style, display, prevStyle, loc); err != nil {

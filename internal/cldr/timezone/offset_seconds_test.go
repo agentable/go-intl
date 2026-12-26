@@ -4,7 +4,7 @@ import "testing"
 
 func offsetPattern(hourFormat string, offsetMs int64, long bool, numberingSystem string) string {
 	var buf [32]byte
-	out, empty := appendOffsetPattern(buf[:0], hourFormat, offsetMs, long, numberingSystem)
+	out, empty := appendOffsetPattern(buf[:0], hourFormat, offsetMs, long, !long, numberingSystem)
 	if empty {
 		return ""
 	}

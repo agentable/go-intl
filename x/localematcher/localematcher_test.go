@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	gointl "github.com/agentable/go-intl"
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/locale"
 	"github.com/agentable/go-intl/x/localematcher"
@@ -12,7 +12,7 @@ import (
 
 func TestMatcherLookupRequiresAvailableResource(t *testing.T) {
 	t.Parallel()
-	matcher, err := localematcher.New(intltest.LocaleList(t, "de-DE"), localematcher.Options{Algorithm: gointl.String("lookup")})
+	matcher, err := localematcher.New(intltest.LocaleList(t, "de-DE"), localematcher.Options{Algorithm: intl.Lookup})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestMatcherLookupRequiresAvailableResource(t *testing.T) {
 
 func TestMatcherLookupContinuesAfterUnavailableParent(t *testing.T) {
 	t.Parallel()
-	matcher, err := localematcher.New(intltest.LocaleList(t, "de-DE", "en"), localematcher.Options{Algorithm: gointl.String("lookup")})
+	matcher, err := localematcher.New(intltest.LocaleList(t, "de-DE", "en"), localematcher.Options{Algorithm: intl.Lookup})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,16 +41,15 @@ func TestNewValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		tags      []string
-		algorithm *string
+		algorithm intl.LocaleMatcher
 		want      error
 		field     string
 	}{
-		{"unknown algorithm", []string{"en"}, gointl.String("invalid"), gointl.ErrInvalidOption, "algorithm"},
-		{"explicit empty algorithm", []string{"en"}, gointl.String(""), gointl.ErrInvalidOption, "algorithm"},
-		{"algorithm casing", []string{"en"}, gointl.String("LOOKUP"), gointl.ErrInvalidOption, "algorithm"},
-		{"available keyword", []string{"en-u-ca-gregory"}, nil, gointl.ErrInvalidValue, "availableLocales"},
-		{"available attribute", []string{"en-u-foobar"}, nil, gointl.ErrInvalidValue, "availableLocales"},
-		{"available wins evaluation order", []string{"en-u-nu-latn"}, gointl.String("invalid"), gointl.ErrInvalidValue, "availableLocales"},
+		{"unknown algorithm", []string{"en"}, intl.LocaleMatcher("invalid"), intl.ErrInvalidOption, "algorithm"},
+		{"algorithm casing", []string{"en"}, intl.LocaleMatcher("LOOKUP"), intl.ErrInvalidOption, "algorithm"},
+		{"available keyword", []string{"en-u-ca-gregory"}, "", intl.ErrInvalidValue, "availableLocales"},
+		{"available attribute", []string{"en-u-foobar"}, "", intl.ErrInvalidValue, "availableLocales"},
+		{"available wins evaluation order", []string{"en-u-nu-latn"}, intl.LocaleMatcher("invalid"), intl.ErrInvalidValue, "availableLocales"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -58,7 +57,7 @@ func TestNewValidation(t *testing.T) {
 			if got != nil || !errors.Is(err, tc.want) {
 				t.Fatalf("New = (%v, %v), want nil, %v", got, err, tc.want)
 			}
-			detail, ok := errors.AsType[*gointl.Error](err)
+			detail, ok := errors.AsType[*intl.Error](err)
 			if !ok || detail.Owner != "localematcher" || detail.Name != tc.field {
 				t.Fatalf("error context = %#v", detail)
 			}
@@ -71,27 +70,27 @@ func TestMatcherMatch(t *testing.T) {
 	for _, tc := range []struct {
 		name                 string
 		available, requested []string
-		algorithm            *string
+		algorithm            intl.LocaleMatcher
 		want                 string
 	}{
-		{"proposal example", []string{"fr", "en"}, []string{"fr-XX", "en"}, nil, "fr"},
-		{"traditional Chinese", []string{"en", "zh-Hans", "zh-Hant", "ja"}, []string{"zh-HK"}, nil, "zh-Hant"},
-		{"simplified Chinese", []string{"en", "zh-Hans", "zh-Hant", "ja"}, []string{"zh-SG"}, nil, "zh-Hans"},
-		{"best fit returns actual resource", []string{"zh-Hant"}, []string{"zh-TW"}, nil, "zh-Hant"},
-		{"lookup does not add alias", []string{"zh-Hant-HK"}, []string{"zh-HK"}, gointl.String("lookup"), ""},
-		{"lookup does not add parent", []string{"zh-Hans"}, []string{"zh-SG"}, gointl.String("lookup"), ""},
-		{"lookup actual parent", []string{"de"}, []string{"de-AT"}, gointl.String("lookup"), "de"},
-		{"lookup strips unicode extension", []string{"en-US"}, []string{"en-US-u-ca-buddhist"}, gointl.String("lookup"), "en-US"},
-		{"best fit strips unicode extension", []string{"en-US"}, []string{"en-US-u-nu-thai"}, nil, "en-US"},
-		{"canonical case", []string{"EN-us"}, []string{"en-us"}, gointl.String("lookup"), "en-US"},
-		{"canonical aliases", []string{"he"}, []string{"iw"}, gointl.String("lookup"), "he"},
-		{"duplicate available", []string{"en-US", "EN-us"}, []string{"en-US"}, nil, "en-US"},
-		{"empty available", nil, []string{"en"}, nil, ""},
-		{"empty requested", []string{"en"}, nil, nil, ""},
-		{"distant language", []string{"en", "zh-Hant", "ja"}, []string{"ko"}, nil, ""},
-		{"well formed unknown locale", []string{"qaa-Qaaa-ZZ"}, []string{"qaa-Qaaa-ZZ"}, nil, "qaa-Qaaa-ZZ"},
-		{"private use containing u", []string{"en-x-u-ca-gregory"}, []string{"en-x-u-ca-gregory"}, gointl.String("lookup"), "en-x-u-ca-gregory"},
-		{"und differs from no match", []string{"und"}, []string{"und"}, gointl.String("lookup"), "und"},
+		{"proposal example", []string{"fr", "en"}, []string{"fr-XX", "en"}, "", "fr"},
+		{"traditional Chinese", []string{"en", "zh-Hans", "zh-Hant", "ja"}, []string{"zh-HK"}, "", "zh-Hant"},
+		{"simplified Chinese", []string{"en", "zh-Hans", "zh-Hant", "ja"}, []string{"zh-SG"}, "", "zh-Hans"},
+		{"best fit returns actual resource", []string{"zh-Hant"}, []string{"zh-TW"}, "", "zh-Hant"},
+		{"lookup does not add alias", []string{"zh-Hant-HK"}, []string{"zh-HK"}, intl.Lookup, ""},
+		{"lookup does not add parent", []string{"zh-Hans"}, []string{"zh-SG"}, intl.Lookup, ""},
+		{"lookup actual parent", []string{"de"}, []string{"de-AT"}, intl.Lookup, "de"},
+		{"lookup strips unicode extension", []string{"en-US"}, []string{"en-US-u-ca-buddhist"}, intl.Lookup, "en-US"},
+		{"best fit strips unicode extension", []string{"en-US"}, []string{"en-US-u-nu-thai"}, "", "en-US"},
+		{"canonical case", []string{"EN-us"}, []string{"en-us"}, intl.Lookup, "en-US"},
+		{"canonical aliases", []string{"he"}, []string{"iw"}, intl.Lookup, "he"},
+		{"duplicate available", []string{"en-US", "EN-us"}, []string{"en-US"}, "", "en-US"},
+		{"empty available", nil, []string{"en"}, "", ""},
+		{"empty requested", []string{"en"}, nil, "", ""},
+		{"distant language", []string{"en", "zh-Hant", "ja"}, []string{"ko"}, "", ""},
+		{"well formed unknown locale", []string{"qaa-Qaaa-ZZ"}, []string{"qaa-Qaaa-ZZ"}, "", "qaa-Qaaa-ZZ"},
+		{"private use containing u", []string{"en-x-u-ca-gregory"}, []string{"en-x-u-ca-gregory"}, intl.Lookup, "en-x-u-ca-gregory"},
+		{"und differs from no match", []string{"und"}, []string{"und"}, intl.Lookup, "und"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -110,15 +109,13 @@ func TestMatcherMatch(t *testing.T) {
 func TestMatcherSnapshotsInputs(t *testing.T) {
 	t.Parallel()
 	available := intltest.LocaleList(t, "de-DE")
-	algorithm := "lookup"
-	matcher, err := localematcher.New(available, localematcher.Options{Algorithm: &algorithm})
+	matcher, err := localematcher.New(available, localematcher.Options{Algorithm: intl.Lookup})
 	if err != nil {
 		t.Fatal(err)
 	}
 	available[0] = intltest.LocaleList(t, "en")[0]
-	algorithm = "best fit"
 	if got, ok := matcher.Match(intltest.LocaleList(t, "de-AT")); ok {
-		t.Fatalf("changed algorithm: %s", got.String())
+		t.Fatalf("changed available: %s", got.String())
 	}
 	if got, ok := matcher.Match(intltest.LocaleList(t, "de-DE")); !ok || got.String() != "de-DE" {
 		t.Fatalf("changed available: (%s,%v)", got.String(), ok)

@@ -43,28 +43,29 @@ func run(ctx context.Context, root string) error {
 	return os.RemoveAll(stage)
 }
 
-// generate writes only to the candidate tree. Each generator validates its inputs.
+// generate writes only to the candidate tree. The unified generator validates its inputs.
 func generate(ctx context.Context, root, stage, plurals string) error {
-	cldr := filepath.Join(root, "tools", "gen-cldr")
-	commands := [][]string{
-		{"-C", cldr, "run", ".", "-cldr-dir", filepath.Join(cldr, ".cldr-json", "node_modules"),
-			"-out", filepath.Join(stage, "internal", "cldr"), "-version-file", filepath.Join(root, "internal", "cldr", "VERSION"),
-			"-profile", filepath.Join(root, "tools", "locale-profile.json"),
-			"-localeid-out", filepath.Join(stage, "internal", "localeid", "unicode_alias_data.go"),
-			"-localematcher-out", filepath.Join(stage, "internal", "localematcher", "profile_data.go"),
-			"-tzdata-lock", filepath.Join(cldr, "tzdata.json"), "-timezone-out", filepath.Join(stage, "internal", "tz", "registry_data.go")},
-		{"-C", filepath.Join(root, "tools", "gen-plural-rules"), "run", ".", "-plurals", plurals,
-			"-ranges", filepath.Join(cldr, ".cldr-json", "node_modules", "cldr-core", "supplemental", "pluralRanges.json"),
-			"-out", filepath.Join(stage, "internal", "cldr", "plural"), "-profile", filepath.Join(root, "tools", "locale-profile.json")},
+	toolsDir := filepath.Join(root, "tools")
+	cldr := filepath.Join(toolsDir, "gen-cldr")
+	args := []string{
+		"-C", toolsDir, "run", "./gen-cldr",
+		"-cldr-dir", filepath.Join(cldr, ".cldr-json", "node_modules"),
+		"-out", filepath.Join(stage, "internal", "cldr"),
+		"-version-file", filepath.Join(root, "internal", "cldr", "VERSION"),
+		"-profile", filepath.Join(toolsDir, "locale-profile.json"),
+		"-localeid-out", filepath.Join(stage, "internal", "localeid", "unicode_alias_data.go"),
+		"-localematcher-out", filepath.Join(stage, "internal", "localematcher", "profile_data.go"),
+		"-tzdata-lock", filepath.Join(cldr, "tzdata.json"),
+		"-timezone-out", filepath.Join(stage, "internal", "tz", "registry", "registry_data.go"),
+		"-plural-out", filepath.Join(stage, "internal", "cldr", "plural"),
+		"-plurals-file", plurals,
 	}
-	for _, args := range commands {
-		// Arguments are repository-owned generator commands; no shell is used.
-		cmd := exec.CommandContext(ctx, "go", args...) // #nosec G204
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("%s: %w", args[1], err)
-		}
+	// Arguments are repository-owned generator commands; no shell is used.
+	cmd := exec.CommandContext(ctx, "go", args...) // #nosec G204
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("gen-cldr: %w", err)
 	}
 	return nil
 }

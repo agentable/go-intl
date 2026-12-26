@@ -1,7 +1,7 @@
 package datetimeformat
 
 import (
-	"strconv"
+	"errors"
 	"sync"
 	"time"
 
@@ -15,8 +15,12 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
+// DateTimeFormat formats locale-sensitive dates, times, and intervals.
+// It is safe for concurrent use.
 type DateTimeFormat struct {
 	resolved          ResolvedOptions
+	hasHour12Resolved bool
+	hour12Resolved    bool
 	cldrLoc           cldrdate.Locale
 	gregorian         *cldrdate.Gregorian
 	patterns          *patternData
@@ -36,11 +40,21 @@ var dateLocaleMatcher = sync.OnceValue(func() *localematcher.Matcher {
 	return localematcher.NewMatcher(cldrdate.SupportedLocales(), cldrlocale.Maximize)
 })
 
-func New(locales locale.List, opts Options) (*DateTimeFormat, error) {
+// New constructs a DateTimeFormat for a single BCP 47 locale tag (or empty
+// string for the default locale).
+func New(tag string, opts Options) (*DateTimeFormat, error) {
+	locales, err := ecma402.ParseSingleLocale(tag)
+	if err != nil {
+		return nil, err
+	}
+	return NewForLocales(locales, opts)
+}
+
+// NewForLocales constructs a DateTimeFormat from a prioritized list of locales.
+func NewForLocales(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	validationLocale := ecma402.ValidationLocale(locales)
 	validationLocaleName := validationLocale.String()
-	cfg := defaultConfig()
-	applyOptions(&cfg, opts)
+	cfg := configFromOptions(opts)
 	if err := cfg.validateLocaleOptions(validationLocaleName); err != nil {
 		return nil, err
 	}
@@ -61,54 +75,60 @@ func New(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	numberingSystem := resolution.numberingSystem
 
 	resolved := ResolvedOptions{
-		Locale:          resolution.locale,
-		Calendar:        calendar,
-		NumberingSystem: numberingSystem,
-		TimeZone:        timeZone,
-		HourCycle:       resolvedStringOption[HourCycle](string(hourCycle)),
-		Hour12:          hour12,
-		Weekday:         resolvedStringOption[FieldStyle](cfg.weekday),
-		Era:             resolvedStringOption[FieldStyle](cfg.era),
-		Year:            resolvedStringOption[NumericStyle](cfg.year),
-		Month:           resolvedStringOption[MonthStyle](cfg.month),
-		Day:             resolvedStringOption[NumericStyle](cfg.day),
-		DayPeriod:       resolvedStringOption[FieldStyle](cfg.dayPeriod),
-		Hour:            resolvedStringOption[NumericStyle](cfg.hour),
-		Minute:          resolvedStringOption[NumericStyle](cfg.minute),
-		Second:          resolvedStringOption[NumericStyle](cfg.second),
-		TimeZoneName:    resolvedStringOption[TimeZoneName](cfg.timeZoneName),
-		DateStyle:       resolvedStringOption[Style](cfg.dateStyle),
-		TimeStyle:       resolvedStringOption[Style](cfg.timeStyle),
-	}
-	if cfg.hasFractionalSecondDigits {
-		resolved.FractionalSecondDigits = new(cfg.fractionalSecondDigits)
+		Locale:                 resolution.locale,
+		Calendar:               calendar,
+		NumberingSystem:        numberingSystem,
+		TimeZone:               timeZone,
+		HourCycle:              hourCycle,
+		Hour12:                 hour12,
+		Weekday:                cfg.weekday,
+		Era:                    cfg.era,
+		Year:                   cfg.year,
+		Month:                  cfg.month,
+		Day:                    cfg.day,
+		DayPeriod:              cfg.dayPeriod,
+		Hour:                   cfg.hour,
+		Minute:                 cfg.minute,
+		Second:                 cfg.second,
+		FractionalSecondDigits: cfg.fractionalSecondDigits,
+		TimeZoneName:           cfg.timeZoneName,
+		DateStyle:              cfg.dateStyle,
+		TimeStyle:              cfg.timeStyle,
 	}
 
 	uses24Hour := resolvedUses24HourTime(resolved)
-	pattern := selectPattern(patterns, FormatMatcher(cfg.formatMatcher), resolved, uses24Hour)
-	pattern.applyResolvedComponents(&resolved)
+	pat := selectPattern(patterns, cfg.formatMatcher, resolved, uses24Hour)
+	pat.applyResolvedComponents(&resolved)
 	uses24Hour = resolvedUses24HourTime(resolved)
-	pattern.compilePrograms()
+	pat.compilePrograms()
 	fractionalDecimal := ""
-	if resolved.FractionalSecondDigits != nil {
-		decimal := cldrnumber.Locale(cldrLoc).NumberSymbols(numberingSystem).Decimal
-		if decimal == "" {
+	if resolved.FractionalSecondDigits != 0 {
+		dec := cldrnumber.Locale(cldrLoc).NumberSymbols(numberingSystem).Decimal
+		if dec == "" {
 			return nil, ecma402.UnsupportedOptionErrorExpected(dateTimeFormatOwner, "numberingSystem", numberingSystem, resolution.locale.String(), "generated decimal symbols", nil)
 		}
-		fractionalDecimal = decimal
-		pattern.timeProgram.localizeFractionalSeparators(decimal)
+		fractionalDecimal = dec
+		pat.timeProgram.localizeFractionalSeparators(dec)
+	}
+	hasHour12Resolved := resolved.Hour12 != nil
+	hour12Resolved := false
+	if hasHour12Resolved {
+		hour12Resolved = *resolved.Hour12
+		resolved.Hour12 = nil
 	}
 	return &DateTimeFormat{
 		resolved:          resolved,
+		hasHour12Resolved: hasHour12Resolved,
+		hour12Resolved:    hour12Resolved,
 		cldrLoc:           cldrLoc,
 		gregorian:         patterns.gregorian,
 		patterns:          patterns,
-		formatMatcher:     FormatMatcher(cfg.formatMatcher),
+		formatMatcher:     cfg.formatMatcher,
 		fractionalDecimal: fractionalDecimal,
 		location:          location,
 		digits:            numbering.NewDigitMapper(numberingSystem),
 		uses24Hour:        uses24Hour,
-		pattern:           pattern,
+		pattern:           pat,
 	}, nil
 }
 
@@ -144,7 +164,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) loca
 		keys = dateExtensionKeysNoHC[:]
 	} else {
 		options[0] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyCalendar, Value: cfg.calendar}
-		options[1] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyHourCycle, Value: cfg.hourCycle}
+		options[1] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyHourCycle, Value: string(cfg.hourCycle)}
 		options[2] = ecma402.UnicodeExtensionOption{Key: ecma402.UnicodeExtensionKeyNumberingSystem, Value: cfg.numberingSystem}
 		optionSlice = options[:]
 		keys = dateExtensionKeysAll[:]
@@ -156,7 +176,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) loca
 		Matcher:               dateLocaleMatcher(),
 		RelevantExtensionKeys: keys,
 		OptionValues:          optionSlice,
-		LocaleData:            dateLocaleData{},
+		LocaleData:            cldrdate.DateLocaleData{},
 	})
 	cldrLoc := ecma402.ResolveDataLocale(resolution, cldrdate.ResolveLocale)
 	calendar := resolution.Extension(ecma402.UnicodeExtensionKeyCalendar)
@@ -177,7 +197,7 @@ func resolveLocale(locales locale.List, fallback locale.Locale, cfg config) loca
 }
 
 func resolveTimeZone(locName string, cfg config) (string, *time.Location, error) {
-	if !cfg.hasTimeZone {
+	if cfg.timeZone == "" {
 		timeZone, location, err := tz.Default()
 		if err != nil {
 			return "", nil, unsupportedTimeZone(timeZone, locName, err)
@@ -188,30 +208,26 @@ func resolveTimeZone(locName string, cfg config) (string, *time.Location, error)
 	if err != nil {
 		return "", nil, err
 	}
-	timeZone := location.String()
-	return timeZone, location, nil
-}
-
-// CanonicalTimeZone resolves an explicit DateTimeFormat time-zone option to
-// its primary IANA identifier or canonical UTC offset. It allows embedders
-// to validate the option before reading date and time components.
-func CanonicalTimeZone(value string) (string, error) {
-	location, err := resolveExplicitTimeZone(value, "")
-	if err != nil {
-		return "", err
-	}
-	return location.String(), nil
+	name := location.String()
+	return name, location, nil
 }
 
 func resolveExplicitTimeZone(value, locName string) (*time.Location, error) {
 	if value == "" {
-		return nil, unsupportedTimeZone(value, locName, nil)
+		return nil, invalidTimeZone(value, locName, nil)
 	}
 	location, err := tz.Resolve(value)
 	if err != nil {
+		if errors.Is(err, tz.ErrInvalidTimeZone) {
+			return nil, invalidTimeZone(value, locName, err)
+		}
 		return nil, unsupportedTimeZone(value, locName, err)
 	}
 	return location, nil
+}
+
+func invalidTimeZone(value, locName string, err error) error {
+	return ecma402.InvalidOptionErrorExpected(dateTimeFormatOwner, "timeZone", value, locName, timeZoneExpected, err)
 }
 
 func unsupportedTimeZone(value, locName string, err error) error {
@@ -229,9 +245,6 @@ func resolveHourCycle(cfg config, resolvedHourCycle, dataLocale string) (HourCyc
 	return hourCycle, hourCycleImpliesHour12(hourCycle)
 }
 
-// hourCycleImpliesHour12 maps an hour cycle to its implied hour12 value:
-// h11/h12 → true, h23/h24 → false, an unknown cycle → nil (no implication). It
-// is the single in-package hourCycle→hour12 derivation.
 func hourCycleImpliesHour12(hourCycle HourCycle) *bool {
 	switch hourCycle {
 	case H11HourCycle, H12HourCycle:
@@ -242,29 +255,25 @@ func hourCycleImpliesHour12(hourCycle HourCycle) *bool {
 	return nil
 }
 
-func (f *DateTimeFormat) Format(t time.Time) (string, error) {
-	t, err := normalizeInstant(t, "value")
-	if err != nil {
-		return "", err
-	}
-	_, local := gregoryTimeInLocation(t, f.location)
+// AppendFormat appends the formatted date/time for t to dst.
+func (f *DateTimeFormat) AppendFormat(dst []byte, t time.Time) []byte {
+	t = normalizeInstantInLocation(t, f.location)
+	local := gregoryLocalTimeMasked(t, f.pattern.fields)
+	return f.pattern.appendTo(f, dst, local)
+}
+
+// Format formats t as a localized date/time string.
+func (f *DateTimeFormat) Format(t time.Time) string {
 	var scratch [64]byte
-	return string(f.pattern.appendTo(f, scratch[:0], local)), nil
+	return string(f.AppendFormat(scratch[:0], t))
 }
 
 func withDefaultDateFields(c config) config {
-	if c.dateStyle != "" || c.timeStyle != "" || c.weekday != "" || c.year != "" || c.month != "" || c.day != "" || c.dayPeriod != "" || c.hour != "" || c.minute != "" || c.second != "" || c.hasFractionalSecondDigits {
+	if c.dateStyle != "" || c.timeStyle != "" || c.weekday != "" || c.year != "" || c.month != "" || c.day != "" || c.dayPeriod != "" || c.hour != "" || c.minute != "" || c.second != "" || c.fractionalSecondDigits != 0 {
 		return c
 	}
-	c.year = string(NumericFieldStyle)
-	c.month = string(NumericMonthStyle)
-	c.day = string(NumericFieldStyle)
+	c.year = NumericFieldStyle
+	c.month = NumericMonthStyle
+	c.day = NumericFieldStyle
 	return c
-}
-
-func twoDigit(value int) string {
-	if value < 10 {
-		return "0" + strconv.Itoa(value)
-	}
-	return strconv.Itoa(value)
 }

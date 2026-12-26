@@ -6,32 +6,13 @@ import (
 	"slices"
 )
 
-// blobEncoder accumulates a CLDR domain payload as raw bytes using the same wire
-// contract read by internal/cldr/codec. The encoder and decoder ship together;
-// the round-trip gate in tools/gen-cldr proves they stay in sync.
-//
-// Each primitive here has a decode counterpart:
-//
-//   - appendUvarint  <-> codec.Reader.Uvarint
-//   - appendDelta    <-> codec.DeltaReader.Next
-//   - appendStringRef <-> codec.Reader.StringRef
-//   - appendStringRefSlice <-> codec.Reader.StringRefSlice
-//   - appendStringRefMap   <-> codec.Reader.StringRefMap
-//   - appendStringRefKeyMap <-> codec.StringRefKeyMap
-//   - appendCountedSlice <-> codec.CountedSlice
-//   - appendLocaleDeltaRecords <-> codec.Uint16DeltaMap
-//   - appendUint32DeltaSlice <-> codec.Uint32DeltaSlice
-//   - appendZigzag   <-> codec.Reader.Zigzag
-//
-// A new primitive is added only when a domain blob requires it, never
-// speculatively.
+// blobEncoder accumulates a CLDR domain payload as raw bytes matching
+// internal/cldr/codec.
 type blobEncoder struct {
 	buf  []byte
-	prev uint64 // running previous value for the delta stream
+	prev uint64
 }
 
-// appendUvarint writes one unsigned LEB128 varint, the same wire form
-// codec.Reader.Uvarint reads.
 func (e *blobEncoder) appendUvarint(x uint64) {
 	for x >= 0x80 {
 		e.buf = append(e.buf, byte(x)|0x80)
@@ -40,12 +21,6 @@ func (e *blobEncoder) appendUvarint(x uint64) {
 	e.buf = append(e.buf, byte(x))
 }
 
-// appendDelta writes the gap from the previous delta value (the first gap is
-// measured from zero), reconstructed by codec.DeltaReader.Next. Values must be
-// supplied in non-decreasing order; a regressing value would wrap the unsigned
-// gap into garbage that decodes self-consistently but mis-keys every later
-// record (and silently breaks binary-searched blobs), so fail loudly at
-// generation time instead.
 func (e *blobEncoder) appendDelta(v uint64) error {
 	if v < e.prev {
 		return fmt.Errorf("delta stream regressed: key %d follows %d", v, e.prev)
@@ -55,48 +30,19 @@ func (e *blobEncoder) appendDelta(v uint64) error {
 	return nil
 }
 
-// appendZigzag writes one zigzag-encoded signed LEB128 varint, the wire form
-// codec.Reader.Zigzag reads. It maps a signed value to unsigned as
-// (v<<1)^(v>>63) so small-magnitude negatives stay compact.
 func (e *blobEncoder) appendZigzag(v int64) {
 	e.appendUvarint(uint64((v << 1) ^ (v >> 63)))
 }
 
-// resetDelta clears the running delta baseline so an encoder can carry several
-// independent delta streams in sequence.
 func (e *blobEncoder) resetDelta() {
 	e.prev = 0
 }
 
-// appendStringRef writes a (offset, length) pair into the domain _data table,
-// resolved by codec.Reader.StringRef against the same table.
-func (e *blobEncoder) appendStringRef(ref StringRef) {
-	e.appendUvarint(uint64(ref.start))
-	e.appendUvarint(uint64(ref.length))
-}
-
-// appendStringRefSlice writes a count-prefixed sequence of string references.
-func (e *blobEncoder) appendStringRefSlice(values []string, table *StringTable) {
-	e.appendUvarint(uint64(len(values)))
-	for _, value := range values {
-		e.appendStringRef(table.Add(value))
-	}
-}
-
-// appendStringRefMap writes a count-prefixed, key-sorted string-ref map.
-func (e *blobEncoder) appendStringRefMap(values map[string]string, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(value string) {
-		e.appendStringRef(table.Add(value))
-	})
-}
-
-// appendInlineString writes a length-prefixed UTF-8 string directly into the blob.
 func (e *blobEncoder) appendInlineString(s string) {
 	e.appendUvarint(uint64(len(s)))
 	e.buf = append(e.buf, s...)
 }
 
-// appendInlineStringSlice writes a count-prefixed sequence of inline strings.
 func (e *blobEncoder) appendInlineStringSlice(values []string) {
 	e.appendUvarint(uint64(len(values)))
 	for _, value := range values {
@@ -104,7 +50,6 @@ func (e *blobEncoder) appendInlineStringSlice(values []string) {
 	}
 }
 
-// appendInlineStringMap writes a count-prefixed, key-sorted map of inline strings.
 func (e *blobEncoder) appendInlineStringMap(values map[string]string) {
 	keys := slices.Sorted(maps.Keys(values))
 	e.appendUvarint(uint64(len(keys)))
@@ -114,8 +59,6 @@ func (e *blobEncoder) appendInlineStringMap(values map[string]string) {
 	}
 }
 
-// appendInlineStringKeyMap writes a count-prefixed, key-sorted map with inline
-// keys and caller-encoded values.
 func appendInlineStringKeyMap[V any](e *blobEncoder, values map[string]V, encode func(V)) {
 	keys := slices.Sorted(maps.Keys(values))
 	e.appendUvarint(uint64(len(keys)))
@@ -125,16 +68,12 @@ func appendInlineStringKeyMap[V any](e *blobEncoder, values map[string]V, encode
 	}
 }
 
-// appendIndexedStringMap writes a count-prefixed map whose sorted keys are
-// delta-coded indices into keyIndex and whose values are inline strings.
 func appendIndexedStringMap(e *blobEncoder, values map[string]string, keyIndex map[string]uint64) {
 	appendIndexedKeyMap(e, values, keyIndex, func(value string) {
 		e.appendInlineString(value)
 	})
 }
 
-// appendIndexedKeyMap writes a count-prefixed map whose sorted keys are
-// delta-coded indices into keyIndex and whose values are written by encode.
 func appendIndexedKeyMap[V any](e *blobEncoder, values map[string]V, keyIndex map[string]uint64, encode func(V)) {
 	keys := slices.Sorted(maps.Keys(values))
 	e.appendUvarint(uint64(len(keys)))
@@ -155,24 +94,30 @@ func keyIndexMap(sortedKeys []string) map[string]uint64 {
 	return m
 }
 
+type blobSpan struct {
+	start, length uint32
+}
+
 // appendDeduplicatedLocaleBlobs encodes one independent record per locale into
-// a shared data blob (deduplicating byte-identical locales) and writes the
-// sorted locale-delta index blob of (offset, length) spans.
+// a single uncompressed data blob (deduplicating byte-identical locales) and
+// writes the sorted locale-delta index blob of (offset, length) spans.
 func appendDeduplicatedLocaleBlobs(locales []string, localeIndex map[string]uint64, encodeOne func(e *blobEncoder, locale string)) (indexBytes, dataBytes []byte, err error) {
 	var index, data blobEncoder
-	seen := make(map[string]StringRef, len(locales))
+	seen := make(map[string]blobSpan, len(locales))
 	err = index.appendLocaleDeltaRecords(locales, localeIndex, func(locale string) {
 		var rec blobEncoder
 		encodeOne(&rec, locale)
 		raw := rec.bytes()
 		if ref, ok := seen[string(raw)]; ok {
-			index.appendStringRef(ref)
+			index.appendUvarint(uint64(ref.start))
+			index.appendUvarint(uint64(ref.length))
 			return
 		}
-		ref := StringRef{start: uint32(len(data.buf)), length: uint32(len(raw))}
+		ref := blobSpan{start: uint32(len(data.buf)), length: uint32(len(raw))}
 		data.buf = append(data.buf, raw...)
 		seen[string(raw)] = ref
-		index.appendStringRef(ref)
+		index.appendUvarint(uint64(ref.start))
+		index.appendUvarint(uint64(ref.length))
 	})
 	if err != nil {
 		return nil, nil, err
@@ -180,33 +125,6 @@ func appendDeduplicatedLocaleBlobs(locales []string, localeIndex map[string]uint
 	return index.bytes(), data.bytes(), nil
 }
 
-// appendDeduplicatedTagBlobs encodes one independent record per sorted tag into
-// a shared data blob (deduplicating byte-identical tags) and writes an inline
-// tag -> (offset, length) index blob.
-func appendDeduplicatedTagBlobs(tags []string, encodeOne func(e *blobEncoder, tag string)) (indexBytes, dataBytes []byte) {
-	var index, data blobEncoder
-	seen := make(map[string]StringRef, len(tags))
-	index.appendUvarint(uint64(len(tags)))
-	for _, tag := range tags {
-		var rec blobEncoder
-		encodeOne(&rec, tag)
-		raw := rec.bytes()
-		index.appendInlineString(tag)
-		if ref, ok := seen[string(raw)]; ok {
-			index.appendStringRef(ref)
-			continue
-		}
-		ref := StringRef{start: uint32(len(data.buf)), length: uint32(len(raw))}
-		data.buf = append(data.buf, raw...)
-		seen[string(raw)] = ref
-		index.appendStringRef(ref)
-	}
-	return index.bytes(), data.bytes()
-}
-
-// chunkTargetRawSize keeps each uncompressed chunk near raw-flate's sliding
-// window while packing multiple sibling locales together once keys are
-// delta-indexed.
 const chunkTargetRawSize = 48 * 1024
 
 type chunkSpan struct {
@@ -303,19 +221,6 @@ func appendChunkedTagBlobs(tags []string, encodeOne func(e *blobEncoder, tag str
 	return index.bytes(), chunksBytes, nil
 }
 
-// appendStringRefKeyMap writes a count-prefixed, key-sorted map whose keys are
-// string references and whose values are written by encode.
-func appendStringRefKeyMap[V any](e *blobEncoder, values map[string]V, table *StringTable, encode func(V)) {
-	keys := slices.Sorted(maps.Keys(values))
-	e.appendUvarint(uint64(len(keys)))
-	for _, key := range keys {
-		e.appendStringRef(table.Add(key))
-		encode(values[key])
-	}
-}
-
-// appendCountedSlice writes a count-prefixed sequence whose values are written by
-// encode.
 func appendCountedSlice[V any](e *blobEncoder, values []V, encode func(V)) {
 	e.appendUvarint(uint64(len(values)))
 	for _, value := range values {
@@ -333,9 +238,6 @@ type uintDeltaRecord[V any] struct {
 	key   uint64
 }
 
-// appendLocaleDeltaRecords writes a count-prefixed locale-index delta stream.
-// Callers provide the domain-owned locale set; this primitive owns kernel-index
-// lookup and appendUint64DeltaSlice owns ordering.
 func (e *blobEncoder) appendLocaleDeltaRecords(locales []string, localeIndex map[string]uint64, encode func(locale string)) error {
 	records := make([]localeDeltaRecord, len(locales))
 	for i, locale := range locales {
@@ -352,8 +254,6 @@ func (e *blobEncoder) appendLocaleDeltaRecords(locales []string, localeIndex map
 	})
 }
 
-// appendUint32DeltaSlice writes a count-prefixed sequence whose uint32 keys are
-// sorted, delta-coded in ascending order, and whose values are written by encode.
 func appendUint32DeltaSlice[V any](e *blobEncoder, values []V, key func(V) (uint32, error), encode func(V)) error {
 	return appendUint64DeltaSlice(e, values, func(value V) (uint64, error) {
 		k, err := key(value)
@@ -361,8 +261,6 @@ func appendUint32DeltaSlice[V any](e *blobEncoder, values []V, key func(V) (uint
 	}, encode)
 }
 
-// appendUint64DeltaSlice writes a count-prefixed sequence whose uint64 keys are
-// sorted, delta-coded in ascending order, and whose values are written by encode.
 func appendUint64DeltaSlice[V any](e *blobEncoder, values []V, key func(V) (uint64, error), encode func(V)) error {
 	records := make([]uintDeltaRecord[V], len(values))
 	for i, value := range values {
@@ -387,7 +285,6 @@ func appendUint64DeltaSlice[V any](e *blobEncoder, values []V, key func(V) (uint
 	return nil
 }
 
-// bytes returns the accumulated blob.
 func (e *blobEncoder) bytes() []byte {
 	return e.buf
 }

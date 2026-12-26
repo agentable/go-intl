@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/option"
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 )
 
 func TestPercentPatterns(t *testing.T) {
@@ -27,15 +27,15 @@ func TestPercentPatterns(t *testing.T) {
 	} {
 		t.Run(tc.locale+tc.text, func(t *testing.T) {
 			t.Parallel()
-			f, err := New(intltest.LocaleList(t, tc.locale), Options{Style: option.String("percent")})
+			f, err := New(tc.locale, Options{Style: PercentStyle})
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := f.FormatToParts(Float(tc.value))
+			got := f.FormatToParts(pubdecimal.Float(tc.value))
 			if !reflect.DeepEqual(got, tc.parts) {
 				t.Errorf("parts = %#v, want %#v", got, tc.parts)
 			}
-			if text := f.Format(Float(tc.value)); text != tc.text || text != partsText(got) {
+			if text := f.FormatFloat(tc.value); text != tc.text || text != partsText(got) {
 				t.Errorf("Format = %q, want %q", text, tc.text)
 			}
 		})
@@ -45,19 +45,20 @@ func TestPercentPatterns(t *testing.T) {
 func TestPercentPatternNotationAndSpecials(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		locale, notation string
-		value            float64
-		text             string
+		locale   string
+		notation Notation
+		value    float64
+		text     string
 	}{
-		{"fr", "standard", math.NaN(), "NaN\u00a0%"}, {"tr", "standard", math.Inf(-1), "-%∞"},
-		{"fr", "scientific", 12, "1E3\u00a0%"}, {"tr", "scientific", 12, "%1E3"},
-		{"fr", "compact", 120, "12\u00a0k\u00a0%"}, {"tr", "compact", 120, "%12\u00a0B"},
+		{"fr", StandardNotation, math.NaN(), "NaN\u00a0%"}, {"tr", StandardNotation, math.Inf(-1), "-%∞"},
+		{"fr", ScientificNotation, 12, "1E3\u00a0%"}, {"tr", ScientificNotation, 12, "%1E3"},
+		{"fr", CompactNotation, 120, "12\u00a0k\u00a0%"}, {"tr", CompactNotation, 120, "%12\u00a0B"},
 	} {
-		f, err := New(intltest.LocaleList(t, tc.locale), Options{Style: option.String("percent"), Notation: option.String(tc.notation)})
+		f, err := New(tc.locale, Options{Style: PercentStyle, Notation: tc.notation})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := f.Format(Float(tc.value)); got != tc.text {
+		if got := f.FormatFloat(tc.value); got != tc.text {
 			t.Errorf("%s %s = %q, want %q", tc.locale, tc.notation, got, tc.text)
 		}
 	}
@@ -69,21 +70,21 @@ func TestPercentRangePatternSources(t *testing.T) {
 		locale, text string
 		parts        []RangePart
 	}{
-		{"fr", "12–34\u00a0%", []RangePart{{PartInteger, "12", SourceStartRange}, {PartLiteral, "–", SourceShared}, {PartInteger, "34", SourceEndRange}, {PartLiteral, "\u00a0", SourceShared}, {PartPercentSign, "%", SourceShared}}},
-		{"tr", "%12 – %34", []RangePart{{PartPercentSign, "%", SourceStartRange}, {PartInteger, "12", SourceStartRange}, {PartLiteral, " – ", SourceShared}, {PartPercentSign, "%", SourceEndRange}, {PartInteger, "34", SourceEndRange}}},
+		{"fr", "12–34\u00a0%", []RangePart{{PartInteger, "12", intl.StartRange}, {PartLiteral, "–", intl.Shared}, {PartInteger, "34", intl.EndRange}, {PartLiteral, "\u00a0", intl.Shared}, {PartPercentSign, "%", intl.Shared}}},
+		{"tr", "%12 – %34", []RangePart{{PartPercentSign, "%", intl.StartRange}, {PartInteger, "12", intl.StartRange}, {PartLiteral, " – ", intl.Shared}, {PartPercentSign, "%", intl.EndRange}, {PartInteger, "34", intl.EndRange}}},
 	} {
-		f, err := New(intltest.LocaleList(t, tc.locale), Options{Style: option.String("percent")})
+		f, err := New(tc.locale, Options{Style: PercentStyle})
 		if err != nil {
 			t.Fatal(err)
 		}
-		parts, err := f.FormatRangeToParts(Float(.12), Float(.34))
+		parts, err := f.FormatRangeToParts(pubdecimal.Float(.12), pubdecimal.Float(.34))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(parts, tc.parts) {
 			t.Errorf("%s range parts = %#v, want %#v", tc.locale, parts, tc.parts)
 		}
-		text, err := f.FormatRange(Float(.12), Float(.34))
+		text, err := f.FormatRange(pubdecimal.Float(.12), pubdecimal.Float(.34))
 		if err != nil || text != tc.text || rangePartsText(parts) != text {
 			t.Errorf("%s range = %q, %v; want %q", tc.locale, text, err, tc.text)
 		}

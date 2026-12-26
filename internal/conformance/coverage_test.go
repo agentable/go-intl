@@ -1,0 +1,440 @@
+package conformance
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCoverageReportCountsFixturesAndDivergences(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	packageDir := filepath.Join(root, "numberformat")
+	writeCoverageFixtureFile(t, packageDir, "manual/basic.json", `[
+		{"id":"nf-manual","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
+	]`)
+	writeCoverageFixtureFile(t, packageDir, "formatjs/basic.json", `[
+		{"id":"nf-formatjs","source":"formatjs:packages/intl-numberformat/tests/basic.test.ts","locale":"en-US","options":{},"input":2,"expected":"2"}
+	]`)
+	writeCoverageFixtureFile(t, packageDir, "node/basic.json", `[
+		{"id":"nf-node","source":"node:v26.15.0:numberFormats","locale":"en-US","options":{},"input":3,"expected":"3"}
+	]`)
+	writeDivergenceFile(t, packageDir, "id: nf-formatjs\nsource: formatjs:packages/intl-numberformat/tests/basic.test.ts\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+
+	report, err := buildCoverageReport([]string{packageDir})
+	if err != nil {
+		t.Fatalf("buildCoverageReport() error = %v", err)
+	}
+	if report.Total.Fixtures != 3 || report.Total.Sources != 3 || report.Total.Manual != 1 || report.Total.FormatJS != 1 || report.Total.Node != 1 {
+		t.Fatalf("coverage totals = %+v, want one manual, formatjs, and node fixture", report.Total)
+	}
+	if report.Total.Divergences != 1 {
+		t.Fatalf("coverage audit totals = %+v, want one divergence", report.Total)
+	}
+	output := formatCoverageReport(report)
+	for _, want := range []string{"numberformat:", "fixtures=3", "divergences=1"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("formatCoverageReport() = %q, want %q", output, want)
+		}
+	}
+	wrapperOutput, err := CoverageReport([]string{packageDir})
+	if err != nil {
+		t.Fatalf("CoverageReport() error = %v", err)
+	}
+	if wrapperOutput != output {
+		t.Fatalf("CoverageReport() = %q, want %q", wrapperOutput, output)
+	}
+}
+
+func TestCoverageReportSortsPackages(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	zetaDir := filepath.Join(root, "zeta")
+	alphaDir := filepath.Join(root, "alpha")
+	writeCoverageFixtureFile(t, zetaDir, "manual/basic.json", `[
+		{"id":"zeta-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
+	]`)
+	writeCoverageFixtureFile(t, alphaDir, "node/basic.json", `[
+		{"id":"alpha-node","source":"node:v26","locale":"en-US","options":{},"input":1,"expected":"1"}
+	]`)
+
+	report, err := buildCoverageReport([]string{zetaDir, alphaDir})
+	if err != nil {
+		t.Fatalf("buildCoverageReport() error = %v", err)
+	}
+	if len(report.Packages) != 2 || report.Packages[0].Package != "alpha" || report.Packages[1].Package != "zeta" {
+		t.Fatalf("buildCoverageReport().Packages = %+v, want alpha then zeta", report.Packages)
+	}
+	if report.Total.Fixtures != 2 || report.Total.Sources != 2 {
+		t.Fatalf("buildCoverageReport() = %+v, want two fixtures", report)
+	}
+}
+
+func TestDivergenceIDLoaderRequiresAuditableActiveEntries(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	path := filepath.Join(root, "divergences.md")
+	writeDivergenceFileAt(t, path, "id: missing-source\nowner: numberformat\nstatus: accepted\nreason: mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+	if _, err := loadDivergenceIDs(path); !errors.Is(err, errMissingDivergenceField) {
+		t.Fatalf("loadDivergenceIDs() error = %v, want missing field", err)
+	} else {
+		assertMissingDivergenceField(t, err, divergenceFieldSource)
+	}
+
+	writeDivergenceFileAt(t, path, "id: missing-owner\nsource: manual:one\nstatus: accepted\nreason: mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+	if _, err := loadDivergenceIDs(path); !errors.Is(err, errMissingDivergenceField) {
+		t.Fatalf("loadDivergenceIDs() error = %v, want missing owner field", err)
+	} else {
+		assertMissingDivergenceField(t, err, divergenceFieldOwner)
+	}
+
+	writeDivergenceFileAt(t, path, "id: missing-removal\nsource: manual:one\nowner: numberformat\nstatus: accepted\nreason: mismatch\nreview_after: 2026-11-01\n")
+	if _, err := loadDivergenceIDs(path); !errors.Is(err, errMissingDivergenceField) {
+		t.Fatalf("loadDivergenceIDs() error = %v, want missing removal_path field", err)
+	} else {
+		assertMissingDivergenceField(t, err, divergenceFieldRemovalPath)
+	}
+
+	writeDivergenceFileAt(t, path, `
+id: duplicate
+source: manual:one
+owner: numberformat
+status: accepted
+reason: mismatch
+review_after: 2026-11-01
+removal_path: refresh the native reference
+
+id: duplicate
+source: manual:two
+owner: numberformat
+status: accepted
+reason: mismatch
+review_after: 2026-11-01
+removal_path: refresh the native reference
+`)
+	if _, err := loadDivergenceIDs(path); !errors.Is(err, errDuplicateDivergenceID) {
+		t.Fatalf("loadDivergenceIDs() error = %v, want duplicate id", err)
+	}
+
+	writeDivergenceFileAt(t, path, `
+id: invalid-status
+source: manual:one
+owner: numberformat
+status: pending
+reason: mismatch
+review_after: 2026-11-01
+removal_path: refresh the native reference
+`)
+	if _, err := loadDivergenceIDs(path); !errors.Is(err, errInvalidDivergenceStatus) {
+		t.Fatalf("loadDivergenceIDs() error = %v, want invalid status", err)
+	}
+
+	writeDivergenceFileAt(t, path, `
+id: invalid-date
+source: manual:one
+owner: numberformat
+status: accepted
+reason: mismatch
+review_after: soon
+removal_path: refresh the native reference
+`)
+	if _, err := loadDivergenceIDs(path); !errors.Is(err, errInvalidDivergenceReviewDate) {
+		t.Fatalf("loadDivergenceIDs() error = %v, want invalid review date", err)
+	}
+
+	writeDivergenceFileAt(t, path, `
+id: active
+source: manual:one
+owner: numberformat
+status: accepted
+reason: mismatch
+review_after: 2026-11-01
+removal_path: refresh the native reference
+
+id: historical
+source: manual:historical
+owner: numberformat
+status: resolved
+reason: old mismatch
+review_after: 2026-11-01
+removal_path: retained as audited history
+`)
+	ids, err := loadDivergenceIDs(path)
+	if err != nil {
+		t.Fatalf("loadDivergenceIDs() error = %v", err)
+	}
+	if _, ok := ids["active"]; !ok {
+		t.Fatalf("loadDivergenceIDs() = %v, want active id", ids)
+	}
+	if _, ok := ids["historical"]; ok {
+		t.Fatalf("loadDivergenceIDs() = %v, want resolved id excluded", ids)
+	}
+}
+
+func TestDivergenceIDLoaderRejectsMalformedRecords(t *testing.T) {
+	t.Parallel()
+
+	valid := func(extra string) string {
+		return "id: entry\nsource: manual:one\nowner: numberformat\nstatus: accepted\nreason: mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n" + extra
+	}
+	tests := []struct {
+		name string
+		data string
+		want error
+	}{
+		{name: "unknown field", data: valid("ticket: 42\n"), want: errUnknownDivergenceField},
+		{name: "duplicate field", data: valid("owner: pluralrules\n"), want: errDuplicateDivergenceField},
+		{name: "malformed line", data: valid("not a field\n"), want: errMalformedDivergenceLine},
+		{name: "field before id", data: "owner: numberformat\n", want: errMissingDivergenceField},
+		{name: "missing status", data: "id: partial\nsource: manual:one\nowner: numberformat\nreason: mismatch\nreview_after: 2026-11-01\nremoval_path: later\n", want: errMissingDivergenceField},
+		{name: "trailing partial record", data: valid("\nid: trailing\nsource: manual:two\n"), want: errMissingDivergenceField},
+		{name: "resolved invalid date", data: "id: history\nsource: manual:one\nowner: numberformat\nstatus: resolved\nreason: old\nreview_after: someday\nremoval_path: historical\n", want: errInvalidDivergenceReviewDate},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "divergences.md")
+			writeDivergenceFileAt(t, path, tc.data)
+			if _, err := loadDivergenceIDs(path); !errors.Is(err, tc.want) {
+				t.Fatalf("loadDivergenceIDs() error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestDivergenceIDLoaderAllowsBlankLinesAndComments(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "divergences.md")
+	writeDivergenceFileAt(t, path, "# Divergence ledger\n\nid: active\nsource: manual:one\nowner: numberformat\nstatus: accepted\nreason: mismatch\nreview_after: 2026-11-01\nremoval_path: later\n# End record\n")
+	ids, err := loadDivergenceIDs(path)
+	if err != nil {
+		t.Fatalf("loadDivergenceIDs() error = %v", err)
+	}
+	if _, ok := ids["active"]; !ok || len(ids) != 1 {
+		t.Fatalf("loadDivergenceIDs() = %v, want active only", ids)
+	}
+}
+
+func assertMissingDivergenceField(t *testing.T, err error, field divergenceField) {
+	t.Helper()
+
+	detail, ok := errors.AsType[*missingDivergenceFieldError](err)
+	if !ok {
+		t.Fatalf("error = %T, want *missingDivergenceFieldError", err)
+	}
+	if detail.Field != field {
+		t.Fatalf("missing divergence field = %q, want %q", detail.Field, field)
+	}
+}
+
+func TestValidateDivergencesAuditsActiveEntries(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	packageDir := filepath.Join(root, "numberformat")
+	if err := os.MkdirAll(packageDir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateDivergences(packageDir); err != nil {
+		t.Fatalf("ValidateDivergences(missing file) error = %v, want nil", err)
+	}
+
+	writeConformanceFixtureFile(t, packageDir, `[
+		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
+	]`)
+
+	missingRoot := filepath.Join(root, "missing")
+	if err := ValidateDivergences(missingRoot); !errors.Is(err, errMissingPackageRoot) {
+		t.Fatalf("ValidateDivergences(missing root) error = %v, want missing package root", err)
+	}
+
+	writeDivergenceFile(t, packageDir, "id: nf-basic\nsource: manual\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+	if err := ValidateDivergences(packageDir); err != nil {
+		t.Fatalf("ValidateDivergences() error = %v, want nil", err)
+	}
+
+	writeDivergenceFile(t, packageDir, "id: nf-missing\nsource: manual\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+	err := ValidateDivergences(packageDir)
+	if !errors.Is(err, errUnknownDivergence) {
+		t.Fatalf("ValidateDivergences() error = %v, want unknown divergence", err)
+	}
+
+	writeDivergenceFile(t, packageDir, "id: nf-basic\nsource: formatjs:wrong\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+	err = ValidateDivergences(packageDir)
+	if !errors.Is(err, errDivergenceSourceMismatch) {
+		t.Fatalf("ValidateDivergences() error = %v, want source mismatch", err)
+	}
+}
+
+func TestValidateDivergencesRequiresDateTimeFormatNativeWitness(t *testing.T) {
+	t.Parallel()
+
+	packageDir := filepath.Join(t.TempDir(), "datetimeformat")
+	writeCoverageFixtureFile(t, packageDir, "formatjs/range.json", `[
+		{"id":"dtf-formatjs-range","source":"formatjs:packages/intl-datetimeformat/tests/format-range.test.ts","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20"}
+	]`)
+	writeCoverageFixtureFile(t, packageDir, "node-v26/range.json", `[
+		{"id":"datetimeformat-node-v26-range","source":"node:v26.0.0:datetimeformat:p4-deep-contract","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20","expectedRangeParts":[{"type":"month","value":"Jan","source":"shared"}]}
+	]`)
+	writeCoverageFixtureFile(t, packageDir, "manual/range.json", `[
+		{"id":"datetimeformat-manual-range","source":"manual","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20"}
+	]`)
+
+	divergence := func(nativeWitness string) string {
+		lines := []string{
+			"id: dtf-formatjs-range",
+			"source: formatjs:packages/intl-datetimeformat/tests/format-range.test.ts",
+			"owner: datetimeformat",
+			"status: accepted",
+			"reason: accepted DateTimeFormat range mismatch",
+		}
+		if nativeWitness != "" {
+			lines = append(lines, "native_witness: "+nativeWitness)
+		}
+		lines = append(lines,
+			"review_after: 2026-11-01",
+			"removal_path: refresh the native reference",
+			"",
+		)
+		return strings.Join(lines, "\n")
+	}
+
+	tests := []struct {
+		name          string
+		nativeWitness string
+		want          error
+	}{
+		{name: "missing native witness", want: errMissingDivergenceWitness},
+		{name: "unknown native witness", nativeWitness: "datetimeformat-node-v26-missing", want: errUnknownDivergenceWitness},
+		{name: "native witness must come from node", nativeWitness: "datetimeformat-manual-range", want: errInvalidDivergenceWitness},
+		{name: "native witness must have an observable expectation", nativeWitness: "datetimeformat-node-v26-empty", want: errInvalidFixtureShape},
+		{name: "valid native witness", nativeWitness: "datetimeformat-node-v26-range"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.nativeWitness == "datetimeformat-node-v26-empty" {
+				writeCoverageFixtureFile(t, packageDir, "node-v26/no-expectation.json", `[
+					{"id":"datetimeformat-node-v26-empty","source":"node:v26.0.0:datetimeformat:p4-deep-contract","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"}}
+				]`)
+				t.Cleanup(func() {
+					if err := os.Remove(filepath.Join(conformanceFixturesPath(packageDir), "node-v26", "no-expectation.json")); err != nil {
+						t.Fatal(err)
+					}
+				})
+			}
+			writeDivergenceFile(t, packageDir, divergence(tc.nativeWitness))
+
+			err := ValidateDivergences(packageDir)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("ValidateDivergences() error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateFixtureRootsRejectsDuplicateIDsAcrossRoots(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	localeDir := filepath.Join(root, "locale")
+	numberDir := filepath.Join(root, "numberformat")
+	writeConformanceFixtureFile(t, localeDir, `[
+		{"id":"shared-id","source":"manual","locale":"en-US","options":{},"input":"en-US","expected":"en-US"}
+	]`)
+	writeConformanceFixtureFile(t, numberDir, `[
+		{"id":"shared-id","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
+	]`)
+
+	err := ValidateFixtureRoots([]string{localeDir, numberDir})
+	if !errors.Is(err, errDuplicateFixtureID) {
+		t.Fatalf("ValidateFixtureRoots() error = %v, want duplicate fixture id", err)
+	}
+}
+
+func TestValidateFixtureRootsAcceptsDistinctIDs(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	first := filepath.Join(root, "first")
+	second := filepath.Join(root, "second")
+	writeConformanceFixtureFile(t, first, `[
+		{"id":"first-id","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
+	]`)
+	writeConformanceFixtureFile(t, second, `[
+		{"id":"second-id","source":"manual","locale":"en-US","options":{},"input":2,"expected":"2"}
+	]`)
+
+	if err := ValidateFixtureRoots([]string{first, second}); err != nil {
+		t.Fatalf("ValidateFixtureRoots() error = %v, want nil", err)
+	}
+}
+
+func writeConformanceFixtureFile(t *testing.T, packageDir, data string) {
+	t.Helper()
+
+	writeCoverageFixtureFile(t, packageDir, "manual/basic.json", data)
+}
+
+func writeCoverageFixtureFile(t *testing.T, packageDir, rel, data string) {
+	t.Helper()
+
+	path := filepath.Join(packageDir, "testdata", "conformance", rel)
+	writeConformanceTestFile(t, path, data)
+}
+
+func writeDivergenceFile(t *testing.T, packageDir, data string) {
+	t.Helper()
+
+	path := filepath.Join(packageDir, "testdata", "divergences.md")
+	writeDivergenceFileAt(t, path, data)
+}
+
+func writeDivergenceFileAt(t *testing.T, path, data string) {
+	t.Helper()
+
+	writeConformanceTestFile(t, path, data)
+}
+
+func writeConformanceTestFile(t *testing.T, path, data string) {
+	t.Helper()
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSkippedWitnessReferences(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"self", "mutual"} {
+		t.Run(mode, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "datetimeformat")
+			writeCoverageFixtureFile(t, root, "node-v26/test.json", `[
+ {"id":"datetimeformat-node-v26-a","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2020-01-01T00:00:00Z","expected":"datetimeformat-node-v26-a"},
+ {"id":"datetimeformat-node-v26-b","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2020-01-01T00:00:00Z","expected":"datetimeformat-node-v26-b"}]`)
+			entry := func(id, witness string) string {
+				return "id: " + id + "\nsource: node:v26.0.0:datetimeformat\nowner: datetimeformat\nstatus: accepted\nreason: test\nnative_witness: " + witness + "\nreview_after: 2999-01-01\nremoval_path: test\n"
+			}
+			ledger := entry("datetimeformat-node-v26-a", "datetimeformat-node-v26-b")
+			switch mode {
+			case "self":
+				ledger = entry("datetimeformat-node-v26-a", "datetimeformat-node-v26-a")
+			case "mutual":
+				ledger += entry("datetimeformat-node-v26-b", "datetimeformat-node-v26-a")
+			}
+			writeDivergenceFile(t, root, ledger)
+			if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) {
+				t.Fatalf("accepted %s witness: %v", mode, err)
+			}
+		})
+	}
+}

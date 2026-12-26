@@ -1,18 +1,17 @@
 package pluralrules
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"strconv"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
@@ -21,7 +20,7 @@ func TestUnifiedConformanceFixtures(t *testing.T) {
 	conformance.RunFixtures(t, ".", runPluralConformanceFixture)
 }
 
-func runPluralConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runPluralConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	switch fixture.Feature {
@@ -34,9 +33,9 @@ func runPluralConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 		fixture.ErrorCode == "invalid_option" && fixture.ExpectedResolved != nil {
 		t.Fatalf("fixture %s: unsupported pluralrules observation", fixture.ID)
 	}
-	rules, err := New(locale.List{intltest.Locale(t, fixture.Locale)}, conformancePluralOptions(t, fixture))
+	rules, err := NewForLocales(locale.List{intltest.Locale(t, fixture.Locale)}, conformancePluralOptions(t, fixture))
 	if fixture.ErrorCode == "invalid_option" {
-		testcontract.AssertErrorCode(t, "New()", err, fixture.ErrorCode, func(code string) error {
+		testcontract.AssertErrorCode(t, "NewForLocales()", err, fixture.ErrorCode, func(code string) error {
 			return conformancePluralError(t, code)
 		})
 		return
@@ -72,19 +71,6 @@ func runPluralConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 }
 
-func TestConformancePluralOptionsPreserveExplicitEmptyString(t *testing.T) {
-	t.Parallel()
-
-	_, err := New(intltest.LocaleList(t, "en"), conformancePluralOptions(t, conformance.Fixture{
-		Options: jsontext.Value(`{"type":""}`),
-	}))
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want %v", err, intlerr.ErrInvalidOption)
-	}
-	testcontract.AssertOptionError(t, err, "pluralrules", intlerr.InvalidOption, "type", "", "en")
-	testcontract.AssertOptionExpected(t, err, `one of "cardinal", "ordinal"`)
-}
-
 func conformancePluralError(t testing.TB, code string) error {
 	t.Helper()
 
@@ -98,25 +84,25 @@ func pluralFixtureValue(rules *PluralRules, feature string, input any) (Category
 	case "selectRange":
 		return selectRangeFixtureValue(rules, input)
 	default:
-		return Other, fmt.Errorf("pluralrules fixture feature %q: %w", feature, intlerr.ErrInvalidValue)
+		return Other, fmt.Errorf("pluralrules fixture feature %q: %w", feature, intl.ErrInvalidValue)
 	}
 }
 
 func selectFixtureValue(rules *PluralRules, input any) (Category, error) {
 	switch value := input.(type) {
 	case float64:
-		return rules.Select(Float(value)), nil
+		return rules.Select(pubdecimal.Float(value)), nil
 	case string:
 		return rules.Select(decimalValue(value)), nil
 	default:
-		return Other, fmt.Errorf("pluralrules fixture input %T: %w", input, intlerr.ErrInvalidValue)
+		return Other, fmt.Errorf("pluralrules fixture input %T: %w", input, intl.ErrInvalidValue)
 	}
 }
 
 func selectRangeFixtureValue(rules *PluralRules, input any) (Category, error) {
 	values, ok := input.(map[string]any)
 	if !ok {
-		return Other, fmt.Errorf("pluralrules selectRange fixture input %T: %w", input, intlerr.ErrInvalidValue)
+		return Other, fmt.Errorf("pluralrules selectRange fixture input %T: %w", input, intl.ErrInvalidValue)
 	}
 	start, err := decimalFixtureValue(values["start"])
 	if err != nil {
@@ -136,27 +122,27 @@ func decimalFixtureValue(value any) (string, error) {
 	case string:
 		return value, nil
 	default:
-		return "", fmt.Errorf("pluralrules decimal fixture value %T: %w", value, intlerr.ErrInvalidValue)
+		return "", fmt.Errorf("pluralrules decimal fixture value %T: %w", value, intl.ErrInvalidValue)
 	}
 }
 
-func conformancePluralOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformancePluralOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
 	var options struct {
-		LocaleMatcher            *string `json:"localeMatcher"`
-		Type                     *string `json:"type"`
-		MinimumIntegerDigits     *int    `json:"minimumIntegerDigits"`
-		MinimumFractionDigits    *int    `json:"minimumFractionDigits"`
-		MaximumFractionDigits    *int    `json:"maximumFractionDigits"`
-		MinimumSignificantDigits *int    `json:"minimumSignificantDigits"`
-		MaximumSignificantDigits *int    `json:"maximumSignificantDigits"`
-		RoundingIncrement        *int    `json:"roundingIncrement"`
-		RoundingMode             *string `json:"roundingMode"`
-		RoundingPriority         *string `json:"roundingPriority"`
-		TrailingZeroDisplay      *string `json:"trailingZeroDisplay"`
-		Notation                 *string `json:"notation"`
-		CompactDisplay           *string `json:"compactDisplay"`
+		LocaleMatcher            intl.LocaleMatcher  `json:"localeMatcher"`
+		Type                     Type                `json:"type"`
+		MinimumIntegerDigits     int                 `json:"minimumIntegerDigits"`
+		MinimumFractionDigits    *int                `json:"minimumFractionDigits"`
+		MaximumFractionDigits    *int                `json:"maximumFractionDigits"`
+		MinimumSignificantDigits int                 `json:"minimumSignificantDigits"`
+		MaximumSignificantDigits int                 `json:"maximumSignificantDigits"`
+		RoundingIncrement        int                 `json:"roundingIncrement"`
+		RoundingMode             RoundingMode        `json:"roundingMode"`
+		RoundingPriority         RoundingPriority    `json:"roundingPriority"`
+		TrailingZeroDisplay      TrailingZeroDisplay `json:"trailingZeroDisplay"`
+		Notation                 Notation            `json:"notation"`
+		CompactDisplay           CompactDisplay      `json:"compactDisplay"`
 	}
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)

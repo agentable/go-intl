@@ -3,431 +3,75 @@
 
 package plural
 
-import pluralop "github.com/agentable/go-intl/internal/plural"
+import (
+	"slices"
+
+	pluralop "github.com/agentable/go-intl/internal/plural"
+)
+
+var (
+	catOther                  = [...]pluralop.Category{pluralop.Other}
+	catOneFewManyOther        = [...]pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
+	catFewOther               = [...]pluralop.Category{pluralop.Few, pluralop.Other}
+	catOneTwoFewManyOther     = [...]pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
+	catOneTwoFewOther         = [...]pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
+	catZeroOneTwoFewManyOther = [...]pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
+	catOneOther               = [...]pluralop.Category{pluralop.One, pluralop.Other}
+	catManyOther              = [...]pluralop.Category{pluralop.Many, pluralop.Other}
+	catOneManyOther           = [...]pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
+	catOneTwoManyOther        = [...]pluralop.Category{pluralop.One, pluralop.Two, pluralop.Many, pluralop.Other}
+	catOneTwoOther            = [...]pluralop.Category{pluralop.One, pluralop.Two, pluralop.Other}
+	catOneFewOther            = [...]pluralop.Category{pluralop.One, pluralop.Few, pluralop.Other}
+	catZeroOneOther           = [...]pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Other}
+)
 
 func Categories(loc, typ string) []pluralop.Category {
 	if typ == "ordinal" {
 		switch loc {
-		case "af":
-			return []pluralop.Category{pluralop.Other}
-		case "am":
-			return []pluralop.Category{pluralop.Other}
-		case "ar":
-			return []pluralop.Category{pluralop.Other}
-		case "ar-EG":
-			return []pluralop.Category{pluralop.Other}
-		case "ar-SA":
-			return []pluralop.Category{pluralop.Other}
+		case "af", "am", "ar", "ar-EG", "ar-SA", "bg", "cs", "da", "de", "de-AT", "de-DE", "el", "es", "es-419", "es-ES", "es-MX", "et", "eu", "fa", "fi", "gl", "he", "hr", "id", "id-ID", "is", "ja", "ja-JP", "km", "kn", "ko", "ko-KR", "ky", "lt", "lv", "ml", "mn", "my", "nb", "nl", "nl-NL", "pa", "pl", "pl-PL", "pt", "pt-BR", "pt-PT", "ru", "ru-RU", "si", "sk", "sl", "sr", "sw", "ta", "te", "th", "th-TH", "tr", "tr-TR", "ur", "uz", "zh", "zh-Hans", "zh-Hans-CN", "zh-Hant", "zh-Hant-HK", "zh-Hant-TW":
+			return slices.Clone(catOther[:])
 		case "az":
-			return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "be":
-			return []pluralop.Category{pluralop.Few, pluralop.Other}
-		case "bg":
-			return []pluralop.Category{pluralop.Other}
-		case "bn":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "bn-IN":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "ca":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "cs":
-			return []pluralop.Category{pluralop.Other}
+			return slices.Clone(catOneFewManyOther[:])
+		case "be", "uk":
+			return slices.Clone(catFewOther[:])
+		case "bn", "bn-IN", "gu", "hi", "hi-IN":
+			return slices.Clone(catOneTwoFewManyOther[:])
+		case "ca", "en", "en-AU", "en-CA", "en-GB", "en-US", "mr":
+			return slices.Clone(catOneTwoFewOther[:])
 		case "cy":
-			return []pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "da":
-			return []pluralop.Category{pluralop.Other}
-		case "de":
-			return []pluralop.Category{pluralop.Other}
-		case "de-AT":
-			return []pluralop.Category{pluralop.Other}
-		case "de-DE":
-			return []pluralop.Category{pluralop.Other}
-		case "el":
-			return []pluralop.Category{pluralop.Other}
-		case "en":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "en-AU":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "en-CA":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "en-GB":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "en-US":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "es":
-			return []pluralop.Category{pluralop.Other}
-		case "es-419":
-			return []pluralop.Category{pluralop.Other}
-		case "es-ES":
-			return []pluralop.Category{pluralop.Other}
-		case "es-MX":
-			return []pluralop.Category{pluralop.Other}
-		case "et":
-			return []pluralop.Category{pluralop.Other}
-		case "eu":
-			return []pluralop.Category{pluralop.Other}
-		case "fa":
-			return []pluralop.Category{pluralop.Other}
-		case "fi":
-			return []pluralop.Category{pluralop.Other}
-		case "fil":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "fr":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "fr-CA":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "fr-FR":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "ga":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "gl":
-			return []pluralop.Category{pluralop.Other}
-		case "gu":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "he":
-			return []pluralop.Category{pluralop.Other}
-		case "hi":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "hi-IN":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-		case "hr":
-			return []pluralop.Category{pluralop.Other}
-		case "hu":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "hy":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "id":
-			return []pluralop.Category{pluralop.Other}
-		case "id-ID":
-			return []pluralop.Category{pluralop.Other}
-		case "is":
-			return []pluralop.Category{pluralop.Other}
-		case "it":
-			return []pluralop.Category{pluralop.Many, pluralop.Other}
-		case "it-IT":
-			return []pluralop.Category{pluralop.Many, pluralop.Other}
-		case "ja":
-			return []pluralop.Category{pluralop.Other}
-		case "ja-JP":
-			return []pluralop.Category{pluralop.Other}
-		case "ka":
-			return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-		case "kk":
-			return []pluralop.Category{pluralop.Many, pluralop.Other}
-		case "km":
-			return []pluralop.Category{pluralop.Other}
-		case "kn":
-			return []pluralop.Category{pluralop.Other}
-		case "ko":
-			return []pluralop.Category{pluralop.Other}
-		case "ko-KR":
-			return []pluralop.Category{pluralop.Other}
-		case "ky":
-			return []pluralop.Category{pluralop.Other}
-		case "lo":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "lt":
-			return []pluralop.Category{pluralop.Other}
-		case "lv":
-			return []pluralop.Category{pluralop.Other}
+			return slices.Clone(catZeroOneTwoFewManyOther[:])
+		case "fil", "fr", "fr-CA", "fr-FR", "ga", "hu", "hy", "lo", "ms", "ne", "ro", "sv", "vi", "vi-VN":
+			return slices.Clone(catOneOther[:])
+		case "it", "it-IT", "kk":
+			return slices.Clone(catManyOther[:])
+		case "ka", "sq":
+			return slices.Clone(catOneManyOther[:])
 		case "mk":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Many, pluralop.Other}
-		case "ml":
-			return []pluralop.Category{pluralop.Other}
-		case "mn":
-			return []pluralop.Category{pluralop.Other}
-		case "mr":
-			return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-		case "ms":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "my":
-			return []pluralop.Category{pluralop.Other}
-		case "nb":
-			return []pluralop.Category{pluralop.Other}
-		case "ne":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "nl":
-			return []pluralop.Category{pluralop.Other}
-		case "nl-NL":
-			return []pluralop.Category{pluralop.Other}
-		case "pa":
-			return []pluralop.Category{pluralop.Other}
-		case "pl":
-			return []pluralop.Category{pluralop.Other}
-		case "pl-PL":
-			return []pluralop.Category{pluralop.Other}
-		case "pt":
-			return []pluralop.Category{pluralop.Other}
-		case "pt-BR":
-			return []pluralop.Category{pluralop.Other}
-		case "pt-PT":
-			return []pluralop.Category{pluralop.Other}
-		case "ro":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "ru":
-			return []pluralop.Category{pluralop.Other}
-		case "ru-RU":
-			return []pluralop.Category{pluralop.Other}
-		case "si":
-			return []pluralop.Category{pluralop.Other}
-		case "sk":
-			return []pluralop.Category{pluralop.Other}
-		case "sl":
-			return []pluralop.Category{pluralop.Other}
-		case "sq":
-			return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-		case "sr":
-			return []pluralop.Category{pluralop.Other}
-		case "sv":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "sw":
-			return []pluralop.Category{pluralop.Other}
-		case "ta":
-			return []pluralop.Category{pluralop.Other}
-		case "te":
-			return []pluralop.Category{pluralop.Other}
-		case "th":
-			return []pluralop.Category{pluralop.Other}
-		case "th-TH":
-			return []pluralop.Category{pluralop.Other}
-		case "tr":
-			return []pluralop.Category{pluralop.Other}
-		case "tr-TR":
-			return []pluralop.Category{pluralop.Other}
-		case "uk":
-			return []pluralop.Category{pluralop.Few, pluralop.Other}
-		case "ur":
-			return []pluralop.Category{pluralop.Other}
-		case "uz":
-			return []pluralop.Category{pluralop.Other}
-		case "vi":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "vi-VN":
-			return []pluralop.Category{pluralop.One, pluralop.Other}
-		case "zh":
-			return []pluralop.Category{pluralop.Other}
-		case "zh-Hans":
-			return []pluralop.Category{pluralop.Other}
-		case "zh-Hans-CN":
-			return []pluralop.Category{pluralop.Other}
-		case "zh-Hant":
-			return []pluralop.Category{pluralop.Other}
-		case "zh-Hant-HK":
-			return []pluralop.Category{pluralop.Other}
-		case "zh-Hant-TW":
-			return []pluralop.Category{pluralop.Other}
+			return slices.Clone(catOneTwoManyOther[:])
 		}
-		return []pluralop.Category{pluralop.Other}
+		return slices.Clone(catOther[:])
 	}
 	switch loc {
-	case "af":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "am":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ar":
-		return []pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "ar-EG":
-		return []pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "ar-SA":
-		return []pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "az":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "be":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "bg":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "bn":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "bn-IN":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ca":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "cs":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "cy":
-		return []pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "da":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "de":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "de-AT":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "de-DE":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "el":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "en":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "en-AU":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "en-CA":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "en-GB":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "en-US":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "es":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "es-419":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "es-ES":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "es-MX":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "et":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "eu":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "fa":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "fi":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "fil":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "fr":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "fr-CA":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "fr-FR":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
+	case "af", "am", "az", "bg", "bn", "bn-IN", "da", "de", "de-AT", "de-DE", "el", "en", "en-AU", "en-CA", "en-GB", "en-US", "et", "eu", "fa", "fi", "fil", "gl", "gu", "hi", "hi-IN", "hu", "hy", "is", "ka", "kk", "kn", "ky", "mk", "ml", "mn", "mr", "nb", "ne", "nl", "nl-NL", "pa", "si", "sq", "sv", "sw", "ta", "te", "tr", "tr-TR", "ur", "uz":
+		return slices.Clone(catOneOther[:])
+	case "ar", "ar-EG", "ar-SA", "cy":
+		return slices.Clone(catZeroOneTwoFewManyOther[:])
+	case "be", "cs", "lt", "pl", "pl-PL", "ru", "ru-RU", "sk", "uk":
+		return slices.Clone(catOneFewManyOther[:])
+	case "ca", "es", "es-419", "es-ES", "es-MX", "fr", "fr-CA", "fr-FR", "it", "it-IT", "pt", "pt-BR", "pt-PT":
+		return slices.Clone(catOneManyOther[:])
 	case "ga":
-		return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "gl":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "gu":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
+		return slices.Clone(catOneTwoFewManyOther[:])
 	case "he":
-		return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Other}
-	case "hi":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "hi-IN":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "hr":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Other}
-	case "hu":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "hy":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "id":
-		return []pluralop.Category{pluralop.Other}
-	case "id-ID":
-		return []pluralop.Category{pluralop.Other}
-	case "is":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "it":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "it-IT":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "ja":
-		return []pluralop.Category{pluralop.Other}
-	case "ja-JP":
-		return []pluralop.Category{pluralop.Other}
-	case "ka":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "kk":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "km":
-		return []pluralop.Category{pluralop.Other}
-	case "kn":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ko":
-		return []pluralop.Category{pluralop.Other}
-	case "ko-KR":
-		return []pluralop.Category{pluralop.Other}
-	case "ky":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "lo":
-		return []pluralop.Category{pluralop.Other}
-	case "lt":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
+		return slices.Clone(catOneTwoOther[:])
+	case "hr", "ro", "sr":
+		return slices.Clone(catOneFewOther[:])
+	case "id", "id-ID", "ja", "ja-JP", "km", "ko", "ko-KR", "lo", "ms", "my", "th", "th-TH", "vi", "vi-VN", "zh", "zh-Hans", "zh-Hans-CN", "zh-Hant", "zh-Hant-HK", "zh-Hant-TW":
+		return slices.Clone(catOther[:])
 	case "lv":
-		return []pluralop.Category{pluralop.Zero, pluralop.One, pluralop.Other}
-	case "mk":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ml":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "mn":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "mr":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ms":
-		return []pluralop.Category{pluralop.Other}
-	case "my":
-		return []pluralop.Category{pluralop.Other}
-	case "nb":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ne":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "nl":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "nl-NL":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "pa":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "pl":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "pl-PL":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "pt":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "pt-BR":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "pt-PT":
-		return []pluralop.Category{pluralop.One, pluralop.Many, pluralop.Other}
-	case "ro":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Other}
-	case "ru":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "ru-RU":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "si":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "sk":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
+		return slices.Clone(catZeroOneOther[:])
 	case "sl":
-		return []pluralop.Category{pluralop.One, pluralop.Two, pluralop.Few, pluralop.Other}
-	case "sq":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "sr":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Other}
-	case "sv":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "sw":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "ta":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "te":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "th":
-		return []pluralop.Category{pluralop.Other}
-	case "th-TH":
-		return []pluralop.Category{pluralop.Other}
-	case "tr":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "tr-TR":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "uk":
-		return []pluralop.Category{pluralop.One, pluralop.Few, pluralop.Many, pluralop.Other}
-	case "ur":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "uz":
-		return []pluralop.Category{pluralop.One, pluralop.Other}
-	case "vi":
-		return []pluralop.Category{pluralop.Other}
-	case "vi-VN":
-		return []pluralop.Category{pluralop.Other}
-	case "zh":
-		return []pluralop.Category{pluralop.Other}
-	case "zh-Hans":
-		return []pluralop.Category{pluralop.Other}
-	case "zh-Hans-CN":
-		return []pluralop.Category{pluralop.Other}
-	case "zh-Hant":
-		return []pluralop.Category{pluralop.Other}
-	case "zh-Hant-HK":
-		return []pluralop.Category{pluralop.Other}
-	case "zh-Hant-TW":
-		return []pluralop.Category{pluralop.Other}
+		return slices.Clone(catOneTwoFewOther[:])
 	}
-	return []pluralop.Category{pluralop.Other}
+	return slices.Clone(catOther[:])
 }

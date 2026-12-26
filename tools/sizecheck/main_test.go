@@ -26,7 +26,7 @@ func TestSizeCasesCoverP4MeasurementBoundaries(t *testing.T) {
 	for _, name := range []string{
 		"empty",
 		"cldr-available",
-		"root-facade",
+		"root-intl",
 		"numberformat",
 		"datetimeformat",
 		"pluralrules",

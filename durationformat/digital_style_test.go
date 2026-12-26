@@ -3,15 +3,12 @@ package durationformat_test
 import (
 	"testing"
 
-	gointl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/durationformat"
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
 )
 
 func TestDurationFormatResolvedDigitalDefaults(t *testing.T) {
 	t.Parallel()
-	df, err := durationformat.New(locale.List{intltest.Locale(t, "en")}, durationformat.Options{Style: gointl.String(durationformat.DigitalStyle)})
+	df, err := durationformat.New("en", durationformat.Options{Style: durationformat.DigitalStyle})
 	if err != nil {
 		t.Fatalf("New err = %v", err)
 	}
@@ -47,8 +44,6 @@ func TestDurationFormatResolvedDigitalDefaults(t *testing.T) {
 		{"seconds", got.Seconds, durationformat.TwoDigitUnitStyle, got.SecondsDisplay},
 	}
 	for _, u := range timeUnits {
-		// First (hours) is "numeric"; the trackPrevious chain bumps the rest
-		// to "2-digit" because the previous resolved style was numeric/2-digit.
 		if u.style != u.wantStyle {
 			t.Errorf("%s style = %q, want %q", u.name, u.style, u.wantStyle)
 		}
@@ -58,14 +53,12 @@ func TestDurationFormatResolvedDigitalDefaults(t *testing.T) {
 	}
 }
 
-// User-supplied per-unit overrides must keep the rest of the digital
-// defaults intact (display chain unchanged for fields the user did not set).
 func TestDurationFormatDigitalRespectsExplicitDisplay(t *testing.T) {
 	t.Parallel()
-	df, err := durationformat.New(locale.List{intltest.Locale(t, "en")}, durationformat.Options{
-		Style:        gointl.String(durationformat.DigitalStyle),
-		Years:        gointl.String(durationformat.LongUnitStyle),
-		YearsDisplay: gointl.String(durationformat.AlwaysDisplay),
+	df, err := durationformat.New("en", durationformat.Options{
+		Style:        durationformat.DigitalStyle,
+		Years:        durationformat.LongUnitStyle,
+		YearsDisplay: durationformat.AlwaysDisplay,
 	})
 	if err != nil {
 		t.Fatalf("New err = %v", err)

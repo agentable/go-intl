@@ -1,9 +1,8 @@
 package numberformat
 
 import (
-	"encoding/json/v2"
+	"strconv"
 
-	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/locale"
 )
 
@@ -27,7 +26,7 @@ func (g UseGrouping) MarshalJSON() ([]byte, error) {
 	if g == UseGroupingFalse {
 		return []byte("false"), nil
 	}
-	return json.Marshal(string(g))
+	return strconv.AppendQuote(make([]byte, 0, len(g)+2), string(g)), nil
 }
 
 // Notation selects standard, scientific, engineering, or compact notation. Mirrors Intl.NumberFormat option "notation".
@@ -47,9 +46,6 @@ type RoundingPriority string
 
 // TrailingZeroDisplay selects whether integer zeros are stripped. Mirrors Intl.NumberFormat option "trailingZeroDisplay".
 type TrailingZeroDisplay string
-
-// LocaleMatcher selects locale negotiation behavior. Mirrors Intl.NumberFormat option "localeMatcher".
-type LocaleMatcher string
 
 const (
 	DecimalStyle  Style = "decimal"
@@ -104,56 +100,42 @@ const (
 
 	AutoTrailingZeroDisplay           TrailingZeroDisplay = "auto"
 	StripIfIntegerTrailingZeroDisplay TrailingZeroDisplay = "stripIfInteger"
-
-	LookupLocaleMatcher  LocaleMatcher = "lookup"
-	BestFitLocaleMatcher LocaleMatcher = "best fit"
 )
 
+// ResolvedOptions reports the resolved configuration of a [NumberFormat].
+// Field declaration order matches the ECMA-402 resolvedOptions JSON key order.
 type ResolvedOptions struct {
-	Locale          locale.Locale `json:"locale"`
-	NumberingSystem string        `json:"numberingSystem"`
-	Style           Style         `json:"style"`
-	// Nil when the resolved style is not "currency".
-	Currency *string `json:"currency,omitempty"`
-	// Nil when the resolved style is not "currency".
-	CurrencyDisplay *CurrencyDisplay `json:"currencyDisplay,omitempty"`
-	// Nil when the resolved style is not "currency".
-	CurrencySign *CurrencySign `json:"currencySign,omitempty"`
-	// Nil when the resolved style is not "unit".
-	Unit *string `json:"unit,omitempty"`
-	// Nil when the resolved style is not "unit".
-	UnitDisplay          *UnitDisplay `json:"unitDisplay,omitempty"`
-	MinimumIntegerDigits int          `json:"minimumIntegerDigits"`
-	// Nil when ECMA-402 omits fraction digit properties for significant-digit rounding.
-	MinimumFractionDigits *int `json:"minimumFractionDigits,omitempty"`
-	// Nil when ECMA-402 omits fraction digit properties for significant-digit rounding.
-	MaximumFractionDigits *int `json:"maximumFractionDigits,omitempty"`
-	// Nil when ECMA-402 omits significant digit properties for fraction-digit rounding.
-	MinimumSignificantDigits *int `json:"minimumSignificantDigits,omitempty"`
-	// Nil when ECMA-402 omits significant digit properties for fraction-digit rounding.
-	MaximumSignificantDigits *int        `json:"maximumSignificantDigits,omitempty"`
-	UseGrouping              UseGrouping `json:"useGrouping"`
-	Notation                 Notation    `json:"notation"`
-	// Nil when the resolved notation is not "compact".
-	CompactDisplay      *CompactDisplay     `json:"compactDisplay,omitempty"`
-	SignDisplay         SignDisplay         `json:"signDisplay"`
-	RoundingIncrement   int                 `json:"roundingIncrement"`
-	RoundingMode        RoundingMode        `json:"roundingMode"`
-	RoundingPriority    RoundingPriority    `json:"roundingPriority"`
-	TrailingZeroDisplay TrailingZeroDisplay `json:"trailingZeroDisplay"`
+	Locale                   locale.Locale       `json:"locale"`
+	NumberingSystem          string              `json:"numberingSystem"`
+	Style                    Style               `json:"style"`
+	Currency                 string              `json:"currency,omitempty"`
+	CurrencyDisplay          CurrencyDisplay     `json:"currencyDisplay,omitempty"`
+	CurrencySign             CurrencySign        `json:"currencySign,omitempty"`
+	Unit                     string              `json:"unit,omitempty"`
+	UnitDisplay              UnitDisplay         `json:"unitDisplay,omitempty"`
+	MinimumIntegerDigits     int                 `json:"minimumIntegerDigits"`
+	MinimumFractionDigits    *int                `json:"minimumFractionDigits,omitempty"`
+	MaximumFractionDigits    *int                `json:"maximumFractionDigits,omitempty"`
+	MinimumSignificantDigits int                 `json:"minimumSignificantDigits,omitzero"`
+	MaximumSignificantDigits int                 `json:"maximumSignificantDigits,omitzero"`
+	UseGrouping              UseGrouping         `json:"useGrouping"`
+	Notation                 Notation            `json:"notation"`
+	CompactDisplay           CompactDisplay      `json:"compactDisplay,omitempty"`
+	SignDisplay              SignDisplay         `json:"signDisplay"`
+	RoundingIncrement        int                 `json:"roundingIncrement"`
+	RoundingMode             RoundingMode        `json:"roundingMode"`
+	RoundingPriority         RoundingPriority    `json:"roundingPriority"`
+	TrailingZeroDisplay      TrailingZeroDisplay `json:"trailingZeroDisplay"`
 }
 
+// ResolvedOptions returns the resolved configuration of f.
 func (f *NumberFormat) ResolvedOptions() ResolvedOptions {
 	resolved := f.formatState.resolved
-	resolved.Currency = ecma402.CloneResolvedScalar(resolved.Currency)
-	resolved.CurrencyDisplay = ecma402.CloneResolvedScalar(resolved.CurrencyDisplay)
-	resolved.CurrencySign = ecma402.CloneResolvedScalar(resolved.CurrencySign)
-	resolved.Unit = ecma402.CloneResolvedScalar(resolved.Unit)
-	resolved.UnitDisplay = ecma402.CloneResolvedScalar(resolved.UnitDisplay)
-	resolved.MinimumFractionDigits = ecma402.CloneResolvedScalar(resolved.MinimumFractionDigits)
-	resolved.MaximumFractionDigits = ecma402.CloneResolvedScalar(resolved.MaximumFractionDigits)
-	resolved.MinimumSignificantDigits = ecma402.CloneResolvedScalar(resolved.MinimumSignificantDigits)
-	resolved.MaximumSignificantDigits = ecma402.CloneResolvedScalar(resolved.MaximumSignificantDigits)
-	resolved.CompactDisplay = ecma402.CloneResolvedScalar(resolved.CompactDisplay)
+	if f.formatState.hasFracResolved {
+		minFrac := f.formatState.digitOptions.MinimumFractionDigits
+		maxFrac := f.formatState.digitOptions.MaximumFractionDigits
+		resolved.MinimumFractionDigits = &minFrac
+		resolved.MaximumFractionDigits = &maxFrac
+	}
 	return resolved
 }

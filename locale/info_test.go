@@ -37,7 +37,7 @@ func TestGetWeekInfo(t *testing.T) {
 			t.Parallel()
 			opts := Options{}
 			if tc.firstDayOption != "" {
-				opts.FirstDayOfWeek = new(tc.firstDayOption)
+				opts.FirstDayOfWeek = tc.firstDayOption
 			}
 			loc, err := New(tc.in, opts)
 			if err != nil {
@@ -46,9 +46,9 @@ func TestGetWeekInfo(t *testing.T) {
 			if tc.wantTag != "" && loc.String() != tc.wantTag {
 				t.Errorf("String() = %q, want %q", loc.String(), tc.wantTag)
 			}
-			got := loc.GetWeekInfo()
+			got := loc.WeekInfo()
 			if got.FirstDay != tc.firstDay || !slices.Equal(got.Weekend, tc.weekend) {
-				t.Fatalf("GetWeekInfo() = %#v", got)
+				t.Fatalf("WeekInfo() = %#v", got)
 			}
 		})
 	}
@@ -101,17 +101,17 @@ func TestLocaleInfoRegionPreference(t *testing.T) {
 
 			loc := parseLocaleForTest(tc.in)
 			if tc.calendars != nil {
-				if got := loc.GetCalendars(); !slices.Equal(got, tc.calendars) {
-					t.Fatalf("GetCalendars() = %#v, want %#v", got, tc.calendars)
+				if got := loc.Calendars(); !slices.Equal(got, tc.calendars) {
+					t.Fatalf("Calendars() = %#v, want %#v", got, tc.calendars)
 				}
 			}
 			if tc.hourCycles != nil {
-				if got := loc.GetHourCycles(); !slices.Equal(got, tc.hourCycles) {
-					t.Fatalf("GetHourCycles() = %#v, want %#v", got, tc.hourCycles)
+				if got := loc.HourCycles(); !slices.Equal(got, tc.hourCycles) {
+					t.Fatalf("HourCycles() = %#v, want %#v", got, tc.hourCycles)
 				}
 			}
-			if got := loc.GetWeekInfo().FirstDay; got != tc.firstDay {
-				t.Fatalf("GetWeekInfo().FirstDay = %v, want %v", got, tc.firstDay)
+			if got := loc.WeekInfo().FirstDay; got != tc.firstDay {
+				t.Fatalf("WeekInfo().FirstDay = %v, want %v", got, tc.firstDay)
 			}
 		})
 	}
@@ -121,79 +121,79 @@ func TestLocaleInfoGetters(t *testing.T) {
 	t.Parallel()
 
 	loc := parseLocaleForTest("en-US")
-	if got := loc.GetCalendars(); !slices.Equal(got, []string{"gregory"}) {
-		t.Fatalf("GetCalendars() = %#v", got)
+	if got := loc.Calendars(); !slices.Equal(got, []string{"gregory"}) {
+		t.Fatalf("Calendars() = %#v", got)
 	}
-	withCalendar, err := New("en-US", Options{Calendar: new("buddhist")})
+	withCalendar, err := New("en-US", Options{Calendar: "buddhist"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := withCalendar.GetCalendars(); !slices.Equal(got, []string{"buddhist"}) {
-		t.Fatalf("GetCalendars() with calendar = %#v", got)
+	if got := withCalendar.Calendars(); !slices.Equal(got, []string{"buddhist"}) {
+		t.Fatalf("Calendars() with calendar = %#v", got)
 	}
 	for _, tag := range []string{"en-US", "und", "tlh", "de-DE"} {
 		loc := parseLocaleForTest(tag)
-		got := loc.GetCollations()
+		got := loc.Collations()
 		if !slices.Equal(got, []string{"emoji", "eor"}) {
-			t.Fatalf("GetCollations(%s) = %#v, want emoji/eor", tag, got)
+			t.Fatalf("Collations(%s) = %#v, want emoji/eor", tag, got)
 		}
 		got[0] = "changed"
-		if !slices.Equal(loc.GetCollations(), []string{"emoji", "eor"}) {
+		if !slices.Equal(loc.Collations(), []string{"emoji", "eor"}) {
 			t.Fatal("collation result aliases shared state")
 		}
 	}
-	withCollation, err := New("en-US", Options{Collation: new("phonebk")})
+	withCollation, err := New("en-US", Options{Collation: "phonebk"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := withCollation.GetCollations(); !slices.Equal(got, []string{"phonebk"}) {
-		t.Fatalf("GetCollations() with collation = %#v", got)
+	if got := withCollation.Collations(); !slices.Equal(got, []string{"phonebk"}) {
+		t.Fatalf("Collations() with collation = %#v", got)
 	}
-	if got := loc.GetHourCycles(); !slices.Equal(got, []string{"h12", "h23"}) {
-		t.Fatalf("GetHourCycles() = %#v", got)
+	if got := loc.HourCycles(); !slices.Equal(got, []string{"h12", "h23"}) {
+		t.Fatalf("HourCycles() = %#v", got)
 	}
-	withHourCycle, err := New("en-US", Options{HourCycle: new("h23")})
+	withHourCycle, err := New("en-US", Options{HourCycle: "h23"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := withHourCycle.GetHourCycles(); !slices.Equal(got, []string{"h23"}) {
-		t.Fatalf("GetHourCycles() with hourCycle = %#v", got)
+	if got := withHourCycle.HourCycles(); !slices.Equal(got, []string{"h23"}) {
+		t.Fatalf("HourCycles() with hourCycle = %#v", got)
 	}
-	withNumberingSystem, err := New("en-US", Options{NumberingSystem: new("arab")})
+	withNumberingSystem, err := New("en-US", Options{NumberingSystem: "arab"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := withNumberingSystem.GetNumberingSystems(); !slices.Equal(got, []string{"arab"}) {
-		t.Fatalf("GetNumberingSystems() = %#v", got)
+	if got := withNumberingSystem.NumberingSystems(); !slices.Equal(got, []string{"arab"}) {
+		t.Fatalf("NumberingSystems() = %#v", got)
 	}
-	if got := parseLocaleForTest("fr-FR").GetNumberingSystems(); !slices.Equal(got, []string{"latn"}) {
-		t.Fatalf("GetNumberingSystems() fallback = %#v, want latn", got)
+	if got := parseLocaleForTest("fr-FR").NumberingSystems(); !slices.Equal(got, []string{"latn"}) {
+		t.Fatalf("NumberingSystems() fallback = %#v, want latn", got)
 	}
-	if got := parseLocaleForTest("und").GetNumberingSystems(); !slices.Equal(got, []string{"latn"}) {
-		t.Fatalf("GetNumberingSystems(und) fallback = %#v, want latn", got)
+	if got := parseLocaleForTest("und").NumberingSystems(); !slices.Equal(got, []string{"latn"}) {
+		t.Fatalf("NumberingSystems(und) fallback = %#v, want latn", got)
 	}
-	if got := parseLocaleForTest("en-US").GetTimeZones(); !slices.Contains(got, "America/New_York") || !slices.Contains(got, "America/Los_Angeles") {
-		t.Fatalf("GetTimeZones(en-US) = %#v, want canonical US zones", got)
+	if got := parseLocaleForTest("en-US").TimeZones(); !slices.Contains(got, "America/New_York") || !slices.Contains(got, "America/Los_Angeles") {
+		t.Fatalf("TimeZones(en-US) = %#v, want canonical US zones", got)
 	}
-	testcontract.AssertStringSliceSortedUnique(t, "GetTimeZones(en-US)", parseLocaleForTest("en-US").GetTimeZones())
-	if got := parseLocaleForTest("en-GB").GetTimeZones(); !slices.Equal(got, []string{"Europe/London"}) {
-		t.Fatalf("GetTimeZones(en-GB) = %#v, want Europe/London", got)
+	testcontract.AssertStringSliceSortedUnique(t, "TimeZones(en-US)", parseLocaleForTest("en-US").TimeZones())
+	if got := parseLocaleForTest("en-GB").TimeZones(); !slices.Equal(got, []string{"Europe/London"}) {
+		t.Fatalf("TimeZones(en-GB) = %#v, want Europe/London", got)
 	}
-	if got := parseLocaleForTest("zh-CN").GetTimeZones(); !slices.Equal(got, []string{"Asia/Shanghai", "Asia/Urumqi"}) {
-		t.Fatalf("GetTimeZones(zh-CN) = %#v, want CLDR China zones", got)
+	if got := parseLocaleForTest("zh-CN").TimeZones(); !slices.Equal(got, []string{"Asia/Shanghai", "Asia/Urumqi"}) {
+		t.Fatalf("TimeZones(zh-CN) = %#v, want CLDR China zones", got)
 	}
-	if got := parseLocaleForTest("en-IN").GetTimeZones(); !slices.Equal(got, []string{"Asia/Kolkata"}) {
-		t.Fatalf("GetTimeZones(en-IN) = %#v, want IANA primary India zone", got)
+	if got := parseLocaleForTest("en-IN").TimeZones(); !slices.Equal(got, []string{"Asia/Kolkata"}) {
+		t.Fatalf("TimeZones(en-IN) = %#v, want IANA primary India zone", got)
 	}
-	if got := parseLocaleForTest("en-CA").GetTimeZones(); len(got) < 20 || !slices.Contains(got, "America/Toronto") || !slices.Contains(got, "America/Vancouver") {
-		t.Fatalf("GetTimeZones(en-CA) = %#v, want full IANA Canadian projection", got)
+	if got := parseLocaleForTest("en-CA").TimeZones(); len(got) < 20 || !slices.Contains(got, "America/Toronto") || !slices.Contains(got, "America/Vancouver") {
+		t.Fatalf("TimeZones(en-CA) = %#v, want full IANA Canadian projection", got)
 	}
-	if got := parseLocaleForTest("ar").GetTimeZones(); got != nil {
-		t.Fatalf("GetTimeZones(ar) = %#v, want nil without region", got)
+	if got := parseLocaleForTest("ar").TimeZones(); got != nil {
+		t.Fatalf("TimeZones(ar) = %#v, want nil without region", got)
 	}
 	for _, tag := range []string{"en-ZZ", "en-Zzzz-ZZ", "en-XX"} {
-		if got := parseLocaleForTest(tag).GetTimeZones(); got == nil || len(got) != 0 {
-			t.Errorf("GetTimeZones(%s) = %#v, want a present empty list", tag, got)
+		if got := parseLocaleForTest(tag).TimeZones(); got == nil || len(got) != 0 {
+			t.Errorf("TimeZones(%s) = %#v, want a present empty list", tag, got)
 		}
 	}
 }
@@ -202,30 +202,20 @@ func TestTextInfo(t *testing.T) {
 	t.Parallel()
 
 	for _, tag := range []string{"und-Sogd", "und-Phli", "und-Narb"} {
-		assertTextDirection(t, tag, "rtl")
+		assertTextDirection(t, tag, RTL)
 	}
-	assertTextDirection(t, "ar-SA", "rtl")
-	assertTextDirection(t, "und-Arab", "rtl")
-	assertTextDirection(t, "yi", "rtl")
-	assertTextDirection(t, "dv", "rtl")
-	assertTextDirection(t, "en-US", "ltr")
-
-	first := parseLocaleForTest("en").GetTextInfo()
-	second := parseLocaleForTest("en").GetTextInfo()
-	if first.Direction == nil || second.Direction == nil {
-		t.Fatalf("GetTextInfo(en).Direction = %v, %v; want two non-nil values", first.Direction, second.Direction)
-	}
-	*first.Direction = "rtl"
-	if got := *second.Direction; got != "ltr" {
-		t.Fatalf("independent GetTextInfo direction = %q after mutating prior result, want ltr", got)
-	}
+	assertTextDirection(t, "ar-SA", RTL)
+	assertTextDirection(t, "und-Arab", RTL)
+	assertTextDirection(t, "yi", RTL)
+	assertTextDirection(t, "dv", RTL)
+	assertTextDirection(t, "en-US", LTR)
 }
 
-func assertTextDirection(t *testing.T, tag, want string) {
+func assertTextDirection(t *testing.T, tag string, want TextDirection) {
 	t.Helper()
-	got := parseLocaleForTest(tag).GetTextInfo().Direction
-	if got == nil || *got != want {
-		t.Errorf("%s direction = %v, want %q", tag, got, want)
+	got := parseLocaleForTest(tag).TextInfo().Direction
+	if got != want {
+		t.Errorf("%s direction = %q, want %q", tag, got, want)
 	}
 }
 
@@ -234,16 +224,16 @@ func TestTextInfoUnknownDirectionIsAbsent(t *testing.T) {
 	for _, tag := range []string{"und-Brai", "en-Zzzz", "ar-Zzzz-ZZ"} {
 		t.Run(tag, func(t *testing.T) {
 			t.Parallel()
-			info := parseLocaleForTest(tag).GetTextInfo()
-			if info.Direction != nil {
-				t.Errorf("GetTextInfo(%s).Direction = %q, want nil", tag, *info.Direction)
+			info := parseLocaleForTest(tag).TextInfo()
+			if info.Direction != "" {
+				t.Errorf("TextInfo(%s).Direction = %q, want empty", tag, info.Direction)
 			}
 			raw, err := json.Marshal(info)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := string(raw); got != `{}` {
-				t.Errorf("GetTextInfo(%s) JSON = %s, want {}", tag, got)
+				t.Errorf("TextInfo(%s) JSON = %s, want {}", tag, got)
 			}
 		})
 	}
@@ -267,13 +257,13 @@ func TestHourCycleLanguageRegionPreferences(t *testing.T) {
 		t.Run(tc.tag, func(t *testing.T) {
 			t.Parallel()
 			loc := parseLocaleForTest(tc.tag)
-			got := loc.GetHourCycles()
+			got := loc.HourCycles()
 			if !slices.Equal(got, tc.want) {
-				t.Fatalf("GetHourCycles() = %v, want %v", got, tc.want)
+				t.Fatalf("HourCycles() = %v, want %v", got, tc.want)
 			}
 			got[0] = "modified"
-			if !slices.Equal(loc.GetHourCycles(), tc.want) {
-				t.Fatal("GetHourCycles exposed shared state")
+			if !slices.Equal(loc.HourCycles(), tc.want) {
+				t.Fatal("HourCycles exposed shared state")
 			}
 		})
 	}
@@ -305,7 +295,7 @@ func TestSubdivisionRegionPreference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := loc.GetWeekInfo().FirstDay; got != tc.firstDay {
+			if got := loc.WeekInfo().FirstDay; got != tc.firstDay {
 				t.Errorf("firstDay = %s; want %s", got, tc.firstDay)
 			}
 			if got := loc.String(); got != tc.canonical {
@@ -336,13 +326,13 @@ func TestGetNumberingSystemsLookup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := loc.GetNumberingSystems()
+			got := loc.NumberingSystems()
 			if !slices.Equal(got, []string{tc.want}) {
-				t.Fatalf("GetNumberingSystems() = %v, want [%q]", got, tc.want)
+				t.Fatalf("NumberingSystems() = %v, want [%q]", got, tc.want)
 			}
 			got[0] = "mutated"
-			if got := loc.GetNumberingSystems(); !slices.Equal(got, []string{tc.want}) {
-				t.Fatalf("GetNumberingSystems() after mutation = %v, want [%q]", got, tc.want)
+			if got := loc.NumberingSystems(); !slices.Equal(got, []string{tc.want}) {
+				t.Fatalf("NumberingSystems() after mutation = %v, want [%q]", got, tc.want)
 			}
 		})
 	}

@@ -7,18 +7,23 @@ package cldrlocale
 
 import (
 	_ "embed"
+
+	"github.com/agentable/go-intl/internal/cldr/codec"
 )
 
 //go:embed data.bin
 var _payload string
 
 var (
-	_data          = _payload[4:27013]
-	_localeBlob    = _payload[27013:27329]
-	_maximizeBlob  = _payload[27329:115378]
-	_directionBlob = _payload[115378:116442]
-	_numberingBlob = _payload[116442:116494]
-	_hourCycleBlob = _payload[116494:119644]
-	_weekBlob      = _payload[119644:120758]
-	_calendarBlob  = _payload[120758:122913]
+	_localeBlob          = codec.Span{Data: &_payload, Start: 4, End: 320}
+	_likelyLangDict      = codec.Span{Data: &_payload, Start: 320, End: 21944}
+	_likelyScriptDict    = codec.Span{Data: &_payload, Start: 21944, End: 22656}
+	_likelyRegionDict    = codec.Span{Data: &_payload, Start: 22656, End: 23361}
+	_likelyBareTable     = codec.Span{Data: &_payload, Start: 23361, End: 37777}
+	_likelyCompoundTable = codec.Span{Data: &_payload, Start: 37777, End: 42425}
+	_directionBlob       = codec.Span{Data: &_payload, Start: 42425, End: 43489}
+	_numberingBlob       = codec.Span{Data: &_payload, Start: 43489, End: 43541}
+	_hourCycleBlob       = codec.Span{Data: &_payload, Start: 43541, End: 46691}
+	_weekBlob            = codec.Span{Data: &_payload, Start: 46691, End: 47805}
+	_calendarBlob        = codec.Span{Data: &_payload, Start: 47805, End: 49960}
 )

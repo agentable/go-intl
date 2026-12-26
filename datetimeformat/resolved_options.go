@@ -1,12 +1,9 @@
 package datetimeformat
 
 import (
-	"github.com/agentable/go-intl/internal/ecma402"
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/locale"
 )
-
-// LocaleMatcher selects locale negotiation behavior. Mirrors Intl.DateTimeFormat option "localeMatcher".
-type LocaleMatcher string
 
 // HourCycle selects the resolved hour cycle. Mirrors Intl.DateTimeFormat option "hourCycle".
 type HourCycle string
@@ -32,13 +29,7 @@ type Style string
 // PartType identifies a format part record. Mirrors Intl.DateTimeFormat part field "type".
 type PartType string
 
-// RangeSource identifies a range part source. Mirrors Intl.DateTimeFormat range part field "source".
-type RangeSource string
-
 const (
-	LookupLocaleMatcher  LocaleMatcher = "lookup"
-	BestFitLocaleMatcher LocaleMatcher = "best fit"
-
 	BasicFormatMatcher   FormatMatcher = "basic"
 	BestFitFormatMatcher FormatMatcher = "best fit"
 
@@ -74,7 +65,6 @@ const (
 )
 
 const (
-	// ECMA-402 §15.5.1 Table 9 (Type Field of FormatDateTimePattern part records).
 	PartYear             PartType = "year"
 	PartMonth            PartType = "month"
 	PartDay              PartType = "day"
@@ -87,95 +77,53 @@ const (
 	PartTimeZoneName     PartType = "timeZoneName"
 	PartLiteral          PartType = "literal"
 	PartFractionalSecond PartType = "fractionalSecond"
-	// PartRelatedYear and PartYearName appear when the resolved calendar is a
-	// non-Gregorian cyclic calendar (e.g. Chinese, Dangi); the active Gregorian
-	// path never emits them, but the constants must exist so consumer switches
-	// remain exhaustive when calendar support widens.
-	PartRelatedYear PartType = "relatedYear"
-	PartYearName    PartType = "yearName"
-	// PartUnknown is ECMA-402's explicit fallback for an unrecognized format
-	// pattern element.
-	PartUnknown PartType = "unknown"
+	PartRelatedYear      PartType = "relatedYear"
+	PartYearName         PartType = "yearName"
+	PartUnknown          PartType = "unknown"
 )
 
-const (
-	SourceStartRange RangeSource = "startRange"
-	SourceShared     RangeSource = "shared"
-	SourceEndRange   RangeSource = "endRange"
-)
-
+// Part is one segment of a formatted date or time.
 type Part struct {
 	Type  PartType `json:"type"`
 	Value string   `json:"value"`
 }
 
+// RangePart is one segment of a formatted date or time range.
 type RangePart struct {
-	Type   PartType    `json:"type"`
-	Value  string      `json:"value"`
-	Source RangeSource `json:"source"`
+	Type   PartType         `json:"type"`
+	Value  string           `json:"value"`
+	Source intl.RangeSource `json:"source"`
 }
 
+// ResolvedOptions reports the resolved configuration of a [DateTimeFormat].
 type ResolvedOptions struct {
-	Locale          locale.Locale `json:"locale"`
-	Calendar        string        `json:"calendar"`
-	NumberingSystem string        `json:"numberingSystem"`
-	TimeZone        string        `json:"timeZone"`
-	// Nil when ECMA-402 omits hour-cycle properties because no hour field is present.
-	HourCycle *HourCycle `json:"hourCycle,omitempty"`
-	// Nil when ECMA-402 omits hour-cycle properties because no hour field is present.
-	Hour12 *bool `json:"hour12,omitempty"`
-	// Nil when the weekday component is absent.
-	Weekday *FieldStyle `json:"weekday,omitempty"`
-	// Nil when the era component is absent.
-	Era *FieldStyle `json:"era,omitempty"`
-	// Nil when the year component is absent.
-	Year *NumericStyle `json:"year,omitempty"`
-	// Nil when the month component is absent.
-	Month *MonthStyle `json:"month,omitempty"`
-	// Nil when the day component is absent.
-	Day *NumericStyle `json:"day,omitempty"`
-	// Nil when the day-period component is absent.
-	DayPeriod *FieldStyle `json:"dayPeriod,omitempty"`
-	// Nil when the hour component is absent.
-	Hour *NumericStyle `json:"hour,omitempty"`
-	// Nil when the minute component is absent.
-	Minute *NumericStyle `json:"minute,omitempty"`
-	// Nil when the second component is absent.
-	Second *NumericStyle `json:"second,omitempty"`
-	// Nil when the fractional-second component is absent.
-	FractionalSecondDigits *int `json:"fractionalSecondDigits,omitempty"`
-	// Nil when the time-zone name component is absent.
-	TimeZoneName *TimeZoneName `json:"timeZoneName,omitempty"`
-	// Nil when dateStyle was not used.
-	DateStyle *Style `json:"dateStyle,omitempty"`
-	// Nil when timeStyle was not used.
-	TimeStyle *Style `json:"timeStyle,omitempty"`
+	Locale                 locale.Locale `json:"locale"`
+	Calendar               string        `json:"calendar"`
+	NumberingSystem        string        `json:"numberingSystem"`
+	TimeZone               string        `json:"timeZone"`
+	HourCycle              HourCycle     `json:"hourCycle,omitempty"`
+	Hour12                 *bool         `json:"hour12,omitempty"`
+	Weekday                FieldStyle    `json:"weekday,omitempty"`
+	Era                    FieldStyle    `json:"era,omitempty"`
+	Year                   NumericStyle  `json:"year,omitempty"`
+	Month                  MonthStyle    `json:"month,omitempty"`
+	Day                    NumericStyle  `json:"day,omitempty"`
+	DayPeriod              FieldStyle    `json:"dayPeriod,omitempty"`
+	Hour                   NumericStyle  `json:"hour,omitempty"`
+	Minute                 NumericStyle  `json:"minute,omitempty"`
+	Second                 NumericStyle  `json:"second,omitempty"`
+	FractionalSecondDigits int           `json:"fractionalSecondDigits,omitzero"`
+	TimeZoneName           TimeZoneName  `json:"timeZoneName,omitempty"`
+	DateStyle              Style         `json:"dateStyle,omitempty"`
+	TimeStyle              Style         `json:"timeStyle,omitempty"`
 }
 
+// ResolvedOptions returns the resolved configuration of f.
 func (f *DateTimeFormat) ResolvedOptions() ResolvedOptions {
 	resolved := f.resolved
-	resolved.HourCycle = ecma402.CloneResolvedScalar(resolved.HourCycle)
-	resolved.Hour12 = ecma402.CloneResolvedScalar(resolved.Hour12)
-	resolved.Weekday = ecma402.CloneResolvedScalar(resolved.Weekday)
-	resolved.Era = ecma402.CloneResolvedScalar(resolved.Era)
-	resolved.Year = ecma402.CloneResolvedScalar(resolved.Year)
-	resolved.Month = ecma402.CloneResolvedScalar(resolved.Month)
-	resolved.Day = ecma402.CloneResolvedScalar(resolved.Day)
-	resolved.DayPeriod = ecma402.CloneResolvedScalar(resolved.DayPeriod)
-	resolved.Hour = ecma402.CloneResolvedScalar(resolved.Hour)
-	resolved.Minute = ecma402.CloneResolvedScalar(resolved.Minute)
-	resolved.Second = ecma402.CloneResolvedScalar(resolved.Second)
-	resolved.FractionalSecondDigits = ecma402.CloneResolvedScalar(resolved.FractionalSecondDigits)
-	resolved.TimeZoneName = ecma402.CloneResolvedScalar(resolved.TimeZoneName)
-	resolved.DateStyle = ecma402.CloneResolvedScalar(resolved.DateStyle)
-	resolved.TimeStyle = ecma402.CloneResolvedScalar(resolved.TimeStyle)
-	return resolved
-}
-
-func resolvedStringOption[T ~string](value string) *T {
-	if value == "" {
-		return nil
+	if f.hasHour12Resolved {
+		hour12 := f.hour12Resolved
+		resolved.Hour12 = &hour12
 	}
-	resolved := T(value)
-	return new(resolved)
+	return resolved
 }

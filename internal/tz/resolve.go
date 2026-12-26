@@ -1,10 +1,11 @@
 package tz
 
 import (
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/agentable/go-intl/internal/tz/registry"
 )
 
 type ZoneInfo struct {
@@ -48,15 +49,15 @@ func Resolve(name string) (*time.Location, error) {
 			return time.FixedZone(canonical, minutes*60), nil
 		})
 	}
-	record, ok := LookupIdentifier(name)
+	record, ok := registry.LookupIdentifier(name)
 	if !ok {
-		return nil, unsupportedTimeZone(name)
+		return nil, invalidTimeZone(name)
 	}
 	canonical := record.Primary
 	return cachedLocation(canonical, func() (*time.Location, error) {
 		loc, err := time.LoadLocation(canonical)
 		if err != nil {
-			return nil, fmt.Errorf("tz: load transitions for registered identifier %q: %w", canonical, err)
+			return nil, unavailableTimeZone(canonical, err)
 		}
 		return loc, nil
 	})
@@ -75,7 +76,7 @@ func cachedLocation(name string, load func() (*time.Location, error)) (*time.Loc
 }
 
 func CanonicalLink(name string) string {
-	record, ok := LookupIdentifier(name)
+	record, ok := registry.LookupIdentifier(name)
 	if !ok {
 		return name
 	}

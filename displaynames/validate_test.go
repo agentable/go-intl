@@ -1,13 +1,10 @@
-package displaynames_test
+package displaynames
 
 import (
 	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-
-	"github.com/agentable/go-intl/displaynames"
-	"github.com/agentable/go-intl/internal/ecma402"
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
@@ -18,38 +15,38 @@ func TestDisplayNames_OfRejectsInvalidShape(t *testing.T) {
 	en := intltest.Locale(t, "en")
 	tests := []struct {
 		name string
-		opts displaynames.Options
+		typ  Type
 		code string
 		want string
 	}{
-		{"region-too-long", displaynames.Options{Type: stringPtr(displaynames.Region)}, "USA", ecma402.DisplayNamesCodeExpected("region")},
-		{"region-with-digit", displaynames.Options{Type: stringPtr(displaynames.Region)}, "U1", ecma402.DisplayNamesCodeExpected("region")},
-		{"region-empty", displaynames.Options{Type: stringPtr(displaynames.Region)}, "", ecma402.DisplayNamesCodeExpected("region")},
-		{"script-three-letter", displaynames.Options{Type: stringPtr(displaynames.Script)}, "lat", ecma402.DisplayNamesCodeExpected("script")},
-		{"script-five-letter", displaynames.Options{Type: stringPtr(displaynames.Script)}, "latnn", ecma402.DisplayNamesCodeExpected("script")},
-		{"script-with-digit", displaynames.Options{Type: stringPtr(displaynames.Script)}, "lat1", ecma402.DisplayNamesCodeExpected("script")},
-		{"currency-two-letter", displaynames.Options{Type: stringPtr(displaynames.Currency)}, "US", ecma402.DisplayNamesCodeExpected("currency")},
-		{"currency-with-digit", displaynames.Options{Type: stringPtr(displaynames.Currency)}, "US1", ecma402.DisplayNamesCodeExpected("currency")},
-		{"calendar-too-short", displaynames.Options{Type: stringPtr(displaynames.Calendar)}, "gr", ecma402.DisplayNamesCodeExpected("calendar")},
-		{"calendar-underscore", displaynames.Options{Type: stringPtr(displaynames.Calendar)}, "invalid_calendar", ecma402.DisplayNamesCodeExpected("calendar")},
-		{"dateTimeField-unknown", displaynames.Options{Type: stringPtr(displaynames.DateTimeField)}, "century", ecma402.DisplayNamesCodeExpected("dateTimeField")},
-		{"language-empty", displaynames.Options{Type: stringPtr(displaynames.Language)}, "", ecma402.DisplayNamesCodeExpected("language")},
+		{"region-too-long", Region, "USA", "a two-letter ASCII or three-digit region code"},
+		{"region-with-digit", Region, "U1", "a two-letter ASCII or three-digit region code"},
+		{"region-empty", Region, "", "a two-letter ASCII or three-digit region code"},
+		{"script-three-letter", Script, "lat", "a four-letter ASCII script code"},
+		{"script-five-letter", Script, "latnn", "a four-letter ASCII script code"},
+		{"script-with-digit", Script, "lat1", "a four-letter ASCII script code"},
+		{"currency-two-letter", Currency, "US", "a three-letter ASCII currency code"},
+		{"currency-with-digit", Currency, "US1", "a three-letter ASCII currency code"},
+		{"calendar-too-short", Calendar, "gr", "a Unicode locale extension type"},
+		{"calendar-underscore", Calendar, "invalid_calendar", "a Unicode locale extension type"},
+		{"dateTimeField-unknown", DateTimeField, "century", dateTimeFieldExpected},
+		{"language-empty", Language, "", "a Unicode language identifier"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dn, err := displaynames.New(locale.List{en}, tc.opts)
+			dn, err := NewForLocales(locale.List{en}, tc.typ, Options{})
 			if err != nil {
-				t.Fatalf("New: %v", err)
+				t.Fatalf("NewForLocales: %v", err)
 			}
 			got, ok, err := dn.Of(tc.code)
-			if !errors.Is(err, intlerr.ErrInvalidCode) {
-				t.Fatalf("Of(%q) error = %v, want intlerr.ErrInvalidCode", tc.code, err)
+			if !errors.Is(err, intl.ErrInvalidValue) {
+				t.Fatalf("Of(%q) error = %v, want intl.ErrInvalidValue", tc.code, err)
 			}
 			if ok || got != "" {
 				t.Fatalf("Of(%q) = (%q, %v), want (\"\", false)", tc.code, got, ok)
 			}
-			testcontract.AssertIntlError(t, err, intlerr.InvalidCode, "displaynames", string(*tc.opts.Type), tc.code, en.String())
+			testcontract.AssertIntlError(t, err, intl.InvalidValue, "displaynames", string(tc.typ), tc.code, en.String())
 			testcontract.AssertErrorExpected(t, err, tc.want)
 		})
 	}
@@ -59,42 +56,41 @@ func TestDisplayNames_OfInvalidCodeDoesNotMatchInvalidOption(t *testing.T) {
 	t.Parallel()
 
 	en := intltest.Locale(t, "en")
-	dn, err := displaynames.New(locale.List{en}, displaynames.Options{Type: stringPtr(displaynames.Language)})
+	dn, err := NewForLocales(locale.List{en}, Language, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = dn.Of("bad_code")
-	if !errors.Is(err, intlerr.ErrInvalidCode) {
-		t.Fatalf("Of(invalid code) error = %v, want intlerr.ErrInvalidCode", err)
+	if !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("Of(invalid code) error = %v, want intl.ErrInvalidValue", err)
 	}
-	if errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("Of(invalid code) error = %v, must not match intlerr.ErrInvalidOption", err)
+	if errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("Of(invalid code) error = %v, must not match intl.ErrInvalidOption", err)
 	}
-	testcontract.AssertIntlError(t, err, intlerr.InvalidCode, "displaynames", string(displaynames.Language), "bad_code", en.String())
+	testcontract.AssertIntlError(t, err, intl.InvalidValue, "displaynames", string(Language), "bad_code", en.String())
 }
 
 func TestDisplayNames_LanguageDisplayValidatedForNonLanguageTypes(t *testing.T) {
 	t.Parallel()
 
 	en := intltest.Locale(t, "en")
-	for _, typ := range []displaynames.Type{
-		displaynames.Region,
-		displaynames.Script,
-		displaynames.Currency,
-		displaynames.Calendar,
-		displaynames.DateTimeField,
+	for _, typ := range []Type{
+		Region,
+		Script,
+		Currency,
+		Calendar,
+		DateTimeField,
 	} {
 		t.Run(string(typ), func(t *testing.T) {
 			t.Parallel()
 
-			_, err := displaynames.New(locale.List{en}, displaynames.Options{
-				Type:            stringPtr(typ),
-				LanguageDisplay: stringPtr("bogus"),
+			_, err := NewForLocales(locale.List{en}, typ, Options{
+				LanguageDisplay: LanguageDisplay("bogus"),
 			})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(Type=%q, LanguageDisplay=bogus) error = %v, want intlerr.ErrInvalidOption", typ, err)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(Type=%q, LanguageDisplay=bogus) error = %v, want intl.ErrInvalidOption", typ, err)
 			}
-			testcontract.AssertOptionError(t, err, "displaynames", intlerr.InvalidOption, "languageDisplay", "bogus", en.String())
+			testcontract.AssertOptionError(t, err, "displaynames", intl.InvalidOption, "languageDisplay", "bogus", en.String())
 		})
 	}
 }
@@ -103,22 +99,22 @@ func TestDisplayNamesOptionErrorOrder(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
-		opts  displaynames.Options
+		typ   Type
+		opts  Options
 		value string
 	}{
-		{"style", displaynames.Options{Style: new("bad"), Type: new("bad")}, "bad"},
-		{"style", displaynames.Options{Style: new("bad")}, "bad"},
-		{"localeMatcher", displaynames.Options{LocaleMatcher: new("bad"), Style: new("bad")}, "bad"},
-		{"type", displaynames.Options{Style: new("long")}, ""},
-		{"fallback", displaynames.Options{Type: new("language"), Fallback: new("bad"), LanguageDisplay: new("bad")}, "bad"},
-		{"style", displaynames.Options{Type: new("language"), Style: new("")}, ""},
+		{"style", Type("bad"), Options{Style: Style("bad")}, "bad"},
+		{"style", "", Options{Style: Style("bad")}, "bad"},
+		{"localeMatcher", "", Options{LocaleMatcher: intl.LocaleMatcher("bad"), Style: Style("bad")}, "bad"},
+		{"type", "", Options{Style: LongStyle}, ""},
+		{"fallback", Language, Options{Fallback: Fallback("bad"), LanguageDisplay: LanguageDisplay("bad")}, "bad"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := displaynames.New(intltest.LocaleList(t, "en"), tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
+			_, err := NewForLocales(intltest.LocaleList(t, "en"), tc.typ, tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
 				t.Fatalf("error = %v, want ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "displaynames", intlerr.InvalidOption, tc.name, tc.value, "en")
+			testcontract.AssertOptionError(t, err, "displaynames", intl.InvalidOption, tc.name, tc.value, "en")
 		})
 	}
 }

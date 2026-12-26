@@ -2,7 +2,5 @@ go 1.27.5
 
 use (
 	.
-	./tools/gen-cldr
-	./tools/gen-fixtures-from-formatjs
-	./tools/gen-plural-rules
+	./tools
 )

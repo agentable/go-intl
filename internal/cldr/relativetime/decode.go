@@ -1,5 +1,5 @@
 // Hand-written decode layer for the relativetime domain. Each locale decodes
-// lazily on first access via codec.LazyLocaleTable.
+// lazily from chunked inline-string blocks.
 
 package relativetime
 
@@ -19,22 +19,21 @@ type RelativeTimeField struct{ Future, Past, Relative map[string]string }
 type RelativeTimeFields map[string]map[string]RelativeTimeField
 
 var (
-	fieldsByLocale = codec.NewLazyLocaleTable[Locale, RelativeTimeFields](
+	fieldsByLocale = codec.NewLazyChunkedLocaleTable[Locale, RelativeTimeFields](
 		_relativeTimeIndexBlob,
-		_relativeTimeFieldBlob.Get,
-		_data.Get,
+		_relativeTimeFieldBlob.Chunk,
 		decodeFields,
 	)
 	supported = codec.NewLazyInlineStrings(_relativeTimeSupportedBlob)
 )
 
-func decodeFields(r *codec.Reader, pool string) RelativeTimeFields {
-	return codec.StringRefKeyMap[map[string]RelativeTimeField](r, pool, func(r *codec.Reader) map[string]RelativeTimeField {
-		return codec.StringRefKeyMap[RelativeTimeField](r, pool, func(r *codec.Reader) RelativeTimeField {
+func decodeFields(r *codec.Reader) RelativeTimeFields {
+	return codec.InlineStringKeyMap[map[string]RelativeTimeField](r, func(r *codec.Reader) map[string]RelativeTimeField {
+		return codec.InlineStringKeyMap[RelativeTimeField](r, func(r *codec.Reader) RelativeTimeField {
 			return RelativeTimeField{
-				Future:   r.StringRefMap(pool),
-				Past:     r.StringRefMap(pool),
-				Relative: r.StringRefMap(pool),
+				Future:   r.InlineStringMap(),
+				Past:     r.InlineStringMap(),
+				Relative: r.InlineStringMap(),
 			}
 		})
 	})

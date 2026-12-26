@@ -4,14 +4,11 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestListConformanceObservations(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runListConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	parts := []conformance.Part{
@@ -42,9 +39,9 @@ func TestListConformanceObservations(t *testing.T) {
 		{"constructor error and text", conformance.Fixture{Options: jsontext.Value(`{"style":"invalid"}`), ErrorCode: "invalid_option", Expected: new("IMPOSSIBLE")}, "unsupported listformat observation"},
 		{"constructor error and resolved", conformance.Fixture{Options: jsontext.Value(`{"style":"invalid"}`), ErrorCode: "invalid_option", ExpectedResolved: jsontext.Value(`{}`)}, "unsupported listformat observation"},
 		{"static and instance text", conformance.Fixture{Feature: "supportedLocalesOf", Input: jsontext.Value(`["en"]`), ExpectedLocales: []string{"en"}, Expected: new("IMPOSSIBLE")}, "unsupported supportedLocalesOf observation"},
-		{"static error and locales", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"localeMatcher":"bad"}`), Input: jsontext.Value(`["en"]`), ErrorCode: "invalidOption", ExpectedLocales: []string{}}, "unsupported supportedLocalesOf observation"},
+		{"static error and locales", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"localeMatcher":"bad"}`), Input: jsontext.Value(`["en"]`), ErrorCode: "invalid_option", ExpectedLocales: []string{}}, "unsupported supportedLocalesOf observation"},
 		{"static ignores instance options", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"style":"invalid"}`), Input: jsontext.Value(`["en"]`), ExpectedLocales: []string{"en"}}, ""},
-		{"static error only", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"localeMatcher":"bad"}`), Input: jsontext.Value(`["en"]`), ErrorCode: "invalidOption"}, ""},
+		{"static error only", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"localeMatcher":"bad"}`), Input: jsontext.Value(`["en"]`), ErrorCode: "invalid_option"}, ""},
 		{"supported empty", conformance.Fixture{Feature: "supportedLocalesOf", Input: jsontext.Value(`[]`), ExpectedLocales: []string{}}, ""},
 	}
 	for _, tc := range tests {
@@ -61,7 +58,7 @@ func TestListConformanceObservations(t *testing.T) {
 			if f.Input == nil {
 				f.Input = jsontext.Value(`["A","B"]`)
 			}
-			testcontract.AssertFixtureRunner(t, "listformat", "TestListConformanceObservations", f, tc.failure)
+			testcontract.AssertFixture(t, "listformat", f, runListConformanceFixture, tc.failure)
 		})
 	}
 }

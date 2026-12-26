@@ -13,7 +13,7 @@ func BenchmarkListFormat_New(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en-US")}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := New(locales, Options{}); err != nil {
+		if _, err := NewForLocales(locales, Options{}); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -47,7 +47,7 @@ func BenchmarkListFormat_FormatToParts_Cached(b *testing.B) {
 func benchmarkListFormat(b *testing.B, opts Options) *ListFormat {
 	b.Helper()
 
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, opts)
+	format, err := New("en-US", opts)
 	if err != nil {
 		b.Fatal(err)
 	}

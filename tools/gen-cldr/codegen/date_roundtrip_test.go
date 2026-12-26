@@ -241,9 +241,7 @@ func assertGregorianEqual(t *testing.T, locale string, got, want date.Gregorian)
 	if !maps.Equal(got.AppendItems, want.AppendItems) {
 		t.Errorf("GregorianFor(%q).AppendItems mismatch", locale)
 	}
-	if !maps.EqualFunc(got.IntervalFormats, want.IntervalFormats, func(a, b map[string]string) bool {
-		return maps.Equal(a, b)
-	}) {
+	if !maps.EqualFunc(got.IntervalFormats, want.IntervalFormats, maps.Equal[map[string]string, map[string]string]) {
 		t.Errorf("GregorianFor(%q).IntervalFormats mismatch", locale)
 	}
 }

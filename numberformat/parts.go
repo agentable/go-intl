@@ -1,26 +1,25 @@
 package numberformat
 
-import "strings"
+import (
+	"strings"
 
+	intl "github.com/agentable/go-intl"
+)
+
+// Part is one segment of a formatted number.
 type Part struct {
 	Type  PartType `json:"type"`
 	Value string   `json:"value"`
 }
 
+// RangePart is one segment of a formatted number range.
 type RangePart struct {
-	Type   PartType    `json:"type"`
-	Value  string      `json:"value"`
-	Source RangeSource `json:"source"`
+	Type   PartType         `json:"type"`
+	Value  string           `json:"value"`
+	Source intl.RangeSource `json:"source"`
 }
 
-type RangeSource string
-
-const (
-	SourceStartRange RangeSource = "startRange"
-	SourceShared     RangeSource = "shared"
-	SourceEndRange   RangeSource = "endRange"
-)
-
+// PartType identifies the semantic role of a formatted number segment.
 type PartType string
 
 const (

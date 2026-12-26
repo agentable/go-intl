@@ -3,6 +3,8 @@ package numberformat
 import (
 	"testing"
 
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/locale"
 )
@@ -12,7 +14,7 @@ func BenchmarkParseValue(b *testing.B) {
 		b.Run(input, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := ParseValue(input); err != nil {
+				if _, err := pubdecimal.Parse(input); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -25,83 +27,99 @@ func BenchmarkNumberFormat_Decimal_PerCall(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		format, err := New(locale.List{loc}, Options{})
+		format, err := NewForLocales(locale.List{loc}, Options{})
 		if err != nil {
 			b.Fatal(err)
 		}
-		_ = format.Format(Int(1234567))
+		_ = format.FormatInt(1234567)
 	}
 }
 
 func BenchmarkNumberFormat_Decimal_Cached(b *testing.B) {
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = format.Format(Int(1234567))
+		_ = format.FormatInt(1234567)
+	}
+}
+
+func BenchmarkNumberFormat_AppendFormat_Cached(b *testing.B) {
+	format, err := New("en-US", Options{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	v := pubdecimal.Int(1234567)
+	buf := make([]byte, 0, 64)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		buf = format.AppendFormat(buf[:0], v)
 	}
 }
 
 func BenchmarkNumberFormat_Percent_Cached(b *testing.B) {
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, Options{Style: stringPtr(PercentStyle)})
+	format, err := New("en-US", Options{Style: PercentStyle})
 	if err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = format.Format(Float(0.5))
+		_ = format.FormatFloat(0.5)
 	}
 }
 
 func BenchmarkNumberFormat_Currency_Cached(b *testing.B) {
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, Options{Style: stringPtr(CurrencyStyle), Currency: stringPtr("USD")})
+	format, err := New("en-US", Options{Style: CurrencyStyle, Currency: "USD"})
 	if err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = format.Format(Float(1234.5))
+		_ = format.FormatFloat(1234.5)
 	}
 }
 
 func BenchmarkNumberFormat_Compact_Cached(b *testing.B) {
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, Options{Notation: stringPtr(CompactNotation)})
+	format, err := New("en-US", Options{Notation: CompactNotation})
 	if err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = format.Format(Int(int64(1234567)))
+		_ = format.FormatInt(1234567)
 	}
 }
 
 func BenchmarkNumberFormat_FormatToParts_Cached(b *testing.B) {
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		b.Fatal(err)
 	}
+	v := pubdecimal.Float(1234.5)
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = format.FormatToParts(Float(1234.5))
+		_ = format.FormatToParts(v)
 	}
 }
 
 func BenchmarkNumberFormat_FormatRange_Cached(b *testing.B) {
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		b.Fatal(err)
 	}
+	s, e := pubdecimal.Int(1234), pubdecimal.Int(5678)
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := format.FormatRange(Int(1234), Int(5678)); err != nil {
+		if _, err := format.FormatRange(s, e); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -112,7 +130,7 @@ func BenchmarkNumberFormat_New(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		format, err := New(locale.List{loc}, Options{})
+		format, err := NewForLocales(locale.List{loc}, Options{})
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -122,16 +140,15 @@ func BenchmarkNumberFormat_New(b *testing.B) {
 
 func BenchmarkNumberFormat_SupportedLocalesOf(b *testing.B) {
 	for _, tag := range []string{"en", "nn"} {
-		for _, algorithm := range []string{"lookup", "best fit"} {
-			b.Run(tag+"/"+algorithm, func(b *testing.B) {
+		for _, algorithm := range []intl.LocaleMatcher{intl.Lookup, intl.BestFit} {
+			b.Run(tag+"/"+string(algorithm), func(b *testing.B) {
 				requested := intltest.LocaleList(b, tag)
-				opts := Options{LocaleMatcher: &algorithm}
-				if _, err := SupportedLocalesOf(requested, opts); err != nil {
+				if _, err := SupportedLocalesOf(requested, algorithm); err != nil {
 					b.Fatal(err)
 				}
 				b.ReportAllocs()
 				for b.Loop() {
-					if _, err := SupportedLocalesOf(requested, opts); err != nil {
+					if _, err := SupportedLocalesOf(requested, algorithm); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -140,24 +157,23 @@ func BenchmarkNumberFormat_SupportedLocalesOf(b *testing.B) {
 	}
 }
 
-// Each method receives the same prebuilt mathematical values and formatter.
 func BenchmarkNumberFormat_Partition_Cached(b *testing.B) {
-	value := Float(1234567.89)
-	end := Float(2345678.91)
+	value := pubdecimal.Float(1234567.89)
+	end := pubdecimal.Float(2345678.91)
 	for _, tt := range []struct {
 		name string
 		opts Options
 	}{
 		{"decimal", Options{}},
-		{"currency", Options{Style: stringPtr(CurrencyStyle), Currency: stringPtr("USD")}},
-		{"unit", Options{Style: stringPtr(UnitStyle), Unit: stringPtr("meter-per-second")}},
-		{"compact", Options{Notation: stringPtr(CompactNotation)}},
-		{"scientific", Options{Notation: stringPtr(ScientificNotation)}},
-		{"arab", Options{NumberingSystem: stringPtr("arab")}},
+		{"currency", Options{Style: CurrencyStyle, Currency: "USD"}},
+		{"unit", Options{Style: UnitStyle, Unit: "meter-per-second"}},
+		{"compact", Options{Notation: CompactNotation}},
+		{"scientific", Options{Notation: ScientificNotation}},
+		{"arab", Options{NumberingSystem: "arab"}},
 		{"precision", Options{MinimumFractionDigits: new(20), MaximumFractionDigits: new(20)}},
 	} {
 		b.Run(tt.name, func(b *testing.B) {
-			f, err := New(intltest.LocaleList(b, "en"), tt.opts)
+			f, err := New("en", tt.opts)
 			if err != nil {
 				b.Fatal(err)
 			}

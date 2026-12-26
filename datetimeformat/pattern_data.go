@@ -7,22 +7,24 @@ import (
 	"sync"
 
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
-	ecma402dtf "github.com/agentable/go-intl/internal/ecma402/datetimeformat"
+	"github.com/agentable/go-intl/internal/pattern"
 )
 
 // The calendar and its derived patterns are read-only once cached by locale.
 type patternData struct {
 	gregorian                *cldrdate.Gregorian
-	combinedCandidates       []ecma402dtf.Formats
-	dateCandidates           []ecma402dtf.Formats
-	timeCandidates           []ecma402dtf.Formats
-	fractionalTimeCandidates [3][]ecma402dtf.Formats
+	combinedCandidates       []skeletonFormat
+	dateCandidates           []skeletonFormat
+	timeCandidates           []skeletonFormat
+	fractionalTimeCandidates [3][]skeletonFormat
 	styleOptions             [4]stylePatternData
 }
 
 type stylePatternData struct {
-	dateOptions ecma402dtf.Options
-	timeOptions ecma402dtf.Options
+	dateOptions     skeletonOptions
+	timeOptions     skeletonOptions
+	dateProgram     patternProgram
+	dateTimeProgram pattern.Pattern
 }
 
 var patternDataCache sync.Map
@@ -43,7 +45,7 @@ func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
 	formats := availableFormatCandidates(gregorian)
 	data := &patternData{
 		gregorian:          gregorian,
-		combinedCandidates: filterFormats(formats, func(f ecma402dtf.Formats) bool { return hasDateFormatFields(f) && hasTimeFormatFields(f) }),
+		combinedCandidates: filterFormats(formats, func(f skeletonFormat) bool { return hasDateFormatFields(f) && hasTimeFormatFields(f) }),
 		dateCandidates:     filterFormats(formats, hasDateFormatOnly),
 		timeCandidates:     filterFormats(formats, hasTimeFormatOnly),
 	}
@@ -51,31 +53,35 @@ func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
 		data.fractionalTimeCandidates[i] = appendFractionalSecondCandidates(data.timeCandidates, i+1)
 	}
 	for idx, style := range dateTimeStyles {
+		dp := dateStylePattern(gregorian, style)
+		dtp := dateTimeStylePattern(gregorian, style)
 		data.styleOptions[idx] = stylePatternData{
-			dateOptions: stylePatternOptions(dateStylePattern(gregorian, style)),
-			timeOptions: timeStylePatternOptions(timeStylePattern(gregorian, style)),
+			dateOptions:     stylePatternOptions(dp),
+			timeOptions:     timeStylePatternOptions(timeStylePattern(gregorian, style)),
+			dateProgram:     compilePatternProgram(dp),
+			dateTimeProgram: compileDateTimeProgram(dtp),
 		}
 	}
 	return data
 }
 
-func availableFormatCandidates(gregorian *cldrdate.Gregorian) []ecma402dtf.Formats {
+func availableFormatCandidates(gregorian *cldrdate.Gregorian) []skeletonFormat {
 	keys := slices.Sorted(maps.Keys(gregorian.AvailableFormats))
 
-	formats := make([]ecma402dtf.Formats, len(keys), len(keys)+11)
+	formats := make([]skeletonFormat, len(keys), len(keys)+11)
 	for i, skeleton := range keys {
 		pattern := gregorian.AvailableFormats[skeleton]
-		formats[i] = ecma402dtf.Parse(skeleton, pattern, nil, "")
+		formats[i] = parseSkeleton(skeleton, pattern, "")
 	}
 	// ICU's canonical items supply fields missing from availableFormats. Locale
 	// patterns precede these fallbacks so equal scores retain localized literals.
 	for _, field := range []string{"G", "y", "L", "d", "E", "B", "H", "m", "s", "S", "v"} {
-		formats = append(formats, ecma402dtf.Parse(field, field, nil, ""))
+		formats = append(formats, parseSkeleton(field, field, ""))
 	}
 	return formats
 }
 
-func (d *patternData) timePatternCandidates(digits int) []ecma402dtf.Formats {
+func (d *patternData) timePatternCandidates(digits int) []skeletonFormat {
 	if digits >= 1 && digits <= len(d.fractionalTimeCandidates) {
 		return d.fractionalTimeCandidates[digits-1]
 	}
@@ -111,8 +117,8 @@ func knownDateTimeStyleIndex(style Style) (int, bool) {
 	return 0, false
 }
 
-func filterFormats(formats []ecma402dtf.Formats, keep func(ecma402dtf.Formats) bool) []ecma402dtf.Formats {
-	out := make([]ecma402dtf.Formats, 0, len(formats))
+func filterFormats(formats []skeletonFormat, keep func(skeletonFormat) bool) []skeletonFormat {
+	out := make([]skeletonFormat, 0, len(formats))
 	for _, format := range formats {
 		if keep(format) {
 			out = append(out, format)
@@ -121,8 +127,8 @@ func filterFormats(formats []ecma402dtf.Formats, keep func(ecma402dtf.Formats) b
 	return out
 }
 
-func appendFractionalSecondCandidates(formats []ecma402dtf.Formats, digits int) []ecma402dtf.Formats {
-	out := make([]ecma402dtf.Formats, 0, len(formats)*2)
+func appendFractionalSecondCandidates(formats []skeletonFormat, digits int) []skeletonFormat {
+	out := make([]skeletonFormat, 0, len(formats)*2)
 	out = append(out, formats...)
 	field := strings.Repeat("S", digits)
 	for _, format := range formats {
@@ -137,7 +143,7 @@ func appendFractionalSecondCandidates(formats []ecma402dtf.Formats, digits int) 
 	}
 	// Basic matching keeps the selected width. The base candidates already include S.
 	if digits > 1 {
-		out = append(out, ecma402dtf.Parse(field, field, nil, ""))
+		out = append(out, parseSkeleton(field, field, ""))
 	}
 	return out
 }

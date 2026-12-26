@@ -4,22 +4,20 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/agentable/go-intl/internal/intltest"
 )
 
 func TestOffsetNameMinuteWidth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ locale, zone, form, want string }{
 		{"en-US", "+05:03", "shortOffset", "GMT+5:03"}, {"en-US", "-05:05", "shortOffset", "GMT-5:05"},
-		{"en-US", "+05:00", "shortOffset", "GMT+5"}, {"en-US", "+00:00", "shortOffset", "GMT"},
+		{"en-US", "+05:00", "shortOffset", "GMT+5"}, {"en-US", "+00:00", "shortOffset", "GMT+0"},
 		{"en-US", "+00:00", "longOffset", "GMT+00:00"}, {"en-US", "-05:03", "longOffset", "GMT-05:03"},
 		{"fi", "+05:03", "shortOffset", "UTC+5.03"}, {"fi", "-05:05", "shortOffset", "UTC-5.05"},
 		{"fi", "+05:00", "shortOffset", "UTC+5"}, {"fi", "-05:00", "longOffset", "UTC-05.00"},
 	} {
 		t.Run(tc.locale+tc.zone+tc.form, func(t *testing.T) {
 			t.Parallel()
-			f, err := New(intltest.LocaleList(t, tc.locale), Options{TimeZone: new(tc.zone), TimeZoneName: new(tc.form), Hour: new("numeric"), Minute: new("2-digit")})
+			f, err := New(tc.locale, Options{TimeZone: tc.zone, TimeZoneName: TimeZoneName(tc.form), Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -30,10 +28,7 @@ func TestOffsetNameMinuteWidth(t *testing.T) {
 
 func assertZoneNameMethods(t *testing.T, f *DateTimeFormat, instant time.Time, want string) {
 	t.Helper()
-	parts, err := f.FormatToParts(instant)
-	if err != nil {
-		t.Fatal(err)
-	}
+	parts := f.FormatToParts(instant)
 	joined := ""
 	found := false
 	for _, p := range parts {
@@ -48,15 +43,11 @@ func assertZoneNameMethods(t *testing.T, f *DateTimeFormat, instant time.Time, w
 	if !found {
 		t.Fatal("no zone part")
 	}
-	text, err := f.Format(instant)
-	if err != nil || text != joined {
-		t.Fatalf("Format = %q, %v, parts %q", text, err, joined)
+	if text := f.Format(instant); text != joined {
+		t.Fatalf("Format = %q, parts %q", text, joined)
 	}
 	end := instant.Add(3 * time.Hour)
-	rangeParts, err := f.FormatRangeToParts(instant, end)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rangeParts := f.FormatRangeToParts(instant, end)
 	joined = ""
 	found = false
 	for _, p := range rangeParts {
@@ -71,9 +62,8 @@ func assertZoneNameMethods(t *testing.T, f *DateTimeFormat, instant time.Time, w
 	if !found {
 		t.Fatalf("no range zone part: %v", rangeParts)
 	}
-	text, err = f.FormatRange(instant, end)
-	if err != nil || text != joined || !strings.Contains(text, want) {
-		t.Errorf("FormatRange = %q, %v, parts %q", text, err, joined)
+	if text := f.FormatRange(instant, end); text != joined || !strings.Contains(text, want) {
+		t.Errorf("FormatRange = %q, parts %q", text, joined)
 	}
 }
 
@@ -90,11 +80,7 @@ func TestOffsetNameNumberingSystem(t *testing.T) {
 	} {
 		t.Run(tc.tag+tc.nu+tc.zone+tc.form, func(t *testing.T) {
 			t.Parallel()
-			opts := Options{TimeZone: new(tc.zone), TimeZoneName: new(tc.form), Hour: new("numeric"), Minute: new("2-digit")}
-			if tc.nu != "" {
-				opts.NumberingSystem = new(tc.nu)
-			}
-			f, err := New(intltest.LocaleList(t, tc.tag), opts)
+			f, err := New(tc.tag, Options{TimeZone: tc.zone, TimeZoneName: TimeZoneName(tc.form), NumberingSystem: tc.nu, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,7 +94,7 @@ func TestHistoricalOffsetSeconds(t *testing.T) {
 	for _, tc := range []struct{ form, nu, want string }{{"longOffset", "latn", "GMT+00:09:21"}, {"shortOffset", "latn", "GMT+0:09:21"}, {"longOffset", "arab", "GMT+٠٠:٠٩:٢١"}} {
 		t.Run(tc.form+tc.nu, func(t *testing.T) {
 			t.Parallel()
-			f, err := New(intltest.LocaleList(t, "en-US"), Options{TimeZone: new("Europe/Paris"), TimeZoneName: new(tc.form), NumberingSystem: new(tc.nu), Hour: new("numeric"), Minute: new("2-digit")})
+			f, err := New("en-US", Options{TimeZone: "Europe/Paris", TimeZoneName: TimeZoneName(tc.form), NumberingSystem: tc.nu, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle})
 			if err != nil {
 				t.Fatal(err)
 			}

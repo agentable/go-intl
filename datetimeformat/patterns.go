@@ -4,8 +4,6 @@ import (
 	"strings"
 
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
-	"github.com/agentable/go-intl/internal/ecma402"
-	ecma402dtf "github.com/agentable/go-intl/internal/ecma402/datetimeformat"
 	"github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -20,6 +18,8 @@ const (
 
 type selectedPattern struct {
 	kind            patternKind
+	dateStyle       Style
+	fields          localTimeFields
 	date            string
 	time            string
 	dateTime        string
@@ -27,39 +27,42 @@ type selectedPattern struct {
 	timeProgram     patternProgram
 	hasMinute       bool
 	hasSecond       bool
-	dateTimeProgram ecma402.Pattern
-	dateFormat      ecma402dtf.Formats
-	timeFormat      ecma402dtf.Formats
+	dateTimeProgram pattern.Pattern
+	dateFormat      skeletonFormat
+	timeFormat      skeletonFormat
 }
 
 func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool) selectedPattern {
 	gregorian := patterns.gregorian
-	dateStyle := ecma402.ResolvedScalarValue(resolved.DateStyle)
-	timeStyle := ecma402.ResolvedScalarValue(resolved.TimeStyle)
+	dateStyle := resolved.DateStyle
+	timeStyle := resolved.TimeStyle
 	if dateStyle != "" && timeStyle != "" {
 		datePattern := dateStylePattern(gregorian, dateStyle)
-		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, ecma402dtf.HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle)))
-		dateFormat := styleDateIntervalFormat(patterns, dateStyle, formatMatcher)
+		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
+		sp := patterns.style(dateStyle)
 		return selectedPattern{
-			kind:       patternDateTime,
-			date:       datePattern,
-			time:       timePattern,
-			dateTime:   dateTimeStylePattern(gregorian, dateStyle),
-			dateFormat: dateFormat,
-			timeFormat: timeFormat,
+			kind:            patternDateTime,
+			dateStyle:       dateStyle,
+			date:            datePattern,
+			time:            timePattern,
+			dateTime:        dateTimeStylePattern(gregorian, dateStyle),
+			dateProgram:     sp.dateProgram,
+			dateTimeProgram: sp.dateTimeProgram,
+			timeFormat:      timeFormat,
 		}
 	}
 	if dateStyle != "" {
 		datePattern := dateStylePattern(gregorian, dateStyle)
-		dateFormat := styleDateIntervalFormat(patterns, dateStyle, formatMatcher)
+		sp := patterns.style(dateStyle)
 		return selectedPattern{
-			kind:       patternDate,
-			date:       datePattern,
-			dateFormat: dateFormat,
+			kind:        patternDate,
+			dateStyle:   dateStyle,
+			date:        datePattern,
+			dateProgram: sp.dateProgram,
 		}
 	}
 	if timeStyle != "" {
-		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, ecma402dtf.HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle)))
+		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
 		return selectedPattern{
 			kind:       patternTime,
 			time:       timePattern,
@@ -149,40 +152,74 @@ func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolv
 
 // Compare complete locale patterns with the independently selected date/time
 // combination; this retains localized connectors such as weekday + hour.
-func matchCombinedPattern(patterns *patternData, matcher FormatMatcher, opts ecma402dtf.Options, fallback selectedPattern) selectedPattern {
+func matchCombinedPattern(patterns *patternData, matcher FormatMatcher, opts skeletonOptions, fallback selectedPattern) selectedPattern {
 	if len(patterns.combinedCandidates) == 0 {
 		return fallback
 	}
 	combined := combineRangeEndpointPattern(fallback.dateTime, fallback.date, fallback.time)
-	candidates := append([]ecma402dtf.Formats(nil), patterns.combinedCandidates...)
+	candidates := append([]skeletonFormat(nil), patterns.combinedCandidates...)
 	if matcher != BasicFormatMatcher {
 		for i, candidate := range candidates {
-			candidates[i] = effectiveFormat(ecma402dtf.AdjustFieldTypes(candidate, opts))
+			candidates[i] = effectiveFormat(adjustFieldTypes(candidate, opts))
 		}
 	}
 
-	fallbackFormat := ecma402dtf.Parse(combined, combined, nil, "")
-	fallbackFormat.Skeleton = ""
+	// Preserve the matched date/time component fields on fallbackFormat rather
+	// than re-parsing the rendered combined pattern (which penalizes locale
+	// zero-padded patterns like dd/MM/y against numeric options).
+	fallbackFormat := mergeCombinedFallbackFormat(combined, fallback.dateFormat, fallback.timeFormat)
 	candidates = append(candidates, fallbackFormat)
-	var best ecma402dtf.Formats
+	var best skeletonFormat
 	if matcher == BasicFormatMatcher {
-		best = ecma402dtf.MatchBasic(opts, candidates)
+		best = matchBasic(opts, candidates)
 	} else {
-		best = ecma402dtf.Match(opts, candidates)
+		best = selectBestFitFormat(opts, candidates)
 	}
 	if best.Skeleton == "" {
 		return fallback
 	}
-	best = ecma402dtf.AdjustHourCycle(best, opts.HourCycle)
+	if matcher != BasicFormatMatcher {
+		best = adjustFieldTypes(best, opts)
+	}
+	best = adjustHourCycle(best, opts.HourCycle)
 	if selected, ok := splitCombinedPattern(best); ok {
 		return selected
 	}
 	return fallback
 }
 
+func mergeCombinedFallbackFormat(combined string, dateFormat, timeFormat skeletonFormat) skeletonFormat {
+	merged := dateFormat
+	merged.Pattern = combined
+	merged.Skeleton = ""
+	merged.PatternHasTimeZoneName = dateFormat.PatternHasTimeZoneName || timeFormat.PatternHasTimeZoneName
+	if timeFormat.Hour != "" {
+		merged.Hour = timeFormat.Hour
+	}
+	if timeFormat.HourCycle != "" {
+		merged.HourCycle = timeFormat.HourCycle
+	}
+	if timeFormat.Minute != "" {
+		merged.Minute = timeFormat.Minute
+	}
+	if timeFormat.Second != "" {
+		merged.Second = timeFormat.Second
+	}
+	if timeFormat.DayPeriod != "" {
+		merged.DayPeriod = timeFormat.DayPeriod
+	}
+	if timeFormat.FractionalSecondDigits != 0 {
+		merged.FractionalSecondDigits = timeFormat.FractionalSecondDigits
+	}
+	if timeFormat.TimeZoneName != "" {
+		merged.TimeZoneName = timeFormat.TimeZoneName
+	}
+	return merged
+}
+
 // The executable mixed CLDR candidates have one date block and one time
 // block. Split at their field boundary while preserving quoted literals.
-func splitCombinedPattern(format ecma402dtf.Formats) (selectedPattern, bool) {
+func splitCombinedPattern(format skeletonFormat) (selectedPattern, bool) {
 	raw := format.Pattern
 	firstDate, seen, switched := false, false, false
 	firstEnd, secondStart := 0, 0
@@ -229,62 +266,67 @@ func splitCombinedPattern(format ecma402dtf.Formats) (selectedPattern, bool) {
 			timeKey += string(field)
 		}
 	}
-	return selectedPattern{kind: patternDateTime, date: date, time: clock, dateTime: glue,
-		dateFormat: effectiveFormat(ecma402dtf.Parse(dateKey, date, nil, "")), timeFormat: effectiveFormat(ecma402dtf.Parse(timeKey, clock, nil, "")),
+	return selectedPattern{
+		kind:       patternDateTime,
+		date:       date,
+		time:       clock,
+		dateTime:   glue,
+		dateFormat: effectiveFormat(parseSkeleton(dateKey, date, "")),
+		timeFormat: effectiveFormat(parseSkeleton(timeKey, clock, "")),
 	}, true
 }
 
-func componentDateTimePattern(gregorian *cldrdate.Gregorian, opts ecma402dtf.Options, dateFormat ecma402dtf.Formats) string {
-	style := MediumStyle
+func componentDateTimePattern(gregorian *cldrdate.Gregorian, _ skeletonOptions, dateFormat skeletonFormat) string {
+	style := ShortStyle
 	switch {
-	case dateFormat.Month == ecma402dtf.FieldLong && dateFormat.Weekday == ecma402dtf.FieldLong:
+	case dateFormat.Month == LongMonthStyle && dateFormat.Weekday != "":
 		style = FullStyle
-	case dateFormat.Month == ecma402dtf.FieldLong:
+	case dateFormat.Month == LongMonthStyle:
 		style = LongStyle
-	case opts.Year == ecma402dtf.Numeric2Digit && (opts.Month == ecma402dtf.FieldNumeric || opts.Month == ecma402dtf.Field2Digit):
-		style = ShortStyle
+	case dateFormat.Month == ShortMonthStyle || dateFormat.Month == NarrowMonthStyle:
+		style = MediumStyle
 	}
-	return dateTimeStandardStylePattern(gregorian, style)
+	return dateTimeStylePattern(gregorian, style)
 }
 
-func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher FormatMatcher) ecma402dtf.Formats {
+func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher FormatMatcher) skeletonFormat {
 	opts := patterns.style(style).dateOptions
 	format, _ := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, patterns.gregorian.AppendItems)
 	return format
 }
 
-func resolvedTimeStyle(patterns *patternData, style Style, matcher FormatMatcher, cycle ecma402dtf.HourCycle) (string, ecma402dtf.Formats) {
+func resolvedTimeStyle(patterns *patternData, style Style, matcher FormatMatcher, cycle HourCycle) (string, skeletonFormat) {
 	gregorian := patterns.gregorian
 	raw := timeStylePattern(gregorian, style)
 	opts := patterns.style(style).timeOptions
-	sameFamily := opts.Hour12 != nil && *opts.Hour12 == *hourCycleImpliesHour12(HourCycle(cycle))
+	sameFamily := opts.Hour12 != nil && *opts.Hour12 == *hourCycleImpliesHour12(cycle)
 	opts.HourCycle = cycle
-	opts.Hour12 = hourCycleImpliesHour12(HourCycle(cycle))
+	opts.Hour12 = hourCycleImpliesHour12(cycle)
 	format, _ := matchComponentPattern(matcher, opts, patterns.timePatternCandidates(opts.FractionalSecondDigits), gregorian.AppendItems)
 	if sameFamily {
-		parsed := ecma402dtf.Parse(raw, raw, nil, "")
-		return ecma402dtf.AdjustHourCycle(parsed, cycle).Pattern, format
+		parsed := parseSkeleton(raw, raw, "")
+		return adjustHourCycle(parsed, cycle).Pattern, format
 	}
 	// A different clock family needs the locale's complete alternative pattern,
 	// including the day-period position and its surrounding literals.
 	return format.Pattern, format
 }
 
-func timeStylePatternOptions(pattern string) ecma402dtf.Options {
+func timeStylePatternOptions(pattern string) skeletonOptions {
 	opts := stylePatternOptions(pattern)
 	opts.DayPeriod = ""
-	if implied := hourCycleImpliesHour12(HourCycle(opts.HourCycle)); implied != nil {
+	if implied := hourCycleImpliesHour12(opts.HourCycle); implied != nil {
 		opts.Hour12 = implied
 	}
 	return opts
 }
 
-func stylePatternOptions(pattern string) ecma402dtf.Options {
-	return formatOptions(ecma402dtf.Parse(pattern, pattern, nil, ""))
+func stylePatternOptions(pattern string) skeletonOptions {
+	return formatOptions(parseSkeleton(pattern, pattern, ""))
 }
 
-func formatOptions(format ecma402dtf.Formats) ecma402dtf.Options {
-	return ecma402dtf.Options{
+func formatOptions(format skeletonFormat) skeletonOptions {
+	return skeletonOptions{
 		Weekday:                format.Weekday,
 		Era:                    format.Era,
 		Year:                   format.Year,
@@ -297,37 +339,37 @@ func formatOptions(format ecma402dtf.Formats) ecma402dtf.Options {
 		DayPeriod:              format.DayPeriod,
 		FractionalSecondDigits: format.FractionalSecondDigits,
 		TimeZoneName:           format.TimeZoneName,
-		Hour12:                 hourCycleImpliesHour12(HourCycle(format.HourCycle)),
+		Hour12:                 hourCycleImpliesHour12(format.HourCycle),
 	}
 }
 
-func matcherOptions(resolved ResolvedOptions, uses24Hour bool) ecma402dtf.Options {
+func matcherOptions(resolved ResolvedOptions, uses24Hour bool) skeletonOptions {
 	hour12 := resolved.Hour12
-	hourCycle := ecma402.ResolvedScalarValue(resolved.HourCycle)
+	hourCycle := resolved.HourCycle
 	if hour12 == nil {
-		hour12 = hourCycleImpliesHour12(HourCycle(hourCycle))
+		hour12 = hourCycleImpliesHour12(hourCycle)
 		if hour12 == nil {
 			hour12 = new(!uses24Hour)
 		}
 	}
-	return ecma402dtf.Options{
-		Weekday:                ecma402dtf.FieldStyle(ecma402.ResolvedScalarValue(resolved.Weekday)),
-		Era:                    ecma402dtf.FieldStyle(ecma402.ResolvedScalarValue(resolved.Era)),
-		Year:                   ecma402dtf.NumericStyle(ecma402.ResolvedScalarValue(resolved.Year)),
-		Month:                  ecma402dtf.FieldStyle(ecma402.ResolvedScalarValue(resolved.Month)),
-		Day:                    ecma402dtf.NumericStyle(ecma402.ResolvedScalarValue(resolved.Day)),
-		Hour:                   ecma402dtf.NumericStyle(ecma402.ResolvedScalarValue(resolved.Hour)),
-		HourCycle:              ecma402dtf.HourCycle(hourCycle),
-		Minute:                 ecma402dtf.NumericStyle(ecma402.ResolvedScalarValue(resolved.Minute)),
-		Second:                 ecma402dtf.NumericStyle(ecma402.ResolvedScalarValue(resolved.Second)),
-		DayPeriod:              ecma402dtf.FieldStyle(ecma402.ResolvedScalarValue(resolved.DayPeriod)),
-		FractionalSecondDigits: ecma402.ResolvedScalarValue(resolved.FractionalSecondDigits),
-		TimeZoneName:           ecma402dtf.TimeZoneName(ecma402.ResolvedScalarValue(resolved.TimeZoneName)),
+	return skeletonOptions{
+		Weekday:                resolved.Weekday,
+		Era:                    resolved.Era,
+		Year:                   resolved.Year,
+		Month:                  resolved.Month,
+		Day:                    resolved.Day,
+		Hour:                   resolved.Hour,
+		HourCycle:              hourCycle,
+		Minute:                 resolved.Minute,
+		Second:                 resolved.Second,
+		DayPeriod:              resolved.DayPeriod,
+		FractionalSecondDigits: resolved.FractionalSecondDigits,
+		TimeZoneName:           resolved.TimeZoneName,
 		Hour12:                 hour12,
 	}
 }
 
-func dateOnlyMatcherOptions(opts ecma402dtf.Options) ecma402dtf.Options {
+func dateOnlyMatcherOptions(opts skeletonOptions) skeletonOptions {
 	opts.Hour = ""
 	opts.HourCycle = ""
 	opts.Minute = ""
@@ -339,7 +381,7 @@ func dateOnlyMatcherOptions(opts ecma402dtf.Options) ecma402dtf.Options {
 	return opts
 }
 
-func timeOnlyMatcherOptions(opts ecma402dtf.Options) ecma402dtf.Options {
+func timeOnlyMatcherOptions(opts skeletonOptions) skeletonOptions {
 	opts.Weekday = ""
 	opts.Era = ""
 	opts.Year = ""
@@ -348,45 +390,45 @@ func timeOnlyMatcherOptions(opts ecma402dtf.Options) ecma402dtf.Options {
 	return opts
 }
 
-func hasDateMatcherOptions(opts ecma402dtf.Options) bool {
+func hasDateMatcherOptions(opts skeletonOptions) bool {
 	return opts.Weekday != "" || opts.Era != "" || opts.Year != "" || opts.Month != "" || opts.Day != ""
 }
 
-func hasTimeMatcherOptions(opts ecma402dtf.Options) bool {
+func hasTimeMatcherOptions(opts skeletonOptions) bool {
 	return opts.Hour != "" || opts.Minute != "" || opts.Second != "" || opts.DayPeriod != "" || opts.FractionalSecondDigits != 0 || opts.TimeZoneName != ""
 }
 
-func hasDateFormatOnly(format ecma402dtf.Formats) bool {
+func hasDateFormatOnly(format skeletonFormat) bool {
 	return hasDateFormatFields(format) && !hasTimeFormatFields(format)
 }
 
-func hasTimeFormatOnly(format ecma402dtf.Formats) bool {
+func hasTimeFormatOnly(format skeletonFormat) bool {
 	return hasTimeFormatFields(format) && !hasDateFormatFields(format)
 }
 
-func hasDateFormatFields(format ecma402dtf.Formats) bool {
+func hasDateFormatFields(format skeletonFormat) bool {
 	return format.Weekday != "" || format.Era != "" || format.Year != "" || format.Month != "" || format.Day != ""
 }
 
-func hasTimeFormatFields(format ecma402dtf.Formats) bool {
+func hasTimeFormatFields(format skeletonFormat) bool {
 	return format.Hour != "" || format.Minute != "" || format.Second != "" || format.DayPeriod != "" || format.FractionalSecondDigits != 0 || format.TimeZoneName != ""
 }
 
-func matchComponentPattern(formatMatcher FormatMatcher, opts ecma402dtf.Options, candidates []ecma402dtf.Formats, appendItems map[string]string) (ecma402dtf.Formats, bool) {
+func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, candidates []skeletonFormat, appendItems map[string]string) (skeletonFormat, bool) {
 	if len(candidates) == 0 {
-		return ecma402dtf.Formats{}, false
+		return skeletonFormat{}, false
 	}
-	var format ecma402dtf.Formats
+	var format skeletonFormat
 	if formatMatcher == BasicFormatMatcher {
-		format = ecma402dtf.MatchBasic(opts, candidates)
+		format = matchBasic(opts, candidates)
 		format = basicHourCyclePattern(format, opts.HourCycle, candidates)
 	} else {
-		format = ecma402dtf.Match(opts, candidates)
+		format = matchBestFit(opts, candidates)
 	}
 	if opts.TimeZoneName != "" && format.Pattern != "" && !format.PatternHasTimeZoneName {
 		format = appendTimeZoneName(format, opts.TimeZoneName, appendItems)
 	}
-	format = ecma402dtf.AdjustHourCycle(format, opts.HourCycle)
+	format = adjustHourCycle(format, opts.HourCycle)
 	format = effectiveFormat(format)
 	return format, format.Pattern != ""
 }
@@ -394,69 +436,66 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts ecma402dtf.Options,
 // Basic scores components independently of the clock family. Resolve the
 // selected skeleton's complete clock variant before compiling it: replacing H
 // with h alone cannot supply the locale's day-period position and literals.
-func basicHourCyclePattern(format ecma402dtf.Formats, cycle ecma402dtf.HourCycle, candidates []ecma402dtf.Formats) ecma402dtf.Formats {
+func basicHourCyclePattern(format skeletonFormat, cycle HourCycle, candidates []skeletonFormat) skeletonFormat {
 	// Flexible day periods are selected components, not automatic AM/PM marks.
 	// Keep their pattern and interval skeleton when changing the hour character.
 	if format.DayPeriod != "" {
 		return format
 	}
-	want12 := hourCycleImpliesHour12(HourCycle(cycle))
-	have12 := hourCycleImpliesHour12(HourCycle(format.HourCycle))
+	want12 := hourCycleImpliesHour12(cycle)
+	have12 := hourCycleImpliesHour12(format.HourCycle)
 	if want12 == nil || have12 == nil || *want12 == *have12 {
 		return format
 	}
-	variants := filterFormats(candidates, func(candidate ecma402dtf.Formats) bool {
-		family := hourCycleImpliesHour12(HourCycle(candidate.HourCycle))
+	variants := filterFormats(candidates, func(candidate skeletonFormat) bool {
+		family := hourCycleImpliesHour12(candidate.HourCycle)
 		return family != nil && *family == *want12
 	})
 	opts := formatOptions(format)
 	opts.HourCycle = cycle
 	opts.Hour12 = want12
-	return ecma402dtf.Match(opts, variants)
+	return matchBasic(opts, variants)
 }
 
-func effectiveFormat(format ecma402dtf.Formats) ecma402dtf.Formats {
-	effective := ecma402dtf.Parse(format.Pattern, format.Pattern, nil, "")
+func effectiveFormat(format skeletonFormat) skeletonFormat {
+	effective := parseSkeleton(format.Pattern, format.Pattern, "")
 	effective.Skeleton = format.Skeleton
 	return effective
 }
 
 func (p selectedPattern) applyResolvedComponents(resolved *ResolvedOptions) {
 	if p.timeFormat.Hour == "" {
-		resolved.HourCycle = nil
+		resolved.HourCycle = ""
 		resolved.Hour12 = nil
 	}
-	if resolved.DateStyle != nil || resolved.TimeStyle != nil {
+	if resolved.DateStyle != "" || resolved.TimeStyle != "" {
 		return
 	}
 	dateFormat := p.dateFormat
 	timeFormat := p.timeFormat
-	resolved.Weekday = resolvedStringOption[FieldStyle](string(dateFormat.Weekday))
-	resolved.Era = resolvedStringOption[FieldStyle](string(dateFormat.Era))
-	resolved.Year = resolvedStringOption[NumericStyle](string(dateFormat.Year))
-	resolved.Month = resolvedStringOption[MonthStyle](string(dateFormat.Month))
-	resolved.Day = resolvedStringOption[NumericStyle](string(dateFormat.Day))
-	resolved.DayPeriod = resolvedStringOption[FieldStyle](string(timeFormat.DayPeriod))
-	resolved.Hour = resolvedStringOption[NumericStyle](string(timeFormat.Hour))
-	resolved.Minute = resolvedStringOption[NumericStyle](string(timeFormat.Minute))
-	resolved.Second = resolvedStringOption[NumericStyle](string(timeFormat.Second))
-	resolved.FractionalSecondDigits = nil
-	if timeFormat.FractionalSecondDigits != 0 {
-		resolved.FractionalSecondDigits = new(timeFormat.FractionalSecondDigits)
-	}
+	resolved.Weekday = dateFormat.Weekday
+	resolved.Era = dateFormat.Era
+	resolved.Year = dateFormat.Year
+	resolved.Month = dateFormat.Month
+	resolved.Day = dateFormat.Day
+	resolved.DayPeriod = timeFormat.DayPeriod
+	resolved.Hour = timeFormat.Hour
+	resolved.Minute = timeFormat.Minute
+	resolved.Second = timeFormat.Second
+	resolved.FractionalSecondDigits = timeFormat.FractionalSecondDigits
 	timeZoneName := timeFormat.TimeZoneName
 	if timeZoneName == "" {
 		timeZoneName = dateFormat.TimeZoneName
 	}
-	resolved.TimeZoneName = resolvedStringOption[TimeZoneName](string(timeZoneName))
+	resolved.TimeZoneName = timeZoneName
 }
 
-func appendTimeZoneName(format ecma402dtf.Formats, style ecma402dtf.TimeZoneName, appendItems map[string]string) ecma402dtf.Formats {
+func appendTimeZoneName(format skeletonFormat, style TimeZoneName, appendItems map[string]string) skeletonFormat {
 	text := appendItems["Timezone"]
 	if text == "" {
 		text = "{0} {1}"
 	}
-	field := ecma402dtf.TimeZonePatternField(style)
+	field := timeZonePatternField(style)
 	format.Pattern = pattern.FormatIndexed(text, format.Pattern, field)
 	format.Skeleton += field
 	format.TimeZoneName = style

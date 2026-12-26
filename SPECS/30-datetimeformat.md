@@ -1,8 +1,8 @@
 # Dates and intervals
 
-A formatter resolves date patterns, calendar, numbering system and time zone at construction. Format a Go `time.Time` as an absolute instant. Its Location and monotonic reading do not change the result for equal instants. Both string and parts methods, including both range methods, return an error for invalid instants.
+A formatter resolves date patterns, calendar, numbering system and time zone at construction. Format any Go `time.Time` as an absolute instant: its Location and monotonic reading do not change the result for equal instants, and `Format`, `AppendFormat`, `FormatToParts`, `FormatRange`, `AppendFormatRange`, and `FormatRangeToParts` accept the full Go `time.Time` range without returning errors.
 
-Check the untruncated instant against the inclusive interval ±8,640,000,000,000,000 milliseconds from the Unix epoch. Then truncate toward zero to milliseconds. A negative submillisecond instant becomes the epoch, and an instant just outside either bound is invalid. Avoid nanosecond conversions that overflow within the accepted centuries. BCE dates and the Go zero time participate normally. On an invalid range endpoint, identify `start` or `end`. A reversed valid range preserves caller order.
+Truncate sub-millisecond nanoseconds toward zero (matching ECMA-402 millisecond precision) while preserving BCE dates and Go's zero time. A reversed range preserves caller order. Supported calendars and IANA time zones are exposed on `datetimeformat`.
 
 ## Constructing the formatting context
 

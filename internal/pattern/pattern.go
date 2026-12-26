@@ -59,31 +59,30 @@ func Partition(text string) (Pattern, error) {
 	return result, nil
 }
 
-// FormatIndexed replaces numeric placeholders with the corresponding value.
-func FormatIndexed(text string, values ...string) string {
+// AppendIndexed appends text with numeric placeholders replaced by values to dst.
+func AppendIndexed(dst []byte, text string, values ...string) []byte {
 	beginIndex := strings.IndexByte(text, '{')
 	if beginIndex < 0 {
-		return text
+		return append(dst, text...)
 	}
 
-	var out strings.Builder
-	out.Grow(len(text))
+	startLen := len(dst)
 	nextIndex := 0
 	length := len(text)
 	for beginIndex >= 0 && beginIndex < length {
 		endIndex := strings.IndexByte(text[beginIndex:], '}')
 		if endIndex < 0 {
-			return text
+			return append(dst[:startLen], text...)
 		}
 		endIndex += beginIndex
-		out.WriteString(text[nextIndex:beginIndex])
+		dst = append(dst, text[nextIndex:beginIndex]...)
 		name := text[beginIndex+1 : endIndex]
 		if value, ok := indexedValue(name, values); ok {
-			out.WriteString(value)
+			dst = append(dst, value...)
 		} else {
-			out.WriteByte('{')
-			out.WriteString(name)
-			out.WriteByte('}')
+			dst = append(dst, '{')
+			dst = append(dst, name...)
+			dst = append(dst, '}')
 		}
 		nextIndex = endIndex + 1
 		offset := strings.IndexByte(text[nextIndex:], '{')
@@ -92,8 +91,16 @@ func FormatIndexed(text string, values ...string) string {
 		}
 		beginIndex = nextIndex + offset
 	}
-	out.WriteString(text[nextIndex:length])
-	return out.String()
+	return append(dst, text[nextIndex:length]...)
+}
+
+// FormatIndexed replaces numeric placeholders with the corresponding value.
+func FormatIndexed(text string, values ...string) string {
+	if strings.IndexByte(text, '{') < 0 {
+		return text
+	}
+	var scratch [128]byte
+	return string(AppendIndexed(scratch[:0], text, values...))
 }
 
 func indexedValue(name string, values []string) (string, bool) {

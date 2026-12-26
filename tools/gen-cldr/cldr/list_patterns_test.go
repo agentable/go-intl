@@ -305,9 +305,7 @@ func assertListPatternsByLocale(t *testing.T, name string, got, want map[string]
 }
 
 func listPatternsEqual(got, want ListPatterns) bool {
-	return maps.EqualFunc(got, want, func(gotStyles, wantStyles map[string]ListPattern) bool {
-		return maps.Equal(gotStyles, wantStyles)
-	})
+	return maps.EqualFunc(got, want, maps.Equal[map[string]ListPattern, map[string]ListPattern])
 }
 
 func TestLoadListPatternsClosedPlaceholderGrammar(t *testing.T) {

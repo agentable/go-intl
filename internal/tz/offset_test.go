@@ -46,18 +46,15 @@ func TestParseOffsetStringRejectsInvalidOffsets(t *testing.T) {
 			t.Parallel()
 
 			_, err := ParseOffsetString(in)
-			if !errors.Is(err, ErrUnsupportedTimeZone) {
-				t.Fatalf("ParseOffsetString(%q) error = %v, want ErrUnsupportedTimeZone", in, err)
+			if !errors.Is(err, ErrInvalidTimeZone) {
+				t.Fatalf("ParseOffsetString(%q) error = %v, want ErrInvalidTimeZone", in, err)
 			}
-			if !errors.Is(err, errors.ErrUnsupported) {
-				t.Fatalf("ParseOffsetString(%q) error = %v, want errors.ErrUnsupported", in, err)
-			}
-			detail, ok := errors.AsType[unsupportedTimeZoneError](err)
+			detail, ok := errors.AsType[invalidTimeZoneError](err)
 			if !ok {
-				t.Fatalf("ParseOffsetString(%q) error = %T, want unsupportedTimeZoneError", in, err)
+				t.Fatalf("ParseOffsetString(%q) error = %T, want invalidTimeZoneError", in, err)
 			}
 			if detail.reason != "invalid offset" || detail.name != in {
-				t.Fatalf("unsupportedTimeZoneError = %+v, want invalid offset %q", detail, in)
+				t.Fatalf("invalidTimeZoneError = %+v, want invalid offset %q", detail, in)
 			}
 		})
 	}
@@ -116,17 +113,14 @@ func TestCanonicalOffsetStringRejectsInvalidOffset(t *testing.T) {
 	t.Parallel()
 
 	_, err := CanonicalOffsetString("+24:00")
-	if !errors.Is(err, ErrUnsupportedTimeZone) {
-		t.Fatalf("CanonicalOffsetString(+24:00) error = %v, want ErrUnsupportedTimeZone", err)
+	if !errors.Is(err, ErrInvalidTimeZone) {
+		t.Fatalf("CanonicalOffsetString(+24:00) error = %v, want ErrInvalidTimeZone", err)
 	}
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("CanonicalOffsetString(+24:00) error = %v, want errors.ErrUnsupported", err)
-	}
-	detail, ok := errors.AsType[unsupportedTimeZoneError](err)
+	detail, ok := errors.AsType[invalidTimeZoneError](err)
 	if !ok {
-		t.Fatalf("CanonicalOffsetString(+24:00) error = %T, want unsupportedTimeZoneError", err)
+		t.Fatalf("CanonicalOffsetString(+24:00) error = %T, want invalidTimeZoneError", err)
 	}
 	if detail.reason != "invalid offset" || detail.name != "+24:00" {
-		t.Fatalf("unsupportedTimeZoneError = %+v, want invalid offset +24:00", detail)
+		t.Fatalf("invalidTimeZoneError = %+v, want invalid offset +24:00", detail)
 	}
 }

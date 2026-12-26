@@ -16,6 +16,7 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 	"github.com/agentable/go-intl/tools/gen-cldr/codegen"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
+	"github.com/agentable/go-intl/tools/gen-cldr/pluralgen"
 	"github.com/agentable/go-intl/tools/gen-cldr/tzdb"
 	"github.com/agentable/go-intl/tools/internal/localeprofile"
 )
@@ -31,6 +32,8 @@ type Config struct {
 	TZDataArchive    string
 	VersionFile      string
 	ProfileFile      string
+	PluralOut        string
+	PluralsFile      string
 }
 
 // Run drives the CLDR extract and emit pipeline.
@@ -152,6 +155,21 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 			return fmt.Errorf("render time-zone registry: %w", err)
 		}
 	}
+	if cfg.PluralOut != "" {
+		pluralsPath := cfg.PluralsFile
+		if pluralsPath == "" {
+			pluralsPath = filepath.Join(source.Root, "cldr-core", "supplemental", "plurals.json")
+		}
+		rangesPath := filepath.Join(source.Root, "cldr-core", "supplemental", "pluralRanges.json")
+		if err := pluralgen.Run([]string{
+			"-plurals", pluralsPath,
+			"-ranges", rangesPath,
+			"-out", cfg.PluralOut,
+			"-profile", cfg.ProfileFile,
+		}); err != nil {
+			return fmt.Errorf("render plural rules: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -199,10 +217,11 @@ type manifestInputFile struct {
 }
 
 func buildManifest(versionFile, profileFile, cldrRoot string, versions cldr.Versions, profile localeprofile.Profile, extras ...manifestInputFile) (codegen.ManifestInput, error) {
-	inputFiles := []manifestInputFile{
-		{name: "internal/cldr/VERSION", path: versionFile},
-		{name: "tools/locale-profile.json", path: profileFile},
-	}
+	inputFiles := make([]manifestInputFile, 0, 2+len(extras))
+	inputFiles = append(inputFiles,
+		manifestInputFile{name: "internal/cldr/VERSION", path: versionFile},
+		manifestInputFile{name: "tools/locale-profile.json", path: profileFile},
+	)
 	inputFiles = append(inputFiles, extras...)
 	packages := datapin.RequiredCLDRPackages()
 	hashes := make([]codegen.ManifestHash, len(inputFiles)+len(packages))

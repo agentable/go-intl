@@ -1,5 +1,7 @@
 package listformat
 
+import intl "github.com/agentable/go-intl"
+
 const listFormatOwner = "listformat"
 
 var (
@@ -15,8 +17,10 @@ var (
 	}
 )
 
+// Options configures a [ListFormat]. Zero values select ECMA-402 defaults:
+// BestFit locale matching, Conjunction type, and LongStyle.
 type Options struct {
-	LocaleMatcher *string
-	Type          *string
-	Style         *string
+	LocaleMatcher intl.LocaleMatcher
+	Type          Type
+	Style         Style
 }

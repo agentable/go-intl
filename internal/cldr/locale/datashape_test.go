@@ -94,8 +94,9 @@ func isPayloadDataFile(rel string) bool {
 }
 
 // isEmbedPayloadOnly reports whether the payload file contains only embed/codec
-// imports, consts, and flat var declarations (zero funcs, zero types, zero
-// composite literals) — preventing any compile-memory blowup.
+// imports, consts, and flat zero-init var descriptors (zero funcs, zero types,
+// zero CallExpr, zero SliceExpr/IndexExpr) — preventing both init() overhead
+// and compile-memory blowup.
 func isEmbedPayloadOnly(f *ast.File) bool {
 	for _, decl := range f.Decls {
 		gen, ok := decl.(*ast.GenDecl)
@@ -106,15 +107,19 @@ func isEmbedPayloadOnly(f *ast.File) bool {
 			return false // type
 		}
 	}
-	hasCompLit := false
+	bad := false
 	ast.Inspect(f, func(n ast.Node) bool {
-		if _, ok := n.(*ast.CompositeLit); ok {
-			hasCompLit = true
+		if bad {
+			return false
+		}
+		switch n.(type) {
+		case *ast.CallExpr, *ast.SliceExpr, *ast.IndexExpr, *ast.IndexListExpr:
+			bad = true
 			return false
 		}
 		return true
 	})
-	return !hasCompLit
+	return !bad
 }
 
 // compositeLiteralHasCallOrIndex reports whether any composite literal in the

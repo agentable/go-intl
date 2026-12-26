@@ -1,52 +1,41 @@
-package gointl
+package intl_test
 
 import (
 	"errors"
 	"math/big"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intltest"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/numberformat"
 	"github.com/agentable/go-intl/pluralrules"
 )
 
-func TestDecimalBridgesRejectBackendSpecialSpellings(t *testing.T) {
+func TestDecimalParseRejectsBackendSpecialSpellings(t *testing.T) {
 	t.Parallel()
 
-	parsers := []struct {
-		owner string
-		parse func(string) error
-	}{
-		{"numberformat", func(s string) error { _, err := numberformat.ParseValue(s); return err }},
-		{"pluralrules", func(s string) error { _, err := pluralrules.ParseValue(s); return err }},
-	}
-	for _, parser := range parsers {
-		t.Run(parser.owner, func(t *testing.T) {
+	for _, input := range []string{"inf", "-inf", "+inf", "nan", "sNaN", "NAN", "infinity", "NaN42", "-NaN"} {
+		t.Run(input, func(t *testing.T) {
 			t.Parallel()
-			for _, input := range []string{"inf", "-inf", "+inf", "nan", "sNaN", "NAN", "infinity", "NaN42", "-NaN"} {
-				t.Run(input, func(t *testing.T) {
-					t.Parallel()
-					err := parser.parse(input)
-					if !errors.Is(err, ErrInvalidValue) {
-						t.Fatalf("ParseValue(%q) error = %v, want ErrInvalidValue", input, err)
-					}
-					detail, ok := errors.AsType[*Error](err)
-					if !ok || detail.Owner != parser.owner || detail.Name != "decimal" || detail.Value != input {
-						t.Fatalf("ParseValue(%q) error details = %#v", input, detail)
-					}
-				})
+			_, err := decimal.Parse(input)
+			if !errors.Is(err, intl.ErrInvalidValue) {
+				t.Fatalf("decimal.Parse(%q) error = %v, want intl.ErrInvalidValue", input, err)
+			}
+			detail, ok := errors.AsType[*intl.Error](err)
+			if !ok || detail.Owner != "decimal" || detail.Name != "value" || detail.Value != input {
+				t.Fatalf("decimal.Parse(%q) error details = %#v", input, detail)
 			}
 		})
 	}
 }
 
-func TestDecimalBridgesStringNumericGrammar(t *testing.T) {
+func TestDecimalStringNumericGrammar(t *testing.T) {
 	t.Parallel()
-	nf, err := numberformat.New(intltest.LocaleList(t, "en"), numberformat.Options{UseGrouping: String("false"), MaximumFractionDigits: Int(2)})
+	nf, err := numberformat.New("en", numberformat.Options{UseGrouping: numberformat.UseGroupingFalse, MaximumFractionDigits: new(2)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, err := pluralrules.New(intltest.LocaleList(t, "en"), pluralrules.Options{})
+	pr, err := pluralrules.New("en", pluralrules.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,44 +49,37 @@ func TestDecimalBridgesStringNumericGrammar(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
-			n, err := numberformat.ParseValue(tc.input)
+			v, err := decimal.Parse(tc.input)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := nf.Format(n); got != tc.text {
+			if got := nf.Format(v); got != tc.text {
 				t.Errorf("Format = %q, want %q", got, tc.text)
 			}
-			p, err := pluralrules.ParseValue(tc.input)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := pr.Select(p).String(); got != tc.category {
+			if got := pr.Select(v).String(); got != tc.category {
 				t.Errorf("Select = %q, want %q", got, tc.category)
 			}
 		})
 	}
 	for _, input := range []string{"\u00851", "\u180e1", "\u200b1", "1_000", "0x", "0b2", "0o8", "+0x1", "-0b1", "0x+1", "1e", ".", "1 2", "1e1.2"} {
-		if _, err := numberformat.ParseValue(input); !errors.Is(err, ErrInvalidValue) {
-			t.Errorf("NumberFormat ParseValue(%q): %v", input, err)
-		}
-		if _, err := pluralrules.ParseValue(input); !errors.Is(err, ErrInvalidValue) {
-			t.Errorf("PluralRules ParseValue(%q): %v", input, err)
+		if _, err := decimal.Parse(input); !errors.Is(err, intl.ErrInvalidValue) {
+			t.Errorf("decimal.Parse(%q): %v", input, err)
 		}
 	}
 }
 
-func TestDecimalBridgesNormalizeStringExtremes(t *testing.T) {
+func TestDecimalNormalizeStringExtremes(t *testing.T) {
 	t.Parallel()
-	nf, err := numberformat.New(intltest.LocaleList(t, "en"), numberformat.Options{UseGrouping: String("false")})
+	nf, err := numberformat.New("en", numberformat.Options{UseGrouping: numberformat.UseGroupingFalse})
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, err := pluralrules.New(intltest.LocaleList(t, "en"), pluralrules.Options{})
+	pr, err := pluralrules.New("en", pluralrules.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ input, text string }{{"1e309", "∞"}, {"-1e309", "-∞"}, {"1e-400", "0"}, {"-1e-400", "-0"}} {
-		v, err := numberformat.ParseValue(tc.input)
+		v, err := decimal.Parse(tc.input)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,26 +104,22 @@ func TestDecimalBridgesNormalizeStringExtremes(t *testing.T) {
 		text = ""
 		for _, part := range parts {
 			text += part.Value
-			if part.Source != numberformat.SourceShared {
+			if part.Source != intl.Shared {
 				t.Errorf("range source = %s", part.Source)
 			}
 		}
 		if text != ranged {
 			t.Errorf("range parts = %q, want %q", text, ranged)
 		}
-		p, err := pluralrules.ParseValue(tc.input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := pr.Select(p); got != pluralrules.Other {
+		if got := pr.Select(v); got != pluralrules.Other {
 			t.Errorf("Select(%s) = %s", tc.input, got)
 		}
-		if got, err := pr.SelectRange(p, p); err != nil || got != pluralrules.Other {
+		if got, err := pr.SelectRange(v, v); err != nil || got != pluralrules.Other {
 			t.Errorf("SelectRange(%s) = %s, %v", tc.input, got, err)
 		}
 	}
 	integer := new(big.Int).Exp(big.NewInt(10), big.NewInt(309), nil)
-	if got := nf.Format(numberformat.BigInt(integer)); got != integer.String() {
+	if got := nf.Format(decimal.BigInt(integer)); got != integer.String() {
 		t.Errorf("BigInt was range-normalized: %s", got)
 	}
 }

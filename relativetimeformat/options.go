@@ -1,6 +1,7 @@
 package relativetimeformat
 
 import (
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/ecma402"
 )
 
@@ -18,52 +19,42 @@ var (
 	}
 )
 
+// Options configures a [RelativeTimeFormat]. Zero values select ECMA-402
+// defaults: BestFit locale matching, locale default numbering system,
+// LongStyle, and NumericAlways.
 type Options struct {
-	LocaleMatcher   *string
-	NumberingSystem *string
-	Style           *string
-	Numeric         *string
+	LocaleMatcher   intl.LocaleMatcher
+	NumberingSystem string
+	Style           Style
+	Numeric         Numeric
 }
 
 type config struct {
-	localeMatcher      string
-	hasLocaleMatcher   bool
-	numberingSystem    string
-	hasNumberingSystem bool
-	style              string
-	numeric            string
+	localeMatcher   intl.LocaleMatcher
+	numberingSystem string
+	style           Style
+	numeric         Numeric
 }
 
-func defaultConfig() config {
-	return config{
-		localeMatcher: string(BestFitLocaleMatcher),
-		style:         string(LongStyle),
-		numeric:       string(NumericAlways),
+func configFromOptions(opts Options) config {
+	cfg := config{
+		localeMatcher:   opts.LocaleMatcher,
+		numberingSystem: opts.NumberingSystem,
+		style:           opts.Style,
+		numeric:         opts.Numeric,
 	}
-}
-
-func applyOptions(cfg *config, opts Options) {
-	ecma402.ApplyOptionInput(&cfg.localeMatcher, &cfg.hasLocaleMatcher, opts.LocaleMatcher)
-	ecma402.ApplyOptionInput(&cfg.numberingSystem, &cfg.hasNumberingSystem, opts.NumberingSystem)
-	ecma402.ApplyOption(&cfg.style, opts.Style)
-	ecma402.ApplyOption(&cfg.numeric, opts.Numeric)
+	if cfg.style == "" {
+		cfg.style = LongStyle
+	}
+	if cfg.numeric == "" {
+		cfg.numeric = NumericAlways
+	}
+	return cfg
 }
 
 func (cfg config) validateLocaleOptions(loc string) error {
-	if err := ecma402.ValidateStringOptions(
-		owner,
-		loc,
-		ecma402.LocaleMatcherOptionInput(cfg.localeMatcher, cfg.hasLocaleMatcher),
-	); err != nil {
+	if err := ecma402.ValidateLocaleMatcher(owner, loc, cfg.localeMatcher); err != nil {
 		return err
 	}
-	return ecma402.ValidateUnicodeTypeOptionInput(owner, "numberingSystem", cfg.numberingSystem, loc, cfg.hasNumberingSystem)
-}
-
-func styleOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("style", value, styleValues[:]...)
-}
-
-func numericOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("numeric", value, numericValues[:]...)
+	return ecma402.ValidateUnicodeTypeOption(owner, "numberingSystem", cfg.numberingSystem, loc)
 }

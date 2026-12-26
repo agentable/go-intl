@@ -7,7 +7,7 @@
       "type": "calendar"
     },
     "input": "gregorian",
-    "errorCode": "invalidCode"
+    "errorCode": "invalid_value"
   },
   {
     "id": "displaynames-formatjs-index-calendar-unknowncalendar-error",
@@ -17,7 +17,7 @@
       "type": "calendar"
     },
     "input": "unknowncalendar",
-    "errorCode": "invalidCode"
+    "errorCode": "invalid_value"
   },
   {
     "id": "displaynames-formatjs-index-datetimefield-invalid-error",
@@ -27,6 +27,6 @@
       "type": "dateTimeField"
     },
     "input": "invalidfield",
-    "errorCode": "invalidCode"
+    "errorCode": "invalid_value"
   }
 ]

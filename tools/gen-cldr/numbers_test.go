@@ -42,7 +42,7 @@ func TestRunGeneratesNumbersAndCurrencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read number/data.go: %v", err)
 	}
-	if !containsAll(string(number), "package number", "//go:embed data.bin", "_data", "_numberIndexBlob", "_numberBlob", "_numberSupportedBlob") {
+	if !containsAll(string(number), "package number", "//go:embed data.bin", "_numberIndexBlob", "_numberBlob", "_numberSupportedBlob") {
 		t.Fatalf("number/data.go missing expected generated content:\n%s", number)
 	}
 	numberData := readGeneratedStringTable(t, filepath.Join(out, "number", "data.go"))

@@ -103,42 +103,39 @@ func TestAppendDeltaReturnsErrorsForRegressingKeys(t *testing.T) {
 	assertErrorContains(t, "appendDelta(2)", err, "delta stream regressed: key 2 follows 3")
 }
 
-func TestAppendStringRefKeyMap(t *testing.T) {
+func TestAppendInlineStringKeyMap(t *testing.T) {
 	t.Parallel()
 
-	table := NewStringTable()
 	var e blobEncoder
-	appendStringRefKeyMap(&e, map[string]uint64{
+	appendInlineStringKeyMap(&e, map[string]uint64{
 		"b": 9,
 		"a": 7,
-	}, table, func(value uint64) {
+	}, func(value uint64) {
 		e.appendUvarint(value)
 	})
 
-	assertBytesEqual(t, "appendStringRefKeyMap() bytes", e.bytes(), []byte{2, 0, 1, 7, 1, 1, 9})
+	assertBytesEqual(t, "appendInlineStringKeyMap() bytes", e.bytes(), []byte{2, 1, 'a', 7, 1, 'b', 9})
 }
 
-func TestAppendStringRefSlice(t *testing.T) {
+func TestAppendInlineStringSlice(t *testing.T) {
 	t.Parallel()
 
-	table := NewStringTable()
 	var e blobEncoder
-	e.appendStringRefSlice([]string{"aa", "b"}, table)
+	e.appendInlineStringSlice([]string{"aa", "b"})
 
-	assertBytesEqual(t, "appendStringRefSlice() bytes", e.bytes(), []byte{2, 0, 2, 2, 1})
+	assertBytesEqual(t, "appendInlineStringSlice() bytes", e.bytes(), []byte{2, 2, 'a', 'a', 1, 'b'})
 }
 
-func TestAppendStringRefMap(t *testing.T) {
+func TestAppendInlineStringMap(t *testing.T) {
 	t.Parallel()
 
-	table := NewStringTable()
 	var e blobEncoder
-	e.appendStringRefMap(map[string]string{
+	e.appendInlineStringMap(map[string]string{
 		"b": "B",
 		"a": "A",
-	}, table)
+	})
 
-	assertBytesEqual(t, "appendStringRefMap() bytes", e.bytes(), []byte{2, 0, 1, 1, 1, 2, 1, 3, 1})
+	assertBytesEqual(t, "appendInlineStringMap() bytes", e.bytes(), []byte{2, 1, 'a', 1, 'A', 1, 'b', 1, 'B'})
 }
 
 func TestAppendCountedSlice(t *testing.T) {

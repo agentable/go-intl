@@ -1,11 +1,10 @@
 package datetimeformat
 
 import (
-	"strconv"
 	"time"
 
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
-	"github.com/agentable/go-intl/internal/ecma402"
+	"github.com/agentable/go-intl/internal/numbering"
 )
 
 func weekdayName(gregorian *cldrdate.Gregorian, weekday time.Weekday, width int) string {
@@ -18,17 +17,15 @@ func weekdayName(gregorian *cldrdate.Gregorian, weekday time.Weekday, width int)
 	return gregorian.Weekdays.Abbr[int(weekday)]
 }
 
-func monthName(gregorian *cldrdate.Gregorian, month time.Month, width int, numberingSystem string, standalone bool) string {
+func monthName(gregorian *cldrdate.Gregorian, month time.Month, width int, digits numbering.DigitMapper, standalone bool) string {
 	idx := int(month) - 1
 	names := gregorian.Months
 	if standalone {
 		names.Wide, names.Abbr, names.Narrow = names.StandWide, names.StandAbbr, names.StandNarrow
 	}
 	switch width {
-	case 1:
-		return localizedNumericField(int(month), width, numberingSystem)
-	case 2:
-		return localizedNumericField(int(month), width, numberingSystem)
+	case 1, 2:
+		return localizedNumericField(int(month), width, digits)
 	case 3:
 		return names.Abbr[idx]
 	case 4:
@@ -52,11 +49,12 @@ func eraName(gregorian *cldrdate.Gregorian, era string, width int) string {
 	return gregorian.Eras.Abbr[idx]
 }
 
-func localizedNumericField(value int, width int, numberingSystem string) string {
+func localizedNumericField(value, width int, digits numbering.DigitMapper) string {
+	var buf [32]byte
 	if width == 2 {
-		return ecma402.LocalizeDigits(twoDigit(value%100), numberingSystem)
+		return string(digits.AppendTwoDigit(buf[:0], value%100))
 	}
-	return ecma402.LocalizeDigits(strconv.Itoa(value), numberingSystem)
+	return string(digits.AppendInt(buf[:0], value))
 }
 
 func dayPeriodPatternName(gregorian *cldrdate.Gregorian, width int, t localTime) string {

@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intltest"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 )
 
 func TestSelectRangeBridgeEquality(t *testing.T) {
@@ -13,19 +13,19 @@ func TestSelectRangeBridgeEquality(t *testing.T) {
 	tests := []struct {
 		name         string
 		options      Options
-		starts, ends []Value
+		starts, ends []pubdecimal.Value
 		want         Category
 	}{
-		{"opposite signs", Options{}, []Value{Int(-1), Float(-1), BigInt(big.NewInt(-1)), decimalValue("-1")}, []Value{Int(1), Uint(1), Float(1), BigInt(big.NewInt(1)), decimalValue("1.00")}, One},
-		{"visible zeros", Options{MinimumFractionDigits: new(2)}, []Value{Int(-1), Float(-1), decimalValue("-1")}, []Value{Int(1), Uint(1), Float(1), decimalValue("1")}, Other},
-		{"rounded equality", Options{MaximumFractionDigits: new(0)}, []Value{Float(-1.2), decimalValue("-1.2")}, []Value{Float(1.3), decimalValue("1.3")}, One},
-		{"zero", Options{}, []Value{Int(0), Float(math.Copysign(0, -1)), decimalValue("-0")}, []Value{Int(0), Uint(0), Float(0), decimalValue("0")}, Other},
-		{"minimum signed integer", Options{}, []Value{Int(math.MinInt64), Float(math.MinInt64), BigInt(new(big.Int).SetInt64(math.MinInt64)), decimalValue("-9223372036854775808")}, []Value{Uint(1 << 63), Float(1 << 63), BigInt(new(big.Int).SetUint64(1 << 63)), decimalValue("9223372036854775808")}, Other},
+		{"opposite signs", Options{}, []pubdecimal.Value{pubdecimal.Int(-1), pubdecimal.Float(-1), pubdecimal.BigInt(big.NewInt(-1)), decimalValue("-1")}, []pubdecimal.Value{pubdecimal.Int(1), pubdecimal.Uint(1), pubdecimal.Float(1), pubdecimal.BigInt(big.NewInt(1)), decimalValue("1.00")}, One},
+		{"visible zeros", Options{MinimumFractionDigits: new(2)}, []pubdecimal.Value{pubdecimal.Int(-1), pubdecimal.Float(-1), decimalValue("-1")}, []pubdecimal.Value{pubdecimal.Int(1), pubdecimal.Uint(1), pubdecimal.Float(1), decimalValue("1")}, Other},
+		{"rounded equality", Options{MaximumFractionDigits: new(0)}, []pubdecimal.Value{pubdecimal.Float(-1.2), decimalValue("-1.2")}, []pubdecimal.Value{pubdecimal.Float(1.3), decimalValue("1.3")}, One},
+		{"zero", Options{}, []pubdecimal.Value{pubdecimal.Int(0), pubdecimal.Float(math.Copysign(0, -1)), decimalValue("-0")}, []pubdecimal.Value{pubdecimal.Int(0), pubdecimal.Uint(0), pubdecimal.Float(0), decimalValue("0")}, Other},
+		{"minimum signed integer", Options{}, []pubdecimal.Value{pubdecimal.Int(math.MinInt64), pubdecimal.Float(math.MinInt64), pubdecimal.BigInt(new(big.Int).SetInt64(math.MinInt64)), decimalValue("-9223372036854775808")}, []pubdecimal.Value{pubdecimal.Uint(1 << 63), pubdecimal.Float(1 << 63), pubdecimal.BigInt(new(big.Int).SetUint64(1 << 63)), decimalValue("9223372036854775808")}, Other},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rules, err := New(intltest.LocaleList(t, "en"), tc.options)
+			rules, err := New("en", tc.options)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -46,20 +46,20 @@ func TestSelectRangeNotationIdentity(t *testing.T) {
 	for _, notation := range []Notation{ScientificNotation, EngineeringNotation} {
 		for _, tc := range []struct {
 			name, loc    string
-			starts, ends []Value
+			starts, ends []pubdecimal.Value
 			maxFraction  *int
 			want         Category
 		}{
-			{"different magnitudes", "en", []Value{Int(1), Float(1), decimalValue("1")}, []Value{Int(1000), Float(1000), decimalValue("1000")}, nil, Other},
-			{"different magnitudes two", "ar", []Value{Int(2), Float(2), decimalValue("2")}, []Value{Int(2000), Float(2000), decimalValue("2000")}, nil, Other},
-			{"other control", "en", []Value{Int(2), Float(2), decimalValue("2")}, []Value{Int(2000), Float(2000), decimalValue("2000")}, nil, Other},
-			{"rounded equality", "en", []Value{Float(1.1), decimalValue("1.1")}, []Value{Float(1.2), decimalValue("1.2")}, new(0), One},
-			{"rounded equality two", "ar", []Value{Float(2.1), decimalValue("2.1")}, []Value{Float(2.2), decimalValue("2.2")}, new(0), Two},
+			{"different magnitudes", "en", []pubdecimal.Value{pubdecimal.Int(1), pubdecimal.Float(1), decimalValue("1")}, []pubdecimal.Value{pubdecimal.Int(1000), pubdecimal.Float(1000), decimalValue("1000")}, nil, Other},
+			{"different magnitudes two", "ar", []pubdecimal.Value{pubdecimal.Int(2), pubdecimal.Float(2), decimalValue("2")}, []pubdecimal.Value{pubdecimal.Int(2000), pubdecimal.Float(2000), decimalValue("2000")}, nil, Other},
+			{"other control", "en", []pubdecimal.Value{pubdecimal.Int(2), pubdecimal.Float(2), decimalValue("2")}, []pubdecimal.Value{pubdecimal.Int(2000), pubdecimal.Float(2000), decimalValue("2000")}, nil, Other},
+			{"rounded equality", "en", []pubdecimal.Value{pubdecimal.Float(1.1), decimalValue("1.1")}, []pubdecimal.Value{pubdecimal.Float(1.2), decimalValue("1.2")}, new(0), One},
+			{"rounded equality two", "ar", []pubdecimal.Value{pubdecimal.Float(2.1), decimalValue("2.1")}, []pubdecimal.Value{pubdecimal.Float(2.2), decimalValue("2.2")}, new(0), Two},
 		} {
 			t.Run(string(notation)+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				rules, err := New(intltest.LocaleList(t, tc.loc), Options{
-					Notation:              stringPtr(notation),
+				rules, err := New(tc.loc, Options{
+					Notation:              notation,
 					MaximumFractionDigits: tc.maxFraction,
 				})
 				if err != nil {
@@ -91,11 +91,11 @@ func TestOrdinalRangeCategoryPairs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rules, err := New(intltest.LocaleList(t, tc.loc), Options{Type: stringPtr(Ordinal)})
+			rules, err := New(tc.loc, Options{Type: Ordinal})
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := rules.SelectRange(Int(tc.start), Int(tc.end))
+			got, err := rules.SelectRange(pubdecimal.Int(tc.start), pubdecimal.Int(tc.end))
 			if err != nil || got != tc.want {
 				t.Fatalf("SelectRange(%d,%d) = %s, %v; want %s, nil", tc.start, tc.end, got, err, tc.want)
 			}
@@ -105,7 +105,7 @@ func TestOrdinalRangeCategoryPairs(t *testing.T) {
 
 func TestStripIfIntegerBridgeValues(t *testing.T) {
 	t.Parallel()
-	rules, err := New(intltest.LocaleList(t, "en"), Options{TrailingZeroDisplay: new("stripIfInteger")})
+	rules, err := New("en", Options{TrailingZeroDisplay: StripIfIntegerTrailingZeroDisplay})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,9 +115,9 @@ func TestStripIfIntegerBridgeValues(t *testing.T) {
 	}{
 		{10, "10"}, {100, "100"}, {1000, "1000"}, {-100, "-100"},
 	} {
-		values := []Value{Int(tc.n), Float(float64(tc.n)), BigInt(big.NewInt(tc.n)), decimalValue(tc.text)}
+		values := []pubdecimal.Value{pubdecimal.Int(tc.n), pubdecimal.Float(float64(tc.n)), pubdecimal.BigInt(big.NewInt(tc.n)), decimalValue(tc.text)}
 		if tc.n >= 0 {
-			values = append(values, Uint(uint64(tc.n)))
+			values = append(values, pubdecimal.Uint(uint64(tc.n)))
 		}
 		for i, value := range values {
 			if got := rules.Select(value); got != Other {

@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -31,6 +32,63 @@ func TestCompactPatternQuotedLiterals(t *testing.T) {
 			}
 			if got := parsed.Exponent; got != 3 {
 				t.Errorf("exponent = %d, want 3", got)
+			}
+		})
+	}
+}
+
+func TestCompactExplicitOneRule(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		opts Options
+		val  pubdecimal.Value
+		want string
+	}{
+		{
+			name: "fr long 1000",
+			opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			val:  pubdecimal.Int(1000),
+			want: "mille",
+		},
+		{
+			name: "fr long 1000 with mfd=1",
+			opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay, MinimumFractionDigits: new(1)},
+			val:  pubdecimal.Int(1000),
+			want: "mille",
+		},
+		{
+			name: "fr long -1000 keeps sign and digit",
+			opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			val:  pubdecimal.Int(-1000),
+			want: "-1 millier",
+		},
+		{
+			name: "fr long 1400",
+			opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			val:  pubdecimal.Int(1400),
+			want: "1,4 millier",
+		},
+		{
+			name: "fr long 2000",
+			opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			val:  pubdecimal.Int(2000),
+			want: "2 mille",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, err := New("fr", tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.Format(tc.val); got != tc.want {
+				t.Errorf("Format = %q, want %q", got, tc.want)
+			}
+			parts := f.FormatToParts(tc.val)
+			if got := partsText(parts); got != tc.want {
+				t.Errorf("FormatToParts text = %q, want %q (%#v)", got, tc.want, parts)
 			}
 		})
 	}

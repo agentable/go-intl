@@ -2,11 +2,9 @@ package datetimeformat
 
 import "time"
 
-func (f *DateTimeFormat) FormatToParts(t time.Time) ([]Part, error) {
-	t, err := normalizeInstant(t, "value")
-	if err != nil {
-		return nil, err
-	}
-	_, local := gregoryTimeInLocation(t, f.location)
-	return f.pattern.parts(f, local), nil
+// FormatToParts formats t as a sequence of typed date/time parts.
+func (f *DateTimeFormat) FormatToParts(t time.Time) []Part {
+	t = normalizeInstantInLocation(t, f.location)
+	local := gregoryLocalTimeMasked(t, f.pattern.fields)
+	return f.pattern.parts(f, local)
 }

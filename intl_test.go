@@ -1,4 +1,4 @@
-package gointl
+package intl_test
 
 import (
 	"errors"
@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/datetimeformat"
+	"github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/displaynames"
 	"github.com/agentable/go-intl/durationformat"
 	"github.com/agentable/go-intl/internal/intltest"
@@ -19,21 +21,21 @@ import (
 	"github.com/agentable/go-intl/relativetimeformat"
 )
 
-func TestGetCanonicalLocales(t *testing.T) {
+func TestLocaleCanonicalize(t *testing.T) {
 	t.Parallel()
 
 	enUS := intltest.Locale(t, "en-us")
 	enUSAgain := intltest.Locale(t, "en-US")
 	zh := intltest.Locale(t, "zh-hans-cn-u-nu-latn")
 
-	got := GetCanonicalLocales(locale.List{enUS, enUSAgain, zh})
+	got := locale.Canonicalize(locale.List{enUS, enUSAgain, zh})
 	want := locale.List{enUS, zh}
 	if len(got) != len(want) {
-		t.Fatalf("GetCanonicalLocales() length = %d, want %d", len(got), len(want))
+		t.Fatalf("locale.Canonicalize() length = %d, want %d", len(got), len(want))
 	}
 	for i := range want {
 		if got[i].String() != want[i].String() {
-			t.Fatalf("GetCanonicalLocales()[%d] = %q, want %q", i, got[i].String(), want[i].String())
+			t.Fatalf("locale.Canonicalize()[%d] = %q, want %q", i, got[i].String(), want[i].String())
 		}
 	}
 }
@@ -46,11 +48,11 @@ func TestSupportedValues(t *testing.T) {
 		values func() []string
 		want   string
 	}{
-		{"calendar", SupportedCalendars, "iso8601"},
-		{"currency", SupportedCurrencies, "USD"},
-		{"numberingSystem", SupportedNumberingSystems, "arab"},
-		{"timeZone", SupportedTimeZones, "America/New_York"},
-		{"unit", SupportedUnits, "meter"},
+		{"calendar", datetimeformat.SupportedCalendars, "iso8601"},
+		{"currency", numberformat.SupportedCurrencies, "USD"},
+		{"numberingSystem", numberformat.SupportedNumberingSystems, "arab"},
+		{"timeZone", datetimeformat.SupportedTimeZones, "America/New_York"},
+		{"unit", numberformat.SupportedUnits, "meter"},
 	}
 	for _, tt := range tests {
 		got := tt.values()
@@ -62,7 +64,7 @@ func TestSupportedValues(t *testing.T) {
 func TestSupportedNumberingSystemsECMA402SimpleDigits(t *testing.T) {
 	t.Parallel()
 
-	got := SupportedNumberingSystems()
+	got := numberformat.SupportedNumberingSystems()
 	testcontract.AssertStringSliceContainsAll(t, "SupportedNumberingSystems()", got,
 		"adlm", "arab", "arabext", "beng", "deva", "fullwide", "hanidec", "latn", "thai",
 	)
@@ -71,14 +73,14 @@ func TestSupportedNumberingSystemsECMA402SimpleDigits(t *testing.T) {
 func TestSupportedCalendarsMatchActiveDateTimeFormat(t *testing.T) {
 	t.Parallel()
 
-	got := SupportedCalendars()
+	got := datetimeformat.SupportedCalendars()
 	want := []string{"gregory", "iso8601"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("SupportedCalendars() = %v, want %v", got, want)
 	}
 
 	for _, calendar := range got {
-		format, err := datetimeformat.New(locale.List{intltest.Locale(t, "en-US")}, datetimeformat.Options{Calendar: String(calendar)})
+		format, err := datetimeformat.New("en-US", datetimeformat.Options{Calendar: calendar})
 		if err != nil {
 			t.Fatalf("datetimeformat.New(calendar=%q) error = %v, want advertised calendar accepted", calendar, err)
 		}
@@ -89,24 +91,24 @@ func TestSupportedCalendarsMatchActiveDateTimeFormat(t *testing.T) {
 
 	for _, tc := range []struct {
 		name    string
-		locales locale.List
+		tag     string
 		options datetimeformat.Options
 	}{
 		{
 			name:    "buddhist option",
-			locales: locale.List{intltest.Locale(t, "en-US")},
-			options: datetimeformat.Options{Calendar: String("buddhist")},
+			tag:     "en-US",
+			options: datetimeformat.Options{Calendar: "buddhist"},
 		},
 		{
 			name:    "buddhist locale",
-			locales: locale.List{intltest.Locale(t, "en-US-u-ca-buddhist")},
+			tag:     "en-US-u-ca-buddhist",
 			options: datetimeformat.Options{},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := datetimeformat.New(tc.locales, tc.options)
+			format, err := datetimeformat.New(tc.tag, tc.options)
 			if err != nil {
 				t.Fatalf("datetimeformat.New() error = %v", err)
 			}
@@ -116,7 +118,7 @@ func TestSupportedCalendarsMatchActiveDateTimeFormat(t *testing.T) {
 		})
 	}
 
-	supported, err := datetimeformat.SupportedLocalesOf(intltest.LocaleList(t, "en-US-u-ca-buddhist", "en-US-u-ca-iso8601", "en-US-u-ca-gregory", "en-US"), datetimeformat.Options{})
+	supported, err := datetimeformat.SupportedLocalesOf(intltest.LocaleList(t, "en-US-u-ca-buddhist", "en-US-u-ca-iso8601", "en-US-u-ca-gregory", "en-US"), "")
 	if err != nil {
 		t.Fatalf("datetimeformat.SupportedLocalesOf() error = %v", err)
 	}
@@ -126,28 +128,26 @@ func TestSupportedCalendarsMatchActiveDateTimeFormat(t *testing.T) {
 func TestRootErrorSentinelsClassifyFormatterErrors(t *testing.T) {
 	t.Parallel()
 
-	if _, err := numberformat.New(intltest.LocaleList(t, "en-US"), numberformat.Options{Style: String("bad")}); !errors.Is(err, ErrInvalidOption) {
-		t.Fatalf("numberformat.New(invalid style) error = %v, want root ErrInvalidOption", err)
+	if _, err := numberformat.New("en-US", numberformat.Options{Style: numberformat.Style("bad")}); !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("numberformat.New(invalid style) error = %v, want root intl.ErrInvalidOption", err)
 	}
 
-	if _, err := datetimeformat.New(intltest.LocaleList(t, "en-US"), datetimeformat.Options{TimeZone: String("Mars/Olympus")}); !errors.Is(err, ErrUnsupportedOption) {
-		t.Fatalf("datetimeformat.New(unsupported timeZone) error = %v, want root ErrUnsupportedOption", err)
-	} else if !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("datetimeformat.New(unsupported timeZone) error = %v, want errors.ErrUnsupported", err)
+	if _, err := datetimeformat.New("en-US", datetimeformat.Options{TimeZone: "Mars/Olympus"}); !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("datetimeformat.New(invalid timeZone) error = %v, want root intl.ErrInvalidOption", err)
 	}
 
-	dn, err := displaynames.New(intltest.LocaleList(t, "en-US"), displaynames.Options{Type: String(displaynames.Language)})
+	dn, err := displaynames.New("en-US", displaynames.Language, displaynames.Options{})
 	if err != nil {
 		t.Fatalf("displaynames.New() error = %v", err)
 	}
-	if _, _, err := dn.Of("bad_code"); !errors.Is(err, ErrInvalidCode) {
-		t.Fatalf("displaynames.Of(invalid code) error = %v, want root ErrInvalidCode", err)
+	if _, _, err := dn.Of("bad_code"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("displaynames.Of(invalid code) error = %v, want root intl.ErrInvalidValue", err)
 	}
 
-	if _, err := numberformat.ParseValue("not a number"); !errors.Is(err, ErrInvalidValue) {
-		t.Fatalf("numberformat.ParseValue(invalid) error = %v, want root ErrInvalidValue", err)
+	if _, err := decimal.Parse("not a number"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("decimal.Parse(invalid) error = %v, want root intl.ErrInvalidValue", err)
 	} else {
-		testcontract.AssertIntlError(t, err, InvalidValue, "numberformat", "decimal", "not a number", "")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "decimal", "value", "not a number", "")
 		testcontract.AssertErrorExpected(t, err, "an Intl numeric string (decimal, binary, octal, hexadecimal, or Infinity), or NaN")
 	}
 }
@@ -155,19 +155,19 @@ func TestRootErrorSentinelsClassifyFormatterErrors(t *testing.T) {
 func TestRootErrorTextTeachesWithoutAbstractOperationNames(t *testing.T) {
 	t.Parallel()
 
-	displayNames, err := displaynames.New(intltest.LocaleList(t, "en-US"), displaynames.Options{Type: String(displaynames.Language)})
+	displayNames, err := displaynames.New("en-US", displaynames.Language, displaynames.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, _, displayNameErr := displayNames.Of("bad_code")
 
-	relative, err := relativetimeformat.New(intltest.LocaleList(t, "en-US"), relativetimeformat.Options{})
+	relative, err := relativetimeformat.New("en-US", relativetimeformat.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, relativeErr := relative.Format(relativetimeformat.Int(1), relativetimeformat.Unit("bad"))
+	_, relativeErr := relative.Format(1, relativetimeformat.Unit("bad"))
 
-	duration, err := durationformat.New(intltest.LocaleList(t, "en-US"), durationformat.Options{})
+	duration, err := durationformat.New("en-US", durationformat.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,22 +178,22 @@ func TestRootErrorTextTeachesWithoutAbstractOperationNames(t *testing.T) {
 		err  error
 	}{
 		{name: "numberformat", err: errorFrom(func() (*numberformat.NumberFormat, error) {
-			return numberformat.New(intltest.LocaleList(t, "en-US"), numberformat.Options{Style: String("bad")})
+			return numberformat.New("en-US", numberformat.Options{Style: numberformat.Style("bad")})
 		})},
 		{name: "locale parse", err: errorFrom(func() (locale.Locale, error) {
 			return locale.Parse("bad_locale")
 		})},
 		{name: "locale options", err: errorFrom(func() (locale.Locale, error) {
-			return locale.New("en", locale.Options{HourCycle: String("bad")})
+			return locale.New("en", locale.Options{HourCycle: "bad"})
 		})},
 		{name: "datetimeformat", err: errorFrom(func() (*datetimeformat.DateTimeFormat, error) {
-			return datetimeformat.New(intltest.LocaleList(t, "en-US"), datetimeformat.Options{Calendar: String("bad!")})
+			return datetimeformat.New("en-US", datetimeformat.Options{Calendar: "bad!"})
 		})},
 		{name: "pluralrules", err: errorFrom(func() (*pluralrules.PluralRules, error) {
-			return pluralrules.New(intltest.LocaleList(t, "en-US"), pluralrules.Options{Type: String("bad")})
+			return pluralrules.New("en-US", pluralrules.Options{Type: pluralrules.Type("bad")})
 		})},
 		{name: "listformat", err: errorFrom(func() (*listformat.ListFormat, error) {
-			return listformat.New(intltest.LocaleList(t, "en-US"), listformat.Options{Type: String("bad")})
+			return listformat.New("en-US", listformat.Options{Type: listformat.Type("bad")})
 		})},
 		{name: "displaynames", err: displayNameErr},
 		{name: "relativetimeformat", err: relativeErr},
@@ -228,14 +228,14 @@ func errorFrom[T any](fn func() (T, error)) error {
 func TestSupportedValuesReturnIndependentSlices(t *testing.T) {
 	t.Parallel()
 
-	testcontract.AssertStringSliceReturnsCopy(t, "SupportedUnits", SupportedUnits)
-	testcontract.AssertStringSliceSortedUnique(t, "SupportedUnits", SupportedUnits())
+	testcontract.AssertStringSliceReturnsCopy(t, "SupportedUnits", numberformat.SupportedUnits)
+	testcontract.AssertStringSliceSortedUnique(t, "SupportedUnits", numberformat.SupportedUnits())
 }
 
 func TestSupportedUnitsMatchECMA402(t *testing.T) {
 	t.Parallel()
 
-	got := SupportedUnits()
+	got := numberformat.SupportedUnits()
 	want := []string{
 		"acre", "bit", "byte", "celsius", "centimeter", "day", "degree",
 		"fahrenheit", "fluid-ounce", "foot", "gallon", "gigabit", "gigabyte",
@@ -251,90 +251,28 @@ func TestSupportedUnitsMatchECMA402(t *testing.T) {
 	}
 }
 
-func TestRootConstructorAliases(t *testing.T) {
-	t.Parallel()
-
-	locales := intltest.LocaleList(t, "en-US")
-	requireRootLocaleAlias(locales[0])
-	requireRootNumberFormatAlias((*numberformat.NumberFormat)(nil))
-	requireRootDateTimeFormatAlias((*datetimeformat.DateTimeFormat)(nil))
-	requireRootPluralRulesAlias((*pluralrules.PluralRules)(nil))
-	requireRootDisplayNamesAlias((*displaynames.DisplayNames)(nil))
-
-	list, err := listformat.New(locales, listformat.Options{})
-	if err != nil {
-		t.Fatalf("listformat.New(en-US) error = %v", err)
-	}
-	requireRootListFormatAlias(list)
-	if got := list.Format([]string{"A", "B"}); got != "A and B" {
-		t.Fatalf("root ListFormat alias Format() = %q, want %q", got, "A and B")
-	}
-
-	relative, err := relativetimeformat.New(locales, relativetimeformat.Options{})
-	if err != nil {
-		t.Fatalf("relativetimeformat.New(en-US) error = %v", err)
-	}
-	requireRootRelativeTimeFormatAlias(relative)
-	got, err := relative.Format(relativetimeformat.Int(-1), relativetimeformat.Second)
-	if err != nil {
-		t.Fatalf("root RelativeTimeFormat alias Format() error = %v", err)
-	}
-	if got != "1 second ago" {
-		t.Fatalf("root RelativeTimeFormat alias Format() = %q, want %q", got, "1 second ago")
-	}
-
-	duration, err := durationformat.New(locales, durationformat.Options{})
-	if err != nil {
-		t.Fatalf("durationformat.New(en-US) error = %v", err)
-	}
-	requireRootDurationFormatAlias(duration)
-	durationText, err := duration.Format(durationformat.Duration{Hours: 1, Minutes: 2})
-	if err != nil {
-		t.Fatalf("root DurationFormat alias Format() error = %v", err)
-	}
-	if durationText != "1 hr, 2 min" {
-		t.Fatalf("root DurationFormat alias Format() = %q, want %q", durationText, "1 hr, 2 min")
-	}
-}
-
-func requireRootLocaleAlias(Locale) {}
-
-func requireRootNumberFormatAlias(*NumberFormat) {}
-
-func requireRootDateTimeFormatAlias(*DateTimeFormat) {}
-
-func requireRootPluralRulesAlias(*PluralRules) {}
-
-func requireRootListFormatAlias(*ListFormat) {}
-
-func requireRootRelativeTimeFormatAlias(*RelativeTimeFormat) {}
-
-func requireRootDurationFormatAlias(*DurationFormat) {}
-
-func requireRootDisplayNamesAlias(*DisplayNames) {}
-
 func TestUnknownLocaleIdentityAndFormatterData(t *testing.T) {
 	t.Parallel()
 	requested, err := locale.ParseList("abcdefgh", "xx-INVALID", "und-Gara")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := GetCanonicalLocales(requested)
+	got := locale.Canonicalize(requested)
 	for i, want := range []string{"abcdefgh", "xx-invalid", "und-Gara"} {
 		if got[i].String() != want {
 			t.Fatalf("canonical identity: %s", got[i])
 		}
 	}
 	// Lookup membership asks whether there is data, not whether syntax was accepted.
-	supported, err := numberformat.SupportedLocalesOf(requested, numberformat.Options{LocaleMatcher: new("lookup")})
+	supported, err := numberformat.SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil || len(supported) != 0 {
 		t.Fatalf("unknown identity advertised as supported: %v, %v", supported, err)
 	}
-	nf, err := numberformat.New(requested, numberformat.Options{LocaleMatcher: new("lookup")})
+	nf, err := numberformat.NewForLocales(requested, numberformat.Options{LocaleMatcher: intl.Lookup})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := nf.Format(numberformat.Int(123)); got != "123" {
+	if got := nf.FormatInt(123); got != "123" {
 		t.Fatalf("default data fallback: %q", got)
 	}
 }
@@ -343,48 +281,43 @@ func TestConstructorNumberingSystemCanonicalization(t *testing.T) {
 	t.Parallel()
 	for _, owner := range []string{"number", "date", "relative", "duration"} {
 		for _, requested := range []string{"en", "en-u-nu-latn", "en-u-nu-arab"} {
-			for _, option := range []string{"arab", "ARAB", "Arab", "unknown", "bad!", ""} {
+			for _, option := range []string{"arab", "ARAB", "Arab", "unknown", "bad!"} {
 				t.Run(owner+"/"+requested+"/"+option, func(t *testing.T) {
 					t.Parallel()
-					locales := locale.List{intltest.Locale(t, requested)}
 					var loc, nu, text, joined string
 					var err error
 					switch owner {
 					case "number":
-						f, e := numberformat.New(locales, numberformat.Options{NumberingSystem: &option})
+						f, e := numberformat.New(requested, numberformat.Options{NumberingSystem: option})
 						err = e
 						if e == nil {
 							r := f.ResolvedOptions()
 							loc, nu = r.Locale.String(), r.NumberingSystem
-							text = f.Format(numberformat.Int(1))
-							for _, p := range f.FormatToParts(numberformat.Int(1)) {
+							text = f.FormatInt(1)
+							for _, p := range f.FormatToParts(decimal.Int(1)) {
 								joined += p.Value
 							}
 						}
 					case "date":
-						f, e := datetimeformat.New(locales, datetimeformat.Options{NumberingSystem: &option, Year: new("numeric"), TimeZone: new("UTC")})
+						f, e := datetimeformat.New(requested, datetimeformat.Options{NumberingSystem: option, Year: datetimeformat.NumericFieldStyle, TimeZone: "UTC"})
 						err = e
 						if e == nil {
 							r := f.ResolvedOptions()
 							loc, nu = r.Locale.String(), r.NumberingSystem
 							instant := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
-							text, err = f.Format(instant)
-							parts, pe := f.FormatToParts(instant)
-							if pe != nil {
-								t.Fatal(pe)
-							}
-							for _, p := range parts {
+							text = f.Format(instant)
+							for _, p := range f.FormatToParts(instant) {
 								joined += p.Value
 							}
 						}
 					case "relative":
-						f, e := relativetimeformat.New(locales, relativetimeformat.Options{NumberingSystem: &option})
+						f, e := relativetimeformat.New(requested, relativetimeformat.Options{NumberingSystem: option})
 						err = e
 						if e == nil {
 							r := f.ResolvedOptions()
 							loc, nu = r.Locale.String(), r.NumberingSystem
-							text, err = f.Format(relativetimeformat.Int(1), relativetimeformat.Day)
-							parts, pe := f.FormatToParts(relativetimeformat.Int(1), relativetimeformat.Day)
+							text, err = f.Format(1, relativetimeformat.Day)
+							parts, pe := f.FormatToParts(1, relativetimeformat.Day)
 							if pe != nil {
 								t.Fatal(pe)
 							}
@@ -393,7 +326,7 @@ func TestConstructorNumberingSystemCanonicalization(t *testing.T) {
 							}
 						}
 					case "duration":
-						f, e := durationformat.New(locales, durationformat.Options{NumberingSystem: &option})
+						f, e := durationformat.New(requested, durationformat.Options{NumberingSystem: option})
 						err = e
 						if e == nil {
 							r := f.ResolvedOptions()
@@ -408,9 +341,9 @@ func TestConstructorNumberingSystemCanonicalization(t *testing.T) {
 							}
 						}
 					}
-					if option == "bad!" || option == "" {
-						if !errors.Is(err, ErrInvalidOption) {
-							t.Fatalf("New error = %v, want ErrInvalidOption", err)
+					if option == "bad!" {
+						if !errors.Is(err, intl.ErrInvalidOption) {
+							t.Fatalf("New error = %v, want intl.ErrInvalidOption", err)
 						}
 						return
 					}

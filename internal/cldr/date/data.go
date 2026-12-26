@@ -8,6 +8,8 @@ package date
 import (
 	_ "embed"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
+
 	"github.com/agentable/go-intl/internal/cldr/codec/flateblob"
 )
 
@@ -15,10 +17,10 @@ import (
 var _payload string
 
 var (
-	_data                   = flateblob.New(_payload[4:27969], 88255)
-	_dateGregorianIndexBlob = _payload[27969:28474]
-	_dateGregorianBlob      = flateblob.New(_payload[28474:72346], 152111)
-	_dateDayPeriodBlob      = flateblob.New(_payload[72346:73246], 7177)
-	_dateSupportedBlob      = _payload[73246:73558]
-	_dateCalendarBlob       = _payload[73558:73575]
+	_dateKeyBlob            = flateblob.Blob{Data: &_payload, Start: 4, End: 299, RawLen: 518}
+	_dateGregorianIndexBlob = codec.Span{Data: &_payload, Start: 299, End: 855}
+	_dateGregorianBlob      = flateblob.Chunked{Data: &_payload, Start: 855, End: 67878}
+	_dateDayPeriodBlob      = flateblob.Blob{Data: &_payload, Start: 67878, End: 68831, RawLen: 9218}
+	_dateSupportedBlob      = codec.Span{Data: &_payload, Start: 68831, End: 69143}
+	_dateCalendarBlob       = codec.Span{Data: &_payload, Start: 69143, End: 69160}
 )

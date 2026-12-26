@@ -3,22 +3,21 @@ package numberformat_test
 import (
 	"fmt"
 
-	"github.com/agentable/go-intl/locale"
+	"github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/numberformat"
-	"github.com/agentable/go-intl/option"
 )
 
 // Example demonstrates Intl.NumberFormat.prototype.format with the 0.5
 // rounding example from ECMA-402 §15.5.
 func Example() {
-	format, err := numberformat.New(mustLocaleList("en-US"), numberformat.Options{
+	format, err := numberformat.New("en-US", numberformat.Options{
 		MaximumFractionDigits: new(0),
 	})
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Println(format.Format(numberformat.Float(0.5)))
+	fmt.Println(format.FormatFloat(0.5))
 
 	// Output:
 	// 1
@@ -26,15 +25,15 @@ func Example() {
 
 // Example_options demonstrates the "floor" rounding-mode row from ECMA-402 §15.5.
 func Example_options() {
-	format, err := numberformat.New(mustLocaleList("en-US"), numberformat.Options{
+	format, err := numberformat.New("en-US", numberformat.Options{
 		MaximumFractionDigits: new(0),
-		RoundingMode:          option.String(numberformat.FloorRoundingMode),
+		RoundingMode:          numberformat.FloorRoundingMode,
 	})
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Println(format.Format(numberformat.Float(-1.5)))
+	fmt.Println(format.FormatFloat(-1.5))
 
 	// Output:
 	// -2
@@ -42,12 +41,12 @@ func Example_options() {
 
 // ExampleNumberFormat_FormatToParts demonstrates Intl.NumberFormat.prototype.formatToParts from ECMA-402.
 func ExampleNumberFormat_FormatToParts() {
-	format, err := numberformat.New(mustLocaleList("en-US"), numberformat.Options{})
+	format, err := numberformat.New("en-US", numberformat.Options{})
 	if err != nil {
 		panic(err)
 	}
 
-	for _, part := range format.FormatToParts(numberformat.Float(-1.5)) {
+	for _, part := range format.FormatToParts(decimal.Float(-1.5)) {
 		fmt.Printf("%s=%q\n", part.Type, part.Value)
 	}
 
@@ -56,12 +55,4 @@ func ExampleNumberFormat_FormatToParts() {
 	// integer="1"
 	// decimal="."
 	// fraction="5"
-}
-
-func mustLocaleList(tags ...string) locale.List {
-	locales, err := locale.ParseList(tags...)
-	if err != nil {
-		panic(err)
-	}
-	return locales
 }

@@ -29,7 +29,6 @@ func TestSupportedLocalesDoesNotDecodeNumberBlob(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales,
-		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
 		testcontract.LoadProbe{Name: "number blob", Loaded: byLocale.Loaded},
 	)
 }
@@ -41,7 +40,6 @@ func TestSupportedNumberingSystemsDoesNotDecodeNumberBlob(t *testing.T) {
 		return
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedNumberingSystems", SupportedNumberingSystems,
-		testcontract.LoadProbe{Name: "data pool", Loaded: _data.Loaded},
 		testcontract.LoadProbe{Name: "number blob", Loaded: byLocale.Loaded},
 	)
 }

@@ -1,16 +1,14 @@
 package listformat
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
@@ -19,7 +17,7 @@ func TestUnifiedConformanceFixtures(t *testing.T) {
 	conformance.RunFixtures(t, ".", runListConformanceFixture)
 }
 
-func runListConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runListConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	if fixture.IsSupportedLocalesOf() {
@@ -31,8 +29,8 @@ func runListConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 		t.Fatalf("fixture %s: unsupported listformat observation", fixture.ID)
 	}
 
-	format, err := New(locale.List{intltest.Locale(t, fixture.Locale)}, conformanceListOptions(t, fixture))
-	if testcontract.AssertErrorCode(t, "New()", err, fixture.ErrorCode, func(code string) error {
+	format, err := NewForLocales(locale.List{intltest.Locale(t, fixture.Locale)}, conformanceListOptions(t, fixture))
+	if testcontract.AssertErrorCode(t, "NewForLocales()", err, fixture.ErrorCode, func(code string) error {
 		return conformanceListConstructorError(t, code)
 	}) {
 		return
@@ -58,24 +56,12 @@ func runListConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 }
 
-func TestConformanceListOptionsPreserveExplicitEmptyString(t *testing.T) {
-	t.Parallel()
-
-	_, err := New(intltest.LocaleList(t, "en"), conformanceListOptions(t, conformance.Fixture{
-		Options: jsontext.Value(`{"style":""}`),
-	}))
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want %v", err, intlerr.ErrInvalidOption)
-	}
-	testcontract.AssertOptionError(t, err, "listformat", intlerr.InvalidOption, "style", "", "en")
-	testcontract.AssertOptionExpected(t, err, `one of "long", "short", "narrow"`)
-}
-
-func runSupportedLocalesFixture(t *testing.T, fixture conformance.Fixture) {
+func runSupportedLocalesFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
+	opts := conformanceListOptions(t, fixture)
 	testcontract.AssertSupportedLocalesOfFixture(t, fixture, intltest.LocaleListJSON, func(locales locale.List) (locale.List, error) {
-		return SupportedLocalesOf(locales, conformanceListOptions(t, fixture))
+		return SupportedLocalesOf(locales, opts.LocaleMatcher)
 	}, func(code string) error {
 		return conformanceListSupportedLocalesError(t, code)
 	})
@@ -90,10 +76,10 @@ func conformanceListConstructorError(t testing.TB, code string) error {
 func conformanceListSupportedLocalesError(t testing.TB, code string) error {
 	t.Helper()
 
-	return testcontract.IntlErrorCode(t, "listformat supportedLocalesOf", code, "invalidOption")
+	return testcontract.IntlErrorCode(t, "listformat supportedLocalesOf", code, "invalid_option")
 }
 
-func conformanceStringListInput(t *testing.T, fixture conformance.Fixture) []string {
+func conformanceStringListInput(t testing.TB, fixture conformance.Fixture) []string {
 	t.Helper()
 
 	var input []string
@@ -107,13 +93,13 @@ func conformanceListPart(part Part) conformance.Part {
 	return conformance.Part{Type: string(part.Type), Value: part.Value}
 }
 
-func conformanceListOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformanceListOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
 	var options struct {
-		LocaleMatcher *string `json:"localeMatcher"`
-		Type          *string `json:"type"`
-		Style         *string `json:"style"`
+		LocaleMatcher intl.LocaleMatcher `json:"localeMatcher"`
+		Type          Type               `json:"type"`
+		Style         Style              `json:"style"`
 	}
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)

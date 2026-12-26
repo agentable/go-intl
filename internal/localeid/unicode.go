@@ -293,7 +293,7 @@ func CanonicalUnicodeType(key, value string) (string, bool) {
 	}
 	value = canonicalUnicodeTypeAlias(key, value)
 	if key == "rg" || key == "sd" {
-		if replacement, ok := subdivisionAlias[value]; ok {
+		if replacement, ok := lookupAliasPair(subdivisionAlias[:], value); ok {
 			value, _, _ = strings.Cut(strings.ToLower(replacement), " ")
 			if len(value) == 2 {
 				value += "zzzz"
@@ -487,7 +487,7 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 func canonicalUnicodeTypeValue(key, value string) string {
 	value = canonicalUnicodeTypeAlias(key, value)
 	if key == "rg" || key == "sd" {
-		if replacement, ok := subdivisionAlias[value]; ok {
+		if replacement, ok := lookupAliasPair(subdivisionAlias[:], value); ok {
 			value, _, _ = strings.Cut(strings.ToLower(replacement), " ")
 			if len(value) == 2 {
 				value += "zzzz"

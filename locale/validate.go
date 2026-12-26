@@ -3,7 +3,7 @@ package locale
 import (
 	"errors"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/localeid"
 )
 
@@ -22,11 +22,11 @@ const (
 )
 
 func invalidLocaleOptionExpected(name, value, expected string, err error) error {
-	return intlerr.NewInvalidOptionExpected("locale", name, value, "", expected, err)
+	return intl.NewError(intl.InvalidOption, "locale", name, value, "", expected, err)
 }
 
 func invalidLocaleValue(name, value string, err error) error {
-	return intlerr.NewInvalidValueExpected("locale", name, value, "", expectedLocaleValue(name), err)
+	return intl.NewError(intl.InvalidValue, "locale", name, value, "", expectedLocaleValue(name), err)
 }
 
 func expectedLocaleValue(name string) string {

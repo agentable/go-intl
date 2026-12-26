@@ -3,15 +3,8 @@ package relativetimeformat
 import (
 	"math"
 	"testing"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
 )
 
-// TestNumericAutoLiteralKeyCanonicalization pins the ECMA-402 rule that the
-// numeric=auto literal key is ToString(value): -0 stringifies to "0" (so it
-// matches CLDR's "today"), and trailing fraction zeros are dropped ("1.0" -> "1"
-// -> "tomorrow"). Every numeric bridge must derive the same canonical key.
 func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 	t.Parallel()
 
@@ -19,20 +12,17 @@ func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 
 	tests := []struct {
 		name  string
-		value Value
+		value float64
 		want  string
 	}{
-		{name: "float negative zero", value: Float(negZero), want: "today"},
-		{name: "float positive zero", value: Float(0), want: "today"},
-		{name: "rounds to zero only for display", value: Float(0.0003), want: "in 0 days"},
-		{name: "float one", value: Float(1), want: "tomorrow"},
-		{name: "float negative one", value: Float(-1), want: "yesterday"},
-		{name: "int zero", value: Int(0), want: "today"},
-		{name: "int minus one", value: Int(-1), want: "yesterday"},
-		{name: "int one", value: Int(1), want: "tomorrow"},
+		{name: "float negative zero", value: negZero, want: "today"},
+		{name: "float positive zero", value: 0, want: "today"},
+		{name: "rounds to zero only for display", value: 0.0003, want: "in 0 days"},
+		{name: "float one", value: 1, want: "tomorrow"},
+		{name: "float negative one", value: -1, want: "yesterday"},
 	}
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAuto)})
+	format, err := New("en-US", Options{Numeric: NumericAuto})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,21 +40,14 @@ func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 	}
 }
 
-// TestNumericAlwaysNegativeZeroTense pins that -0 is past (ECMA-402
-// PartitionRelativeTimePattern step "If value is -0 or value < -0"), so with
-// numeric=always it renders with the past tense.
 func TestNumericAlwaysNegativeZeroTense(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAlways)})
+	format, err := New("en-US", Options{Numeric: NumericAlways})
 	if err != nil {
 		t.Fatal(err)
 	}
-	negativeZero := Float(math.Copysign(0, -1))
-	if negativeZero == Float(0) || (Value{}) == Float(0) || (Value{}) == negativeZero {
-		t.Fatal("the zero value and explicitly signed zeros must remain distinct map keys")
-	}
-	got, err := format.Format(negativeZero, Day)
+	got, err := format.Format(math.Copysign(0, -1), Day)
 	if err != nil {
 		t.Fatal(err)
 	}

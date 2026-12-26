@@ -42,9 +42,10 @@ func TestCompileListTemplateAcceptsWellFormed(t *testing.T) {
 
 func TestListFormatPreservesTemplateOrderAndParts(t *testing.T) {
 	t.Parallel()
-	format := &ListFormat{templates: compileListTemplates(cldrlist.ListPattern{
+	templates := compileListTemplates(cldrlist.ListPattern{
 		Pair: "P{1}/{0}Q", Start: "S{0}<{1}>s", Middle: "M{1}|{0}m", End: "E{1}+{0}e",
-	}, "en")}
+	}, "en")
+	format := &ListFormat{templates: &templates}
 	for _, tc := range []struct {
 		list  []string
 		text  string

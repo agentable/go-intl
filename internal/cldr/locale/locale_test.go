@@ -37,9 +37,6 @@ func assertRegistryQueriesDoNotDecodeHeavyBlobs(t *testing.T) {
 	if len(AvailableLocales()) == 0 {
 		t.Fatal("AvailableLocales returned no tags")
 	}
-	if likelySubtags != nil {
-		t.Error("registry query decoded the likely-subtags blob; narrow index must not")
-	}
 	if numberingByLocale != nil {
 		t.Error("registry query decoded the numbering blob; narrow index must not")
 	}

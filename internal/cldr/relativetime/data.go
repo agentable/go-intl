@@ -8,6 +8,8 @@ package relativetime
 import (
 	_ "embed"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
+
 	"github.com/agentable/go-intl/internal/cldr/codec/flateblob"
 )
 
@@ -15,8 +17,7 @@ import (
 var _payload string
 
 var (
-	_data                      = flateblob.New(_payload[4:20277], 86152)
-	_relativeTimeIndexBlob     = _payload[20277:20775]
-	_relativeTimeFieldBlob     = flateblob.New(_payload[20775:52661], 92445)
-	_relativeTimeSupportedBlob = _payload[52661:52973]
+	_relativeTimeIndexBlob     = codec.Span{Data: &_payload, Start: 4, End: 566}
+	_relativeTimeFieldBlob     = flateblob.Chunked{Data: &_payload, Start: 566, End: 45691}
+	_relativeTimeSupportedBlob = codec.Span{Data: &_payload, Start: 45691, End: 46003}
 )

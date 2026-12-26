@@ -6,7 +6,8 @@ import (
 	"unicode/utf8"
 
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
-	"github.com/agentable/go-intl/internal/ecma402"
+	"github.com/agentable/go-intl/internal/numbering"
+	"github.com/agentable/go-intl/internal/pattern"
 )
 
 type patternToken struct {
@@ -69,13 +70,39 @@ func appendPatternLiteral(program patternProgram, literal string) patternProgram
 }
 
 func (p *selectedPattern) compilePrograms() {
-	p.dateProgram = compilePatternProgram(p.date)
-	p.timeProgram = compilePatternProgram(p.time)
+	if p.dateProgram == nil && p.date != "" {
+		p.dateProgram = compilePatternProgram(p.date)
+	}
+	if p.timeProgram == nil && p.time != "" {
+		p.timeProgram = compilePatternProgram(p.time)
+	}
+	if p.dateTimeProgram == nil && p.dateTime != "" {
+		p.dateTimeProgram = compileDateTimeProgram(p.dateTime)
+	}
+	var fields localTimeFields
+	for _, token := range p.dateProgram {
+		fields |= patternTokenFields(token.field)
+	}
 	for _, token := range p.timeProgram {
 		p.hasMinute = p.hasMinute || token.field == 'm'
 		p.hasSecond = p.hasSecond || token.field == 's'
+		fields |= patternTokenFields(token.field)
 	}
-	p.dateTimeProgram = compileDateTimeProgram(p.dateTime)
+	p.fields = fields
+}
+
+func patternTokenFields(field rune) localTimeFields {
+	switch field {
+	case 'E', 'e', 'c':
+		return localFieldWeekday
+	case 'M', 'L', 'd', 'y', 'G':
+		return localFieldDate
+	case 'h', 'H', 'K', 'k', 'm', 's', 'a', 'B', 'b':
+		return localFieldClock
+	case 'S':
+		return localFieldNano
+	}
+	return 0
 }
 
 func (p patternProgram) localizeFractionalSeparators(decimal string) {
@@ -169,7 +196,7 @@ func (f *DateTimeFormat) appendPatternToken(dst []byte, token patternToken, t lo
 		if width <= 2 {
 			return f.appendNumericField(dst, int(t.Month), width), true
 		}
-		return append(dst, monthName(f.gregorian, t.Month, width, f.resolved.NumberingSystem, field == 'L')...), true
+		return append(dst, monthName(f.gregorian, t.Month, width, f.digits, field == 'L')...), true
 	case 'd':
 		return f.appendNumericField(dst, t.Day, width), true
 	case 'y':
@@ -229,14 +256,14 @@ func (f *DateTimeFormat) appendFractionalSecond(dst []byte, nanosecond, width in
 	return f.digits.AppendLocalizedBytes(dst, digits[:width])
 }
 
-func appendDateTimeProgram(dst []byte, program ecma402.Pattern, date, time []byte) []byte {
+func appendDateTimeProgram(dst []byte, program pattern.Pattern, date, time []byte) []byte {
 	for _, part := range program {
 		switch part.Type {
-		case ecma402.PatternPartPlaceholder0:
+		case "0":
 			dst = append(dst, time...)
-		case ecma402.PatternPartPlaceholder1:
+		case "1":
 			dst = append(dst, date...)
-		case ecma402.PatternPartLiteral:
+		case pattern.Literal:
 			dst = append(dst, part.Value...)
 		default:
 			dst = append(dst, "{"+part.Type+"}"...)
@@ -247,21 +274,21 @@ func appendDateTimeProgram(dst []byte, program ecma402.Pattern, date, time []byt
 
 func (f *DateTimeFormat) patternTokenPart(token patternToken, t localTime) (Part, bool) {
 	if isDatePatternField(token.field) {
-		return datePatternPart(token.field, token.width, t, f.gregorian, f.resolved.NumberingSystem), true
+		return datePatternPart(token.field, token.width, t, f.gregorian, f.digits), true
 	}
 	return f.timePatternPart(token.field, token.width, t)
 }
 
-func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gregorian, numberingSystem string) Part {
+func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gregorian, digits numbering.DigitMapper) Part {
 	switch field {
 	case 'E', 'e', 'c':
 		return Part{Type: PartWeekday, Value: weekdayName(gregorian, t.Weekday, width)}
 	case 'M', 'L':
-		return Part{Type: PartMonth, Value: monthName(gregorian, t.Month, width, numberingSystem, field == 'L')}
+		return Part{Type: PartMonth, Value: monthName(gregorian, t.Month, width, digits, field == 'L')}
 	case 'd':
-		return Part{Type: PartDay, Value: localizedNumericField(t.Day, width, numberingSystem)}
+		return Part{Type: PartDay, Value: localizedNumericField(t.Day, width, digits)}
 	case 'y':
-		return Part{Type: PartYear, Value: localizedNumericField(t.displayYear(), width, numberingSystem)}
+		return Part{Type: PartYear, Value: localizedNumericField(t.displayYear(), width, digits)}
 	case 'G':
 		return Part{Type: PartEra, Value: eraName(gregorian, t.Era, width)}
 	}
@@ -269,20 +296,20 @@ func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gre
 }
 
 func (f *DateTimeFormat) timePatternPart(field rune, width int, t localTime) (Part, bool) {
-	numberingSystem := f.resolved.NumberingSystem
+	digits := f.digits
 	switch field {
 	case 'h', 'H', 'K', 'k':
 		if f.uses24Hour && (field == 'h' || field == 'K') && width < 2 {
 			width = 2
 		}
-		return Part{Type: PartHour, Value: localizedNumericField(hourPatternValue(field, t, f.uses24Hour), width, numberingSystem)}, true
+		return Part{Type: PartHour, Value: localizedNumericField(hourPatternValue(field, t, f.uses24Hour), width, digits)}, true
 	case 'm':
-		return Part{Type: PartMinute, Value: localizedNumericField(t.Minute, width, numberingSystem)}, true
+		return Part{Type: PartMinute, Value: localizedNumericField(t.Minute, width, digits)}, true
 	case 's':
-		return Part{Type: PartSecond, Value: localizedNumericField(t.Second, width, numberingSystem)}, true
+		return Part{Type: PartSecond, Value: localizedNumericField(t.Second, width, digits)}, true
 	case 'S':
-		value := fractionalSecondValue(t.Nanosecond, width)
-		return Part{Type: PartFractionalSecond, Value: ecma402.LocalizeDigits(value, numberingSystem)}, true
+		var buf [16]byte
+		return Part{Type: PartFractionalSecond, Value: string(f.appendFractionalSecond(buf[:0], t.Nanosecond, width))}, true
 	case 'a':
 		if f.uses24Hour {
 			return Part{}, false
@@ -304,7 +331,7 @@ func resolvedUses24HourTime(resolved ResolvedOptions) bool {
 	if resolved.Hour12 != nil {
 		return !*resolved.Hour12
 	}
-	if implied := hourCycleImpliesHour12(HourCycle(ecma402.ResolvedScalarValue(resolved.HourCycle))); implied != nil {
+	if implied := hourCycleImpliesHour12(resolved.HourCycle); implied != nil {
 		return !*implied
 	}
 	return false

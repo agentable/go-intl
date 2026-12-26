@@ -23,7 +23,7 @@ func TestRenderTimeZoneRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSourceContainsAll(t, "time-zone registry", string(src),
-		"package tz",
+		"package registry",
 		`timeZoneDataVersion = "2025b"`,
 		`Identifier: "US/Eastern", Primary: "America/New_York"`,
 		`region: "US", zones: []string{"America/New_York"}`,

@@ -12,8 +12,9 @@ const derivedFallbackDistancePenalty = 80
 // supported locale data.
 type Matcher struct {
 	supported             []string
-	maximized             []languageScriptRegion
+	supportedMeta         []localeDistanceMeta
 	derived               []bool
+	byLanguage            map[string][]int
 	exact                 map[string]string
 	dataLocaleByAvailable map[string]string
 	maximizedByLocale     map[string]string
@@ -39,8 +40,9 @@ func NewMatcher(supported []string, maximizer Maximizer) *Matcher {
 func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 	m := &Matcher{
 		supported:             make([]string, len(available)),
-		maximized:             make([]languageScriptRegion, len(available)),
+		supportedMeta:         make([]localeDistanceMeta, len(available)),
 		derived:               make([]bool, len(available)),
+		byLanguage:            make(map[string][]int, len(available)),
 		exact:                 make(map[string]string, len(available)),
 		dataLocaleByAvailable: make(map[string]string, len(available)),
 		maximizedByLocale:     make(map[string]string, len(available)),
@@ -50,9 +52,11 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 	for i, loc := range available {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
 		maximizedLocale := m.maximizer(noExtensionLocale)
+		lsr := parseLanguageScriptRegion(maximizedLocale)
 		m.supported[i] = loc.locale
-		m.maximized[i] = parseLanguageScriptRegion(maximizedLocale)
+		m.supportedMeta[i] = m.distanceProfile.metaFor(lsr)
 		m.derived[i] = loc.derived
+		m.byLanguage[lsr.language] = append(m.byLanguage[lsr.language], i)
 		m.exact[noExtensionLocale] = loc.locale
 		m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
 		m.maximizedByLocale[noExtensionLocale] = maximizedLocale
@@ -62,7 +66,7 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 
 func (m *Matcher) Match(requested []string, defaultLocale string, alg Algorithm) Result {
 	if m == nil {
-		return MatchWithMaximizer(requested, nil, defaultLocale, alg, nil)
+		return Result{Locale: defaultLocale, DataLocale: defaultLocale}
 	}
 	if alg == AlgorithmLookup {
 		return m.lookup(requested, defaultLocale)
@@ -165,23 +169,27 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 		if maximized == desired {
 			continue
 		}
-		for j, candidate := range getFallbackCandidates(maximized) {
-			if candidate == desired {
-				continue
+		j := 0
+		for candidate := maximized; candidate != ""; {
+			if candidate != desired {
+				if original, ok := m.exact[candidate]; ok {
+					distance := j*10 + i*40
+					if m.maximizedByLocale[candidate] == maximized {
+						distance = i * 40
+					}
+					if distance < lowestDistance {
+						lowestDistance = distance
+						result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: original, distance: distance}
+					}
+					break
+				}
 			}
-			original, ok := m.exact[candidate]
-			if !ok {
-				continue
+			parent, _, found := strings.CutLast(candidate, "-")
+			if !found {
+				break
 			}
-			distance := j*10 + i*40
-			if m.maximizedByLocale[candidate] == maximized {
-				distance = i * 40
-			}
-			if distance < lowestDistance {
-				lowestDistance = distance
-				result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: original, distance: distance}
-			}
-			break
+			candidate = parent
+			j++
 		}
 	}
 	if result.matchedSupported != "" && lowestDistance == 0 {
@@ -189,17 +197,43 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 	}
 
 	lowestDistance = math.MaxInt
+	bestSupportedIdx := math.MaxInt
+	rules := m.distanceProfile.rules
 	for i := range requested {
-		maximizedDesired := parseLanguageScriptRegion(maximizedRequested[i])
-		for j, supportedLocale := range m.supported {
-			distance := m.distanceProfile.distance(maximizedDesired, m.maximized[j]) + i*40
+		basePenalty := i * 40
+		if basePenalty >= lowestDistance || basePenalty >= threshold {
+			break
+		}
+		desiredMeta := m.distanceProfile.metaFor(parseLanguageScriptRegion(maximizedRequested[i]))
+		checkCandidate := func(j int) {
+			distance := m.distanceProfile.distanceMeta(desiredMeta, m.supportedMeta[j]) + basePenalty
 			if m.derived[j] {
 				distance += derivedFallbackDistancePenalty
 			}
-			if distance < lowestDistance {
+			if distance < lowestDistance || (distance == lowestDistance && i == result.matchedDesiredIndex && j < bestSupportedIdx) {
 				lowestDistance = distance
-				result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: supportedLocale, distance: distance}
+				bestSupportedIdx = j
+				result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: m.supported[j], distance: distance}
 			}
+		}
+		// Check same-language and exact-rule neighbor buckets first. Once a
+		// match beats langDefault-1+basePenalty, no locale outside those
+		// buckets can improve on lowestDistance.
+		if len(rules.langFallback) == 0 {
+			for _, j := range m.byLanguage[desiredMeta.lsr.language] {
+				checkCandidate(j)
+			}
+			for _, neighbor := range rules.langNeighbors[desiredMeta.lsr.language] {
+				for _, j := range m.byLanguage[neighbor] {
+					checkCandidate(j)
+				}
+			}
+			if rules.langDefault-1+basePenalty >= min(threshold, lowestDistance) {
+				continue
+			}
+		}
+		for j := range m.supported {
+			checkCandidate(j)
 		}
 	}
 	if lowestDistance >= threshold {

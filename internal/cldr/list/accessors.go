@@ -6,11 +6,6 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-// Maximize forwards to the shared locale kernel.
-func Maximize(tag string) string {
-	return cldrlocale.Maximize(tag)
-}
-
 // ResolveLocale resolves a tag to its kernel locale handle.
 func ResolveLocale(tag string) (Locale, bool) {
 	return cldrlocale.ResolveLocale(tag)

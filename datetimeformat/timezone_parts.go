@@ -4,7 +4,6 @@ import (
 	"time"
 
 	cldrtimezone "github.com/agentable/go-intl/internal/cldr/timezone"
-	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/tz"
 )
 
@@ -27,7 +26,7 @@ func (f *DateTimeFormat) genericTimeZonePatternName(width int, t time.Time) stri
 func (f *DateTimeFormat) offsetTimeZonePatternName(t time.Time) string {
 	_, info := resolvedTimeZoneInfo(f.resolved.TimeZone, f.location, t)
 	form := cldrtimezone.TimeZoneNameShortOffset
-	if ecma402.ResolvedScalarValue(f.resolved.TimeZoneName) == LongOffsetTimeZoneName {
+	if f.resolved.TimeZoneName == LongOffsetTimeZoneName {
 		form = cldrtimezone.TimeZoneNameLongOffset
 	}
 	return cldrtimezone.GMTOffsetName(cldrtimezone.Locale(f.cldrLoc), info.OffsetMs, form, f.resolved.NumberingSystem)
@@ -38,8 +37,6 @@ func (f *DateTimeFormat) localizedTimeZonePatternName(form cldrtimezone.TimeZone
 	zone, info := resolvedTimeZoneInfo(f.resolved.TimeZone, f.location, t)
 	useStandard := false
 	if !info.IsDST && (form == cldrtimezone.TimeZoneNameShortGeneric || form == cldrtimezone.TimeZoneNameLongGeneric) {
-		// ICU uses a 184-day neighborhood to distinguish seasonal generic names
-		// from standard names in zones without nearby daylight-saving periods.
 		const neighborhood = 184 * 24 * time.Hour
 		useStandard = !tz.HasDSTBetween(f.location, t.Add(-neighborhood), t.Add(neighborhood))
 	}
@@ -47,9 +44,6 @@ func (f *DateTimeFormat) localizedTimeZonePatternName(form cldrtimezone.TimeZone
 		if name := cldrtimezone.TimeZoneDisplayName(loc, zone, form, info.IsDST, useStandard, t.UnixMilli(), info.OffsetMs, f.resolved.NumberingSystem); name != "" {
 			return name
 		}
-	}
-	if form == cldrtimezone.TimeZoneNameShort && width < 4 && info.Abbrv != "" {
-		return info.Abbrv
 	}
 	return cldrtimezone.GMTOffsetName(loc, info.OffsetMs, form, f.resolved.NumberingSystem)
 }

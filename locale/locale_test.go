@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestParseSimpleLocale(t *testing.T) {
@@ -123,10 +123,10 @@ func TestParseDoesNotRewriteUnicodeAliasesOutsideUnicodeExtension(t *testing.T) 
 			t.Parallel()
 
 			_, err := Parse(in)
-			if !errors.Is(err, intlerr.ErrInvalidValue) {
-				t.Fatalf("Parse(%q) error = %v, want intlerr.ErrInvalidValue", in, err)
+			if !errors.Is(err, intl.ErrInvalidValue) {
+				t.Fatalf("Parse(%q) error = %v, want intl.ErrInvalidValue", in, err)
 			}
-			detail := assertStructuredLocaleError(t, err, intlerr.InvalidValue)
+			detail := assertStructuredLocaleError(t, err, intl.InvalidValue)
 			if detail.Name != "languageTag" || detail.Value != in || detail.Expected != localeLanguageTagExpected {
 				t.Fatalf("Parse(%q) error detail = %+v, want languageTag/%q expected %q", in, detail, in, localeLanguageTagExpected)
 			}
@@ -170,16 +170,16 @@ func TestLocaleNewAppliesAndValidatesOptions(t *testing.T) {
 	t.Parallel()
 
 	loc, err := New("en-US-emodeng", Options{
-		Language:        new("FR"),
-		Script:          new("latn"),
-		Region:          new("ca"),
-		Calendar:        new("islamicc"),
-		Collation:       new("phonebk"),
-		HourCycle:       new("h23"),
-		CaseFirst:       new("upper"),
+		Language:        "FR",
+		Script:          "latn",
+		Region:          "ca",
+		Calendar:        "islamicc",
+		Collation:       "phonebk",
+		HourCycle:       "h23",
+		CaseFirst:       "upper",
 		Numeric:         new(false),
-		NumberingSystem: new("ARAB"),
-		FirstDayOfWeek:  new("0"),
+		NumberingSystem: "ARAB",
+		FirstDayOfWeek:  "0",
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -197,56 +197,56 @@ func TestLocaleNewAppliesAndValidatesOptions(t *testing.T) {
 	}{
 		{
 			name:         "invalid language",
-			opts:         Options{Language: new("abcd")},
+			opts:         Options{Language: "abcd"},
 			wantName:     "language",
 			wantValue:    "abcd",
 			wantExpected: "a well-formed BCP 47 language subtag",
 		},
 		{
 			name:         "invalid script",
-			opts:         Options{Script: new("1")},
+			opts:         Options{Script: "1"},
 			wantName:     "script",
 			wantValue:    "1",
 			wantExpected: "a well-formed BCP 47 script subtag",
 		},
 		{
 			name:         "invalid region",
-			opts:         Options{Region: new("abcd")},
+			opts:         Options{Region: "abcd"},
 			wantName:     "region",
 			wantValue:    "abcd",
 			wantExpected: "a well-formed BCP 47 region subtag",
 		},
 		{
 			name:         "invalid calendar",
-			opts:         Options{Calendar: new("bad!")},
+			opts:         Options{Calendar: "bad!"},
 			wantName:     "calendar",
 			wantValue:    "bad!",
 			wantExpected: "a well-formed Unicode locale type",
 		},
 		{
 			name:         "invalid numbering system",
-			opts:         Options{NumberingSystem: new("bad!")},
+			opts:         Options{NumberingSystem: "bad!"},
 			wantName:     "numberingSystem",
 			wantValue:    "bad!",
 			wantExpected: "a well-formed Unicode locale type",
 		},
 		{
 			name:         "invalid hour cycle",
-			opts:         Options{HourCycle: new("h99")},
+			opts:         Options{HourCycle: "h99"},
 			wantName:     "hourCycle",
 			wantValue:    "h99",
 			wantExpected: `one of "h11", "h12", "h23", "h24"`,
 		},
 		{
 			name:         "invalid case first",
-			opts:         Options{CaseFirst: new("middle")},
+			opts:         Options{CaseFirst: "middle"},
 			wantName:     "caseFirst",
 			wantValue:    "middle",
 			wantExpected: `one of "upper", "lower", "false"`,
 		},
 		{
 			name:         "invalid first day",
-			opts:         Options{FirstDayOfWeek: new("8")},
+			opts:         Options{FirstDayOfWeek: "8"},
 			wantName:     "firstDayOfWeek",
 			wantValue:    "8",
 			wantExpected: "a Unicode locale type or weekday number from 0 through 7",
@@ -256,10 +256,10 @@ func TestLocaleNewAppliesAndValidatesOptions(t *testing.T) {
 			t.Parallel()
 
 			_, err := New("en", tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(%s) error = %v, want intlerr.ErrInvalidOption", tc.name, err)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(%s) error = %v, want intl.ErrInvalidOption", tc.name, err)
 			}
-			detail := assertStructuredLocaleError(t, err, intlerr.InvalidOption)
+			detail := assertStructuredLocaleError(t, err, intl.InvalidOption)
 			if detail.Name != tc.wantName || detail.Value != tc.wantValue || detail.Expected != tc.wantExpected {
 				t.Fatalf("New(%s) error detail = %+v, want name=%q value=%q expected=%q", tc.name, detail, tc.wantName, tc.wantValue, tc.wantExpected)
 			}
@@ -270,9 +270,9 @@ func TestLocaleNewAppliesAndValidatesOptions(t *testing.T) {
 func TestLocaleNewInvalidExtensionOptionPreservesNormalizerCause(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("en", Options{Calendar: new("bad!")})
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want intlerr.ErrInvalidOption", err)
+	_, err := New("en", Options{Calendar: "bad!"})
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("New() error = %v, want intl.ErrInvalidOption", err)
 	}
 	if !errors.Is(err, errInvalidLocaleOptionValue) {
 		t.Fatalf("New() error = %v, want errInvalidLocaleOptionValue cause", err)
@@ -283,36 +283,36 @@ func TestLocaleInfoUsesExtensionsAndRegionFallbacks(t *testing.T) {
 	t.Parallel()
 
 	loc := parseLocaleForTest("en-u-ca-buddhist-co-phonebk-hc-h23-nu-thai-fw-fri-rg-gbzzzz")
-	if got := loc.GetCalendars(); len(got) != 1 || got[0] != "buddhist" {
-		t.Fatalf("GetCalendars() = %v, want [buddhist]", got)
+	if got := loc.Calendars(); len(got) != 1 || got[0] != "buddhist" {
+		t.Fatalf("Calendars() = %v, want [buddhist]", got)
 	}
-	if got := loc.GetCollations(); len(got) != 1 || got[0] != "phonebk" {
-		t.Fatalf("GetCollations() = %v, want [phonebk]", got)
+	if got := loc.Collations(); len(got) != 1 || got[0] != "phonebk" {
+		t.Fatalf("Collations() = %v, want [phonebk]", got)
 	}
-	if got := loc.GetHourCycles(); len(got) != 1 || got[0] != "h23" {
-		t.Fatalf("GetHourCycles() = %v, want [h23]", got)
+	if got := loc.HourCycles(); len(got) != 1 || got[0] != "h23" {
+		t.Fatalf("HourCycles() = %v, want [h23]", got)
 	}
-	if got := loc.GetNumberingSystems(); len(got) != 1 || got[0] != "thai" {
-		t.Fatalf("GetNumberingSystems() = %v, want [thai]", got)
+	if got := loc.NumberingSystems(); len(got) != 1 || got[0] != "thai" {
+		t.Fatalf("NumberingSystems() = %v, want [thai]", got)
 	}
-	if got := loc.GetWeekInfo().FirstDay; got != time.Friday {
-		t.Fatalf("GetWeekInfo().FirstDay = %v, want Friday", got)
+	if got := loc.WeekInfo().FirstDay; got != time.Friday {
+		t.Fatalf("WeekInfo().FirstDay = %v, want Friday", got)
 	}
 
 	subdivision := parseLocaleForTest("en-u-sd-gbusct")
-	if zones := subdivision.GetTimeZones(); len(zones) != 0 {
-		t.Fatalf("GetTimeZones() for subdivision-only locale = %v, want nil without explicit region", zones)
+	if zones := subdivision.TimeZones(); len(zones) != 0 {
+		t.Fatalf("TimeZones() for subdivision-only locale = %v, want nil without explicit region", zones)
 	}
-	if got := subdivision.GetWeekInfo().FirstDay; got != time.Monday {
-		t.Fatalf("GetWeekInfo() first day via subdivision = %v, want Monday", got)
+	if got := subdivision.WeekInfo().FirstDay; got != time.Monday {
+		t.Fatalf("WeekInfo() first day via subdivision = %v, want Monday", got)
 	}
 }
 
 func TestLocaleTextInfoAndUnmarshalText(t *testing.T) {
 	t.Parallel()
 
-	if got := parseLocaleForTest("ar").GetTextInfo().Direction; got == nil || *got != "rtl" {
-		t.Fatalf("GetTextInfo(ar).Direction = %v, want rtl", got)
+	if got := parseLocaleForTest("ar").TextInfo().Direction; got != RTL {
+		t.Fatalf("TextInfo(ar).Direction = %q, want rtl", got)
 	}
 	var loc Locale
 	if err := loc.UnmarshalText([]byte("fr-CA")); err != nil {
@@ -321,8 +321,8 @@ func TestLocaleTextInfoAndUnmarshalText(t *testing.T) {
 	if got := loc.String(); got != "fr-CA" {
 		t.Fatalf("UnmarshalText(fr-CA) = %q, want fr-CA", got)
 	}
-	if err := loc.UnmarshalText([]byte("bad_locale")); !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("UnmarshalText(bad_locale) error = %v, want intlerr.ErrInvalidValue", err)
+	if err := loc.UnmarshalText([]byte("bad_locale")); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("UnmarshalText(bad_locale) error = %v, want intl.ErrInvalidValue", err)
 	}
 }
 
@@ -350,10 +350,10 @@ func TestParseInvalidLocale(t *testing.T) {
 				t.Run(entry.name, func(t *testing.T) {
 					t.Parallel()
 					err := entry.call(in)
-					if !errors.Is(err, intlerr.ErrInvalidValue) {
+					if !errors.Is(err, intl.ErrInvalidValue) {
 						t.Fatalf("%s(%q) err = %v, want ErrInvalidValue", entry.name, in, err)
 					}
-					detail := assertStructuredLocaleError(t, err, intlerr.InvalidValue)
+					detail := assertStructuredLocaleError(t, err, intl.InvalidValue)
 					if detail.Name != "languageTag" || detail.Value != in || detail.Expected != localeLanguageTagExpected {
 						t.Fatalf("%s(%q) error detail = %+v, want languageTag/%q expected %q", entry.name, in, detail, in, localeLanguageTagExpected)
 					}
@@ -363,12 +363,12 @@ func TestParseInvalidLocale(t *testing.T) {
 	}
 }
 
-func assertStructuredLocaleError(t *testing.T, err error, kind intlerr.ErrorKind) *intlerr.Error {
+func assertStructuredLocaleError(t *testing.T, err error, kind intl.ErrorKind) *intl.Error {
 	t.Helper()
 
-	detail, ok := errors.AsType[*intlerr.Error](err)
+	detail, ok := errors.AsType[*intl.Error](err)
 	if !ok {
-		t.Fatalf("error = %v, want *intlerr.Error", err)
+		t.Fatalf("error = %v, want *intl.Error", err)
 	}
 	if detail.Kind != kind {
 		t.Fatalf("error kind = %v, want %v", detail.Kind, kind)

@@ -8,6 +8,8 @@ package currency
 import (
 	_ "embed"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
+
 	"github.com/agentable/go-intl/internal/cldr/codec/flateblob"
 )
 
@@ -15,9 +17,9 @@ import (
 var _payload string
 
 var (
-	_currencyFractionBlob   = _payload[4:384]
-	_currencyNamesIndexBlob = _payload[384:936]
-	_currencyNamesBlob      = flateblob.NewChunked(_payload[936:358591])
-	_currencySupportedBlob  = _payload[358591:359821]
-	_currencyFormatBlob     = _payload[359821:359981]
+	_currencyFractionBlob   = codec.Span{Data: &_payload, Start: 4, End: 384}
+	_currencyNamesIndexBlob = codec.Span{Data: &_payload, Start: 384, End: 936}
+	_currencyNamesBlob      = flateblob.Chunked{Data: &_payload, Start: 936, End: 358591}
+	_currencySupportedBlob  = codec.Span{Data: &_payload, Start: 358591, End: 359821}
+	_currencyFormatBlob     = codec.Span{Data: &_payload, Start: 359821, End: 359981}
 )

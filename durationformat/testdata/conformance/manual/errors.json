@@ -1,10 +1,10 @@
 [
   {
-    "id": "durationformat-manual-empty-numbering-system",
+    "id": "durationformat-manual-invalid-numbering-system",
     "source": "manual",
     "locale": "en-US",
     "options": {
-      "numberingSystem": ""
+      "numberingSystem": "bad!"
     },
     "input": {},
     "errorCode": "invalid_option"

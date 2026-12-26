@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -46,7 +45,7 @@ func TestRunGeneratesDatesAndPreference(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read date/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package date", "//go:embed data.bin", "_data", "_dateGregorianBlob", "_dateDayPeriodBlob", "_dateSupportedBlob", "_dateCalendarBlob") {
+	if !containsAll(string(payload), "package date", "//go:embed data.bin", "_dateGregorianBlob", "_dateDayPeriodBlob", "_dateSupportedBlob", "_dateCalendarBlob") {
 		t.Fatalf("date/data.go missing expected embedded payload:\n%s", payload)
 	}
 	joined := readGeneratedStringTable(t, filepath.Join(out, "date", "data.go"))
@@ -102,15 +101,6 @@ func TestRunAcceptsUnwrappedDayPeriodRules(t *testing.T) {
 		t.Fatalf("date/data.go missing unwrapped day period rule types:\n%s", payload)
 	}
 }
-
-// dewrapStringLiterals collapses the `" +\n<ws>"` continuation sequences the
-// generator emits between adjacent string-literal chunks, so substring assertions
-// see the logical concatenated text rather than the line-wrapped source form.
-func dewrapStringLiterals(src string) string {
-	return literalContinuation.ReplaceAllString(src, "")
-}
-
-var literalContinuation = regexp.MustCompile(`" \+\n\s*"`)
 
 func TestRunFillsWeekDataFromWorldDefaults(t *testing.T) {
 	t.Parallel()

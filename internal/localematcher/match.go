@@ -17,14 +17,6 @@ type Result struct {
 	Distance   int
 }
 
-func Match(requested, supported []string, defaultLocale string, alg Algorithm) Result {
-	return MatchWithMaximizer(requested, supported, defaultLocale, alg, nil)
-}
-
-func MatchWithMaximizer(requested, supported []string, defaultLocale string, alg Algorithm, maximizer Maximizer) Result {
-	return NewMatcher(supported, maximizer).Match(requested, defaultLocale, alg)
-}
-
 func normalizeMaximizer(maximizer Maximizer) Maximizer {
 	if maximizer != nil {
 		return maximizer

@@ -9,7 +9,7 @@ import (
 func TestLoadIdentityAliases(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	path := filepath.Join(root, "cldr-core/supplemental/aliases.json")
+	path := filepath.Join(root, "cldr-core", "supplemental", "aliases.json")
 	const valid = `{"supplemental":{"metadata":{"alias":{
  "languageAlias":{"iw":{"_replacement":"he"}},
  "scriptAlias":{"Qaai":{"_replacement":"Zinh"}},

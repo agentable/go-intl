@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/cldr/plural"
@@ -36,6 +37,8 @@ func (c Category) MarshalText() ([]byte, error) {
 	return pluralop.Category(c).MarshalText()
 }
 
+// PluralRules selects locale-aware plural categories for numbers and ranges.
+// It is safe for concurrent use.
 type PluralRules struct {
 	dataLocale      string
 	digitOptions    ecma402nf.ResolvedDigitOptions
@@ -51,7 +54,18 @@ var pluralRulesLocaleMatcher = sync.OnceValue(func() *localematcher.Matcher {
 	return localematcher.NewMatcher(plural.SupportedLocales(), cldrlocale.Maximize)
 })
 
-func New(locales locale.List, opts Options) (*PluralRules, error) {
+// New constructs a PluralRules for a single BCP 47 locale tag (or empty string
+// for the default locale).
+func New(tag string, opts Options) (*PluralRules, error) {
+	locales, err := ecma402.ParseSingleLocale(tag)
+	if err != nil {
+		return nil, err
+	}
+	return NewForLocales(locales, opts)
+}
+
+// NewForLocales constructs a PluralRules from a prioritized list of locales.
+func NewForLocales(locales locale.List, opts Options) (*PluralRules, error) {
 	cfg := configFromOptions(opts)
 	validationLocale := ecma402.ValidationLocale(locales)
 	validationLocaleName := validationLocale.String()
@@ -87,21 +101,52 @@ func New(locales locale.List, opts Options) (*PluralRules, error) {
 	}, nil
 }
 
-// Select returns the plural category for a numeric value.
-func (f *PluralRules) Select(v Value) Category {
-	numeric := v.numeric
+// SelectInt returns the plural category for a signed 64-bit integer.
+func (f *PluralRules) SelectInt(n int64) Category {
 	if f.integerOperands {
-		switch numeric.Kind {
-		case ecma402.NumericValueInt64:
-			return selectInteger(numeric.Int64, f.rule)
-		case ecma402.NumericValueUint64:
-			return selectUnsignedInteger(numeric.Uint64, f.rule)
-		case ecma402.NumericValueDecimal:
+		return selectInteger(n, f.rule)
+	}
+	var scratch [64]byte
+	_, category := f.resolveDecimalAppend(scratch[:0], decimal.FromInt64(n))
+	return category
+}
+
+// SelectFloat returns the plural category for a float64.
+func (f *PluralRules) SelectFloat(v float64) Category {
+	var scratch [64]byte
+	_, category := f.resolveDecimalAppend(scratch[:0], decimal.FromFloat64(v))
+	return category
+}
+
+// Select returns the plural category for an exact numeric value.
+func (f *PluralRules) Select(v pubdecimal.Value) Category {
+	if f.integerOperands {
+		if n, ok := v.Int64(); ok {
+			return selectInteger(n, f.rule)
+		}
+		if u, ok := v.Uint64(); ok {
+			return selectUnsignedInteger(u, f.rule)
 		}
 	}
 	var scratch [64]byte
-	_, category := f.resolveDecimalAppend(scratch[:0], numeric.ToDecimal())
+	_, category := f.resolveDecimalAppend(scratch[:0], toInternalDecimal(v))
 	return category
+}
+
+func toInternalDecimal(v pubdecimal.Value) decimal.Decimal {
+	if n, ok := v.Int64(); ok {
+		return decimal.FromInt64(n)
+	}
+	if u, ok := v.Uint64(); ok {
+		return decimal.FromUint64(u)
+	}
+	var buf [64]byte
+	text, _ := v.AppendText(buf[:0])
+	d, err := decimal.ParseCanonical(text)
+	if err != nil {
+		return decimal.Zero
+	}
+	return d
 }
 
 func selectInteger(n int64, rule pluralRuleFunc) Category {
@@ -116,31 +161,25 @@ func (f *PluralRules) resolveDecimalAppend(dst []byte, d decimal.Decimal) ([]byt
 	if !d.IsFinite() {
 		return append(dst, d.String()...), Other
 	}
+	notation := f.resolved.Notation
+	if notation == CompactNotation {
+		formatted, magnitude := ecma402nf.FormatCompactAppend(dst, d, f.digitOptions, f.compact.lookup)
+		unsigned := formatted
+		if len(unsigned) > 0 && unsigned[0] == '-' {
+			unsigned = unsigned[1:]
+		}
+		exponent, _ := f.compact.lookup(magnitude)
+		ops := pluralop.GetShiftedBytesOperands(unsigned, exponent)
+		return unsigned, Category(f.rule(ops))
+	}
 	formatted, rounded := ecma402nf.FormatNumericAppend(dst, d, f.digitOptions)
 	unsigned := formatted
 	if len(unsigned) > 0 && unsigned[0] == '-' {
 		unsigned = unsigned[1:]
 	}
 	exponent := 0
-	notation := f.resolved.Notation
-	switch notation {
-	case CompactNotation:
-		intEnd := len(unsigned)
-		for i, b := range unsigned {
-			if b == '.' {
-				intEnd = i
-				break
-			}
-		}
-		intStart := 0
-		for intStart < intEnd && unsigned[intStart] == '0' {
-			intStart++
-		}
-		magnitude := (intEnd - intStart) - 1
-		exponent = f.compact.exponentForMagnitude(magnitude)
-	case ScientificNotation, EngineeringNotation:
+	if notation == ScientificNotation || notation == EngineeringNotation {
 		exponent, _ = ecma402nf.ScientificExponent(rounded, f.digitOptions, notation == EngineeringNotation)
-	case StandardNotation:
 	}
 	ops := pluralop.GetBytesOperands(unsigned, exponent)
 	return unsigned, Category(f.rule(ops))
@@ -175,11 +214,11 @@ func compactExponentsForPluralRules(loc cldrnumber.Locale, cfg config) (compactE
 	return entries, nil
 }
 
-func (p compactExponentSet) exponentForMagnitude(magnitude int) int {
+func (p compactExponentSet) lookup(magnitude int) (int, bool) {
 	for _, entry := range p {
 		if magnitude >= entry.magnitude {
-			return entry.exponent
+			return entry.exponent, true
 		}
 	}
-	return 0
+	return 0, false
 }

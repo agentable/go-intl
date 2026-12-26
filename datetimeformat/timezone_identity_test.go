@@ -3,8 +3,6 @@ package datetimeformat
 import (
 	"testing"
 	"time"
-
-	"github.com/agentable/go-intl/internal/intltest"
 )
 
 func TestPrimaryTimeZoneDisplayIdentity(t *testing.T) {
@@ -17,7 +15,7 @@ func TestPrimaryTimeZoneDisplayIdentity(t *testing.T) {
 	} {
 		t.Run(tc.locale+tc.zone, func(t *testing.T) {
 			t.Parallel()
-			f, err := New(intltest.LocaleList(t, tc.locale), Options{TimeZone: new(tc.zone), TimeZoneName: new("long"), Hour: new("numeric"), Minute: new("2-digit")})
+			f, err := New(tc.locale, Options{TimeZone: tc.zone, TimeZoneName: LongTimeZoneName, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle})
 			if err != nil {
 				t.Fatal(err)
 			}

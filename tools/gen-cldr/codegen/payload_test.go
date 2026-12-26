@@ -6,17 +6,15 @@ import (
 	"testing"
 )
 
-func TestRenderPayloadFilesEmitsEmbedAndBlobs(t *testing.T) {
+func TestRenderPayloadFilesEmitsZeroInitEmbedAndBlobs(t *testing.T) {
 	t.Parallel()
 
-	table := NewStringTable()
-	table.Add("January")
-	table.Add("February")
 	binaryBlob := []byte{0, 'A', '\n', '"'}
 
-	got, err := renderPayloadFiles("number", table, false,
+	got, err := renderPayloadFiles("number",
 		payloadBlob{name: "_symbolsBlob", bytes: binaryBlob},
 		payloadBlob{name: "_patternsBlob", bytes: []byte("pattern"), flate: true},
+		payloadBlob{name: "_chunksBlob", bytes: []byte("chunks"), chunked: true},
 	)
 	if err != nil {
 		t.Fatalf("renderPayloadFiles() error = %v", err)
@@ -27,29 +25,22 @@ func TestRenderPayloadFilesEmitsEmbedAndBlobs(t *testing.T) {
 		"package number",
 		"//go:embed data.bin",
 		"var _payload string",
-		"_data",
-		"_symbolsBlob",
-		"_patternsBlob = flateblob.New(",
+		"_symbolsBlob  = codec.Span{Data: &_payload,",
+		"_patternsBlob = flateblob.Blob{Data: &_payload,",
+		"_chunksBlob   = flateblob.Chunked{Data: &_payload,",
 	)
+	if strings.Contains(src, "_payload[") {
+		t.Fatalf("renderPayloadFiles() emitted runtime slice expression:\n%s", src)
+	}
 	if !bytes.HasPrefix(got.bin, []byte(binaryPayloadMagic)) {
 		t.Fatalf("data.bin missing magic %q", binaryPayloadMagic)
-	}
-	if !bytes.Contains(got.bin, []byte("JanuaryFebruary")) {
-		t.Fatalf("data.bin missing raw string table")
-	}
-
-	dataIndex := strings.Index(src, "_data")
-	symbolsIndex := strings.Index(src, "_symbolsBlob")
-	patternsIndex := strings.Index(src, "_patternsBlob")
-	if !(dataIndex >= 0 && dataIndex < symbolsIndex && symbolsIndex < patternsIndex) {
-		t.Fatalf("renderPayloadFiles() var order = data:%d symbols:%d patterns:%d", dataIndex, symbolsIndex, patternsIndex)
 	}
 }
 
 func TestRenderPayloadFilesReturnsFormatError(t *testing.T) {
 	t.Parallel()
 
-	if _, err := renderPayloadFiles("not-valid-package", NewStringTable(), false); err == nil {
+	if _, err := renderPayloadFiles("not-valid-package", payloadBlob{name: "_x", bytes: []byte("a")}); err == nil {
 		t.Fatal("renderPayloadFiles() succeeded, want error")
 	}
 }

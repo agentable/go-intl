@@ -10,17 +10,16 @@ import (
 
 func BenchmarkDisplayNames_New(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en")}
-	opts := displaynames.Options{Type: stringPtr(displaynames.Language)}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := displaynames.New(locales, opts); err != nil {
+		if _, err := displaynames.NewForLocales(locales, displaynames.Language, displaynames.Options{}); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
 func BenchmarkDisplayNames_OfLanguage_Cached(b *testing.B) {
-	dn := benchmarkDisplayNames(b, displaynames.Options{Type: stringPtr(displaynames.Language)})
+	dn := benchmarkDisplayNames(b, displaynames.Language, displaynames.Options{})
 
 	b.ReportAllocs()
 	for b.Loop() {
@@ -41,9 +40,8 @@ func BenchmarkDisplayNames_OfCompoundLanguage_Cached(b *testing.B) {
 		{displaynames.DialectLanguageDisplay, "zh-Hans-CN", "Simplified Chinese (China)"},
 	} {
 		b.Run(string(tc.display), func(b *testing.B) {
-			dn := benchmarkDisplayNames(b, displaynames.Options{
-				Type:            stringPtr(displaynames.Language),
-				LanguageDisplay: stringPtr(tc.display),
+			dn := benchmarkDisplayNames(b, displaynames.Language, displaynames.Options{
+				LanguageDisplay: tc.display,
 			})
 			b.ReportAllocs()
 			for b.Loop() {
@@ -56,7 +54,7 @@ func BenchmarkDisplayNames_OfCompoundLanguage_Cached(b *testing.B) {
 }
 
 func BenchmarkDisplayNames_OfFallback_Cached(b *testing.B) {
-	dn := benchmarkDisplayNames(b, displaynames.Options{Type: stringPtr(displaynames.Region)})
+	dn := benchmarkDisplayNames(b, displaynames.Region, displaynames.Options{})
 
 	b.ReportAllocs()
 	for b.Loop() {
@@ -67,10 +65,10 @@ func BenchmarkDisplayNames_OfFallback_Cached(b *testing.B) {
 	}
 }
 
-func benchmarkDisplayNames(b *testing.B, opts displaynames.Options) *displaynames.DisplayNames {
+func benchmarkDisplayNames(b *testing.B, typ displaynames.Type, opts displaynames.Options) *displaynames.DisplayNames {
 	b.Helper()
 
-	dn, err := displaynames.New(locale.List{intltest.Locale(b, "en")}, opts)
+	dn, err := displaynames.New("en", typ, opts)
 	if err != nil {
 		b.Fatal(err)
 	}

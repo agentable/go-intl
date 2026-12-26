@@ -12,7 +12,7 @@ import (
 // Per-locale display names are stored in chunked inline-string flate blocks
 // with delta-indexed shared keys, per-map parent-identical delta stripping,
 // and 6-bit field presence masks.
-func encodeTimezone(input RuntimeInput, _ *StringTable) (payloadOutput, error) {
+func encodeTimezone(input RuntimeInput) (payloadOutput, error) {
 	data := input.Metazones
 	localeIndex := localeIndexMap(input.Locales)
 
@@ -33,7 +33,7 @@ func encodeTimezone(input RuntimeInput, _ *StringTable) (payloadOutput, error) {
 
 	var displayKeys blobEncoder
 	displayKeys.appendInlineStringMap(input.TimeZoneDisplayKeys)
-	return renderPayloadFiles("timezone", nil, false,
+	return renderPayloadFiles("timezone",
 		payloadBlob{name: "_tzKeyBlob", bytes: keyBlob.bytes(), flate: true},
 		payloadBlob{name: "_tzDisplayKeyBlob", bytes: displayKeys.bytes()},
 		payloadBlob{name: "_tzMetazonePeriodBlob", bytes: periods.bytes(), flate: true},

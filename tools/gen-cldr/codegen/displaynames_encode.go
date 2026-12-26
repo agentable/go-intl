@@ -12,7 +12,7 @@ import (
 // with per-locale lazy chunked tag tables, deduplicated byte records, inline
 // strings (eliminating the monolithic _data pool), parent-identical delta
 // stripping on all six kinds, and inline supported-locale strings.
-func encodeDisplayNames(input RuntimeInput, _ *StringTable) (payloadOutput, error) {
+func encodeDisplayNames(input RuntimeInput) (payloadOutput, error) {
 	data := input.DisplayNames
 	locales := sortedLocaleKeys(data)
 	allKeys := collectDisplayNameKeys(data)
@@ -59,7 +59,7 @@ func encodeDisplayNames(input RuntimeInput, _ *StringTable) (payloadOutput, erro
 	var supported blobEncoder
 	supported.appendInlineStringSlice(locales)
 
-	return renderPayloadFiles("displaynames", nil, false,
+	return renderPayloadFiles("displaynames",
 		payloadBlob{name: "_dnKeyBlob", bytes: keyBlob.bytes(), flate: true},
 		payloadBlob{name: "_dnLanguageIndexBlob", bytes: langIndex},
 		payloadBlob{name: "_dnLanguageBlob", bytes: langData, chunked: true},

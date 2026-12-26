@@ -1,16 +1,15 @@
 package locale
 
 import (
-	"encoding/json/v2"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/localematcher"
-	"github.com/agentable/go-intl/internal/numbering"
-	"github.com/agentable/go-intl/internal/tz"
+	tzregistry "github.com/agentable/go-intl/internal/tz/registry"
 )
 
 // WeekInfo describes locale week data. Mirrors Intl.Locale.prototype.getWeekInfo().
@@ -21,32 +20,41 @@ type WeekInfo struct {
 	Weekend []time.Weekday `json:"weekend"`
 }
 
+// TextDirection identifies a locale's writing direction.
+type TextDirection string
+
+const (
+	// LTR indicates left-to-right text direction.
+	LTR TextDirection = "ltr"
+	// RTL indicates right-to-left text direction.
+	RTL TextDirection = "rtl"
+)
+
 // TextInfo describes locale text direction. Mirrors Intl.Locale.prototype.getTextInfo().
 type TextInfo struct {
-	// Direction is the locale text direction, or nil when it is unknown.
-	// Mirrors getTextInfo() field "direction".
-	Direction *string `json:"direction,omitempty"`
+	// Direction is the locale text direction, or empty when unknown.
+	Direction TextDirection `json:"direction,omitempty"`
 }
 
 // MarshalJSON emits ECMA-402 weekday numbers, Monday=1 through Sunday=7.
 func (w WeekInfo) MarshalJSON() ([]byte, error) {
-	type weekInfo struct {
-		FirstDay int   `json:"firstDay"`
-		Weekend  []int `json:"weekend"`
-	}
-	weekend := make([]int, len(w.Weekend))
+	buf := make([]byte, 0, 36)
+	buf = append(buf, `{"firstDay":`...)
+	buf = strconv.AppendInt(buf, int64(weekdayNumber(w.FirstDay)), 10)
+	buf = append(buf, `,"weekend":[`...)
 	for i, day := range w.Weekend {
-		weekend[i] = weekdayNumber(day)
+		if i > 0 {
+			buf = append(buf, ',')
+		}
+		buf = strconv.AppendInt(buf, int64(weekdayNumber(day)), 10)
 	}
-	return json.Marshal(weekInfo{
-		FirstDay: weekdayNumber(w.FirstDay),
-		Weekend:  weekend,
-	})
+	buf = append(buf, "]}"...)
+	return buf, nil
 }
 
 var supportedCalendars = [...]string{"gregory", "iso8601"}
 
-func (l Locale) GetCalendars() []string {
+func (l Locale) Calendars() []string {
 	if value, present := l.ext.keyword("ca"); present {
 		return []string{value}
 	}
@@ -64,14 +72,14 @@ func (l Locale) GetCalendars() []string {
 	return out
 }
 
-func (l Locale) GetCollations() []string {
+func (l Locale) Collations() []string {
 	if value, present := l.ext.keyword("co"); present {
 		return []string{value}
 	}
 	return []string{"emoji", "eor"}
 }
 
-func (l Locale) GetHourCycles() []string {
+func (l Locale) HourCycles() []string {
 	if value, present := l.ext.keyword("hc"); present {
 		return []string{value}
 	}
@@ -86,7 +94,7 @@ var numberingSystemMatcher = sync.OnceValue(func() *localematcher.Matcher {
 	return localematcher.NewMatcher(locales, cldrlocale.Maximize)
 })
 
-func (l Locale) GetNumberingSystems() []string {
+func (l Locale) NumberingSystems() []string {
 	if value, present := l.ext.keyword("nu"); present {
 		return []string{value}
 	}
@@ -96,22 +104,22 @@ func (l Locale) GetNumberingSystems() []string {
 			return []string{numberingSystem}
 		}
 	}
-	return []string{numbering.DefaultNumberingSystem}
+	return []string{"latn"}
 }
 
-func (l Locale) GetTimeZones() []string {
+func (l Locale) TimeZones() []string {
 	region := l.Region()
 	if region == "" {
 		return nil
 	}
-	zones := tz.TimeZonesForRegion(region)
+	zones := tzregistry.TimeZonesForRegion(region)
 	if zones == nil {
 		return []string{}
 	}
 	return zones
 }
 
-func (l Locale) GetWeekInfo() WeekInfo {
+func (l Locale) WeekInfo() WeekInfo {
 	preference := l.regionPreference()
 	region := preference.lookupRegion(cldrlocale.HasWeekPreference)
 	start, end := cldrlocale.Weekend(region)
@@ -123,13 +131,13 @@ func (l Locale) GetWeekInfo() WeekInfo {
 	return WeekInfo{FirstDay: first, Weekend: weekend}
 }
 
-func (l Locale) GetTextInfo() TextInfo {
+func (l Locale) TextInfo() TextInfo {
 	_, script, _ := localeid.Parts(l.tag)
 	if script == "" {
 		_, script, _ = localeid.Parts(l.Maximize().tag)
 	}
 	if direction, ok := cldrlocale.TextDirection(script); ok {
-		return TextInfo{Direction: &direction}
+		return TextInfo{Direction: TextDirection(direction)}
 	}
 	return TextInfo{}
 }

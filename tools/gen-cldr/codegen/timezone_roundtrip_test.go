@@ -62,7 +62,6 @@ func TestTimezoneRoundTrip(t *testing.T) {
 			t.Errorf("GMTOffsetName(%q) = \"\" for encoded formats %+v", locale, formats)
 		}
 	}
-
 }
 
 func assertZoneNames(t *testing.T, loc timezone.Locale, locale string, data extract.Metazones) {

@@ -3,14 +3,12 @@ package listformat_test
 import (
 	"fmt"
 
-	gointl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/listformat"
-	"github.com/agentable/go-intl/locale"
 )
 
 // Example demonstrates Intl.ListFormat.prototype.format from ECMA-402.
 func Example() {
-	format, err := listformat.New(mustLocaleList("en-US"), listformat.Options{})
+	format, err := listformat.New("en-US", listformat.Options{})
 	if err != nil {
 		panic(err)
 	}
@@ -23,8 +21,8 @@ func Example() {
 
 // Example_options demonstrates Intl.ListFormat constructor options from ECMA-402.
 func Example_options() {
-	format, err := listformat.New(mustLocaleList("en-US"), listformat.Options{
-		Type: gointl.String(listformat.Disjunction),
+	format, err := listformat.New("en-US", listformat.Options{
+		Type: listformat.Disjunction,
 	})
 	if err != nil {
 		panic(err)
@@ -38,7 +36,7 @@ func Example_options() {
 
 // ExampleListFormat_FormatToParts demonstrates Intl.ListFormat.prototype.formatToParts from ECMA-402.
 func ExampleListFormat_FormatToParts() {
-	format, err := listformat.New(mustLocaleList("en-US"), listformat.Options{})
+	format, err := listformat.New("en-US", listformat.Options{})
 	if err != nil {
 		panic(err)
 	}
@@ -51,12 +49,4 @@ func ExampleListFormat_FormatToParts() {
 	// element="apples"
 	// literal=" and "
 	// element="bananas"
-}
-
-func mustLocaleList(tags ...string) locale.List {
-	locales, err := locale.ParseList(tags...)
-	if err != nil {
-		panic(err)
-	}
-	return locales
 }

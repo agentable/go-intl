@@ -3,6 +3,7 @@ package durationformat
 import (
 	"sync"
 
+	intl "github.com/agentable/go-intl"
 	cldrlist "github.com/agentable/go-intl/internal/cldr/list"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
@@ -12,12 +13,12 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-func SupportedLocalesOf(locales locale.List, opts Options) (locale.List, error) {
+func SupportedLocalesOf(locales locale.List, matcher intl.LocaleMatcher) (locale.List, error) {
 	return ecma402.SupportedLocalesOf(ecma402.SupportedLocalesOptions{
 		Owner:         durationFormatOwner,
 		Matcher:       durationLocaleMatcher(),
 		Requested:     locales,
-		LocaleMatcher: opts.LocaleMatcher,
+		LocaleMatcher: matcher,
 	})
 }
 

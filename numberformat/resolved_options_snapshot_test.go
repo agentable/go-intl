@@ -1,16 +1,11 @@
 package numberformat
 
-import (
-	"testing"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
-)
+import "testing"
 
 func TestNumberFormatResolvedOptionsPointerSnapshot(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
+	format, err := New("en", Options{
 		MinimumFractionDigits: new(2),
 		MaximumFractionDigits: new(2),
 	})

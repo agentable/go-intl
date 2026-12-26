@@ -1,5 +1,5 @@
 // Hand-written decode layer for the date domain. Gregorian records decode
-// directly into *Gregorian once per locale via codec.LazyLocaleTable.
+// lazily per locale from chunked inline-string blocks with a shared key table.
 
 package date
 
@@ -43,10 +43,14 @@ type Gregorian struct {
 }
 
 var (
-	gregorianData = codec.NewLazyLocaleTable[Locale, *Gregorian](
+	sharedKeys = sync.OnceValue(func() []string {
+		r := codec.NewReader(_dateKeyBlob.Get())
+		return r.InlineStringSlice()
+	})
+
+	gregorianData = codec.NewLazyChunkedLocaleTable[Locale, *Gregorian](
 		_dateGregorianIndexBlob,
-		_dateGregorianBlob.Get,
-		_data.Get,
+		_dateGregorianBlob.Chunk,
 		decodeGregorian,
 	)
 
@@ -59,14 +63,15 @@ var (
 	supported = codec.NewLazyInlineStrings(_dateSupportedBlob)
 )
 
-func decodeGregorian(r *codec.Reader, pool string) *Gregorian {
+func decodeGregorian(r *codec.Reader) *Gregorian {
+	keys := sharedKeys()
 	g := new(Gregorian)
 	var dayPeriods [6][]string
 	for i := range 6 {
-		eras := r.StringRefSlice(pool)
-		months := r.StringRefSlice(pool)
-		weekdays := r.StringRefSlice(pool)
-		dayPeriods[i] = r.StringRefSlice(pool)
+		eras := r.InlineStringSlice()
+		months := r.InlineStringSlice()
+		weekdays := r.InlineStringSlice()
+		dayPeriods[i] = r.InlineStringSlice()
 		switch i {
 		case 0: // wide format
 			copy(g.Eras.Wide[:], eras)
@@ -94,35 +99,34 @@ func decodeGregorian(r *codec.Reader, pool string) *Gregorian {
 	g.DayPeriods.AM = dayPeriodNamesAt(dayPeriods[0], dayPeriods[1], dayPeriods[2], dayPeriodAMSlot)
 	g.DayPeriods.PM = dayPeriodNamesAt(dayPeriods[0], dayPeriods[1], dayPeriods[2], dayPeriodPMSlot)
 	g.DayPeriods.Flex = flexibleDayPeriodNames(dayPeriods[0], dayPeriods[1], dayPeriods[2])
-	g.DateFormats = decodeStyleSlots(r, pool)
-	g.TimeFormats = decodeStyleSlots(r, pool)
-	g.DateTimeFormats = decodeStyleSlots(r, pool)
-	g.DateTimeAtFormats = decodeStyleSlots(r, pool)
-	g.AvailableFormats = r.StringRefMap(pool)
-	g.IntervalFallback = r.StringRef(pool)
-	g.IntervalFormats = codec.StringRefKeyMap[map[string]string](r, pool, func(r *codec.Reader) map[string]string {
-		return r.StringRefMap(pool)
+	g.DateFormats = decodeStyleSlots(r)
+	g.TimeFormats = decodeStyleSlots(r)
+	g.DateTimeFormats = decodeStyleSlots(r)
+	g.DateTimeAtFormats = decodeStyleSlots(r)
+	g.AvailableFormats = codec.IndexedStringMap(r, keys)
+	g.IntervalFallback = r.InlineString()
+	g.IntervalFormats = codec.IndexedKeyMap[map[string]string](r, keys, func(r *codec.Reader) map[string]string {
+		return codec.IndexedStringMap(r, keys)
 	})
-	g.AppendItems = r.StringRefMap(pool)
+	g.AppendItems = codec.IndexedStringMap(r, keys)
 	return g
 }
 
-func decodeStyleSlots(r *codec.Reader, pool string) [4]string {
+func decodeStyleSlots(r *codec.Reader) [4]string {
 	var out [4]string
 	for i := range 4 {
-		out[i] = r.StringRef(pool)
+		out[i] = r.InlineString()
 	}
 	return out
 }
 
 func loadDayPeriods() {
-	pool := _data.Get()
 	r := codec.NewReader(_dateDayPeriodBlob.Get())
 	dayPeriodRules = codec.Uint16DeltaMap[Locale, []DayPeriodRange](&r, func(r *codec.Reader) []DayPeriodRange {
 		rules := codec.CountedSlice[DayPeriodRange](r, func(r *codec.Reader) DayPeriodRange {
 			from := time.Duration(r.Uvarint())
 			to := time.Duration(r.Uvarint())
-			return DayPeriodRange{From: from, To: to, Type: r.StringRef(pool)}
+			return DayPeriodRange{From: from, To: to, Type: r.InlineString()}
 		})
 		if len(rules) == 0 {
 			return nil
@@ -132,6 +136,6 @@ func loadDayPeriods() {
 }
 
 func loadCalendars() {
-	r := codec.NewReader(_dateCalendarBlob)
+	r := codec.NewReader(_dateCalendarBlob.Get())
 	calendarIDs = r.InlineStringSlice()
 }

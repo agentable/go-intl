@@ -1,8 +1,10 @@
 package durationformat
 
 import (
+	"errors"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/ecma402"
 )
 
@@ -75,15 +77,17 @@ func TestDurationUnitStyleOptionContracts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if check, ok := ecma402.InvalidStringOption(durationUnitStyleOption("unit", tc.valid, tc.set)); ok {
-				t.Fatalf("durationUnitStyleOption(%s valid) invalid = %+v, want valid", tc.name, check)
+			allowed := durationUnitStyleValues(tc.set)
+			if err := ecma402.ValidateStringOption(durationFormatOwner, "en", "unit", tc.valid, true, allowed); err != nil {
+				t.Fatalf("ValidateStringOption(%s valid) err = %v, want nil", tc.name, err)
 			}
-			check, ok := ecma402.InvalidStringOption(durationUnitStyleOption("unit", tc.invalid, tc.set))
+			err := ecma402.ValidateStringOption(durationFormatOwner, "en", "unit", tc.invalid, true, allowed)
+			detail, ok := errors.AsType[*intl.Error](err)
 			if !ok {
-				t.Fatalf("durationUnitStyleOption(%s invalid) ok = false, want invalid", tc.name)
+				t.Fatalf("ValidateStringOption(%s invalid) err = %v, want *intl.Error", tc.name, err)
 			}
-			if got := check.Expected(); got != tc.wantExpected {
-				t.Fatalf("durationUnitStyleOption(%s).Expected() = %q, want %q", tc.name, got, tc.wantExpected)
+			if detail.Expected != tc.wantExpected {
+				t.Fatalf("Expected = %q, want %q", detail.Expected, tc.wantExpected)
 			}
 		})
 	}

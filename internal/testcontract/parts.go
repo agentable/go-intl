@@ -3,7 +3,7 @@ package testcontract
 import (
 	"testing"
 
-	"github.com/agentable/go-intl/tools/conformance"
+	"github.com/agentable/go-intl/internal/conformance"
 )
 
 // AssertParts verifies conformance part records while formatter packages keep

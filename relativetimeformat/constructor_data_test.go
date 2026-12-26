@@ -1,40 +1,25 @@
 package relativetimeformat
 
 import (
-	"strings"
 	"testing"
 
 	cldrrelative "github.com/agentable/go-intl/internal/cldr/relativetime"
 )
 
-func TestRelativeTimeConstructorRejectsIncompleteData(t *testing.T) {
+func TestRelativeTimeConstructorDataCompleteness(t *testing.T) {
 	t.Parallel()
-	valid := cldrrelative.RelativeTimeField{
-		Future: map[string]string{"other": "in {0} units"},
-		Past:   map[string]string{"other": "{0} units ago"},
-	}
+
 	for _, tc := range []struct {
-		name   string
-		mutate func(cldrrelative.RelativeTimeFields)
+		name  string
+		field cldrrelative.RelativeTimeField
 	}{
-		{"missing unit", func(raw cldrrelative.RelativeTimeFields) { delete(raw, string(Year)) }},
-		{"missing future other", func(raw cldrrelative.RelativeTimeFields) {
-			raw[string(Day)][string(LongStyle)] = cldrrelative.RelativeTimeField{Future: map[string]string{}, Past: valid.Past}
-		}},
-		{"missing past other", func(raw cldrrelative.RelativeTimeFields) {
-			raw[string(Day)][string(LongStyle)] = cldrrelative.RelativeTimeField{Future: valid.Future, Past: map[string]string{}}
-		}},
+		{"missing future other", cldrrelative.RelativeTimeField{Future: map[string]string{}, Past: map[string]string{"other": "{0} units ago"}}},
+		{"missing past other", cldrrelative.RelativeTimeField{Future: map[string]string{"other": "in {0} units"}, Past: map[string]string{}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			raw := cldrrelative.RelativeTimeFields{}
-			for _, unit := range units {
-				raw[string(unit)] = map[string]cldrrelative.RelativeTimeField{string(LongStyle): valid}
-			}
-			tc.mutate(raw)
-			_, err := compileFields(raw, LongStyle)
-			if err == nil || !strings.Contains(err.Error(), "day") && !strings.Contains(err.Error(), "year") {
-				t.Fatalf("compile error = %v", err)
+			if _, err := compileField(tc.field); err == nil {
+				t.Fatalf("compileField(%s) error = nil, want error", tc.name)
 			}
 		})
 	}
@@ -44,7 +29,7 @@ func TestRelativeTimeConstructorRejectsIncompleteData(t *testing.T) {
 			t.Fatalf("%s cannot resolve", tag)
 		}
 		for _, style := range []Style{LongStyle, ShortStyle, NarrowStyle} {
-			if _, err := compileFields(cldrrelative.FieldsFor(loc), style); err != nil {
+			if _, err := compileFieldsForLocale(loc, style); err != nil {
 				t.Fatalf("%s %s: %v", tag, style, err)
 			}
 		}

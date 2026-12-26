@@ -178,10 +178,7 @@ func validateWeekDataShape(data rawWeekData) error {
 	if err := validateWeekDataMap("weekendEnd", data.WeekendEnd); err != nil {
 		return err
 	}
-	if err := validateWeekDataMap("minDays", data.MinDays); err != nil {
-		return err
-	}
-	return nil
+	return validateWeekDataMap("minDays", data.MinDays)
 }
 
 func validateWeekDataMap(name string, values map[string]string) error {

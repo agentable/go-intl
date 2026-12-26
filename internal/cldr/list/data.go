@@ -7,14 +7,15 @@ package list
 
 import (
 	_ "embed"
+
+	"github.com/agentable/go-intl/internal/cldr/codec"
 )
 
 //go:embed data.bin
 var _payload string
 
 var (
-	_data              = _payload[4:2207]
-	_listIndexBlob     = _payload[2207:2550]
-	_listPatternBlob   = _payload[2550:9139]
-	_listSupportedBlob = _payload[9139:9451]
+	_listIndexBlob     = codec.Span{Data: &_payload, Start: 4, End: 466}
+	_listPatternBlob   = codec.Span{Data: &_payload, Start: 466, End: 29342}
+	_listSupportedBlob = codec.Span{Data: &_payload, Start: 29342, End: 29654}
 )

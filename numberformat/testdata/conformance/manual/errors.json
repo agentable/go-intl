@@ -10,31 +10,31 @@
     "errorCode": "invalid_option"
   },
   {
-    "id": "numberformat-manual-empty-numbering-system",
+    "id": "numberformat-manual-invalid-numbering-system",
     "source": "manual",
     "locale": "en-US",
     "options": {
-      "numberingSystem": ""
+      "numberingSystem": "bad!"
     },
     "input": 1,
     "errorCode": "invalid_option"
   },
   {
-    "id": "numberformat-manual-empty-currency",
+    "id": "numberformat-manual-invalid-currency",
     "source": "manual",
     "locale": "en-US",
     "options": {
-      "currency": ""
+      "currency": "US"
     },
     "input": 1,
     "errorCode": "invalid_option"
   },
   {
-    "id": "numberformat-manual-empty-unit",
+    "id": "numberformat-manual-invalid-unit",
     "source": "manual",
     "locale": "en-US",
     "options": {
-      "unit": ""
+      "unit": "bad-unit"
     },
     "input": 1,
     "errorCode": "invalid_option"

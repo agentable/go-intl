@@ -94,7 +94,7 @@ func TestLanguageCompositionKeepsComponents(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ code, want string }{
 		{"en-Cyrl", "English (Cyrillic)"},
-		{"en-Latn-US", "American English (Latin)"},
+		{"en-Latn-US", "English (Latin, United States)"},
 	} {
 		got, ok := Of("en", "language", "long", "dialect", tc.code, true)
 		if !ok || got != tc.want {

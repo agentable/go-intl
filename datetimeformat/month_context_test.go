@@ -5,9 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/option"
 )
 
 func TestMonthPatternContext(t *testing.T) {
@@ -30,23 +27,23 @@ func TestMonthPatternContext(t *testing.T) {
 		for _, context := range []string{"alone", "day", "year"} {
 			t.Run(tc.locale+tc.width+context, func(t *testing.T) {
 				t.Parallel()
-				opts := Options{Month: option.String(tc.width), TimeZone: option.String("UTC")}
+				opts := Options{Month: MonthStyle(tc.width), TimeZone: "UTC"}
 				want, second := tc.alone, tc.second
 				if context == "day" {
-					opts.Day = option.String("numeric")
+					opts.Day = NumericFieldStyle
 					want, second = tc.format, tc.secondFormat
 				}
 				if context == "year" {
-					opts.Year = option.String("numeric")
+					opts.Year = NumericFieldStyle
 					if tc.width == "numeric" {
 						want, second = "01", "02"
 					}
 				}
-				f, err := New(intltest.LocaleList(t, tc.locale), opts)
+				f, err := New(tc.locale, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
-				parts := mustDateFormatToParts(t, f, start)
+				parts := f.FormatToParts(start)
 				var text strings.Builder
 				var months []string
 				for _, part := range parts {
@@ -58,12 +55,12 @@ func TestMonthPatternContext(t *testing.T) {
 				if !slices.Equal(months, []string{want}) {
 					t.Errorf("month = %q, want %q", months, want)
 				}
-				if got := mustDateFormat(t, f, start); got != text.String() {
+				if got := f.Format(start); got != text.String() {
 					t.Errorf("text = %q, parts = %q", got, text.String())
 				}
 				text.Reset()
 				months = nil
-				for _, part := range mustDateFormatRangeToParts(t, f, start, end) {
+				for _, part := range f.FormatRangeToParts(start, end) {
 					text.WriteString(part.Value)
 					if part.Type == PartMonth {
 						months = append(months, part.Value)
@@ -72,7 +69,7 @@ func TestMonthPatternContext(t *testing.T) {
 				if !slices.Equal(months, []string{want, second}) {
 					t.Errorf("range months = %q, want %q", months, []string{want, second})
 				}
-				if got := mustDateFormatRange(t, f, start, end); got != text.String() {
+				if got := f.FormatRange(start, end); got != text.String() {
 					t.Errorf("range text = %q, parts = %q", got, text.String())
 				}
 			})

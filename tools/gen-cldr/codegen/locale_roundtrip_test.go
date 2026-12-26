@@ -95,7 +95,6 @@ func TestLocaleKernelRoundTrip(t *testing.T) {
 	for region, values := range preferences.HourCycle {
 		got := cldrlocale.HourCyclePreference("", region)
 		checkStringSliceEqual(t, "HourCyclePreference("+region+")", got, values)
-
 	}
 	for region, values := range preferences.Calendar {
 		got := cldrlocale.CalendarPreference(region)
@@ -145,18 +144,24 @@ func TestEncodeLocaleKernelReturnsErrorsForMissingNumberingLocale(t *testing.T) 
 			"fr": {DefaultNumberingSystem: "arab"},
 		},
 	}
-	_, err := encodeLocaleKernel(input, NewStringTable())
+	_, err := encodeLocaleKernel(input)
 	assertErrorContains(t, "encodeLocaleKernel()", err, `locale "fr" missing from kernel locale registry`)
 }
 
-func TestSubtagTripleHelpers(t *testing.T) {
+func TestPackLikelySubtags(t *testing.T) {
 	t.Parallel()
 
-	triple := extract.SubtagTriple{Lang: "en", Script: "Latn", Region: "US"}
-	table := NewStringTable()
-	var e blobEncoder
-	appendSubtagTriple(&e, table, triple)
-	assertBytesEqual(t, "appendSubtagTriple() bytes", e.bytes(), []byte{0, 2, 2, 4, 6, 2})
+	langDict, scriptDict, regionDict, bareTable, compoundTable, err := encodeLikelySubtagsPacked(map[string]extract.SubtagTriple{
+		"en":      {Lang: "en", Script: "Latn", Region: "US"},
+		"zh-Hant": {Lang: "zh", Script: "Hant", Region: "TW"},
+	})
+	if err != nil {
+		t.Fatalf("encodeLikelySubtagsPacked() error = %v", err)
+	}
+	if len(langDict) == 0 || len(scriptDict) == 0 || len(regionDict) == 0 || len(bareTable) == 0 || len(compoundTable) == 0 {
+		t.Fatalf("encodeLikelySubtagsPacked() empty table: lang=%d script=%d region=%d bare=%d compound=%d",
+			len(langDict), len(scriptDict), len(regionDict), len(bareTable), len(compoundTable))
+	}
 }
 
 func splitTriple(key string) (language, script, region string) {

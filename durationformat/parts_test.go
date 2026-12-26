@@ -1,19 +1,12 @@
 package durationformat
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
-)
-
-// Verifies the typed PartType constants match the strings emitted via the
-// embedded NumberFormat passthrough and list-pattern literals.
 func TestFormatToPartsTypedConstants(t *testing.T) {
 	t.Parallel()
-	df, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Hours:   stringPtr(LongUnitStyle),
-		Minutes: stringPtr(LongUnitStyle),
+	df, err := New("en", Options{
+		Hours:   LongUnitStyle,
+		Minutes: LongUnitStyle,
 	})
 	if err != nil {
 		t.Fatalf("New err = %v", err)

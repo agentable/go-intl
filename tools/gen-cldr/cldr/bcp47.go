@@ -113,7 +113,6 @@ func loadUnicodeTypeAliases(root string) ([]UnicodeTypeAlias, error) {
 				}
 			}
 		}
-
 	}
 	var out []UnicodeTypeAlias
 	for _, key := range slices.Sorted(maps.Keys(records)) {

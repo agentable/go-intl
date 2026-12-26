@@ -8,6 +8,8 @@ package timezone
 import (
 	_ "embed"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
+
 	"github.com/agentable/go-intl/internal/cldr/codec/flateblob"
 )
 
@@ -15,10 +17,10 @@ import (
 var _payload string
 
 var (
-	_tzKeyBlob            = flateblob.New(_payload[4:3400], 7992)
-	_tzDisplayKeyBlob     = _payload[3400:4102]
-	_tzMetazonePeriodBlob = flateblob.New(_payload[4102:11296], 26780)
-	_tzNamesIndexBlob     = _payload[11296:11850]
-	_tzNamesBlob          = flateblob.NewChunked(_payload[11850:337153])
-	_tzFormatsBlob        = _payload[337153:340741]
+	_tzKeyBlob            = flateblob.Blob{Data: &_payload, Start: 4, End: 3400, RawLen: 7992}
+	_tzDisplayKeyBlob     = codec.Span{Data: &_payload, Start: 3400, End: 4102}
+	_tzMetazonePeriodBlob = flateblob.Blob{Data: &_payload, Start: 4102, End: 11296, RawLen: 26780}
+	_tzNamesIndexBlob     = codec.Span{Data: &_payload, Start: 11296, End: 11850}
+	_tzNamesBlob          = flateblob.Chunked{Data: &_payload, Start: 11850, End: 337153}
+	_tzFormatsBlob        = codec.Span{Data: &_payload, Start: 337153, End: 340741}
 )

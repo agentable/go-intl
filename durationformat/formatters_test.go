@@ -3,7 +3,8 @@ package durationformat
 import (
 	"testing"
 
-	"github.com/agentable/go-intl/numberformat"
+	"github.com/agentable/go-intl/internal/decimal"
+	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 )
 
 func TestDurationFractionalNumberOptions(t *testing.T) {
@@ -22,20 +23,16 @@ func TestDurationFractionalNumberOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := withFractionalOptions(numberformat.Options{}, tc.resolved)
-			requireIntOption(t, "MinimumFractionDigits", got.MinimumFractionDigits, tc.wantMin)
-			requireIntOption(t, "MaximumFractionDigits", got.MaximumFractionDigits, tc.wantMax)
-			if got.RoundingMode == nil || *got.RoundingMode != string(numberformat.TruncRoundingMode) {
-				t.Fatalf("RoundingMode = %v, want %q", got.RoundingMode, numberformat.TruncRoundingMode)
+			got := fractionalDigitOptions(ecma402nf.DefaultDecimalOptions(), tc.resolved)
+			if got.MinimumFractionDigits != tc.wantMin {
+				t.Fatalf("MinimumFractionDigits = %d, want %d", got.MinimumFractionDigits, tc.wantMin)
+			}
+			if got.MaximumFractionDigits != tc.wantMax {
+				t.Fatalf("MaximumFractionDigits = %d, want %d", got.MaximumFractionDigits, tc.wantMax)
+			}
+			if got.RoundingMode != decimal.RoundTrunc {
+				t.Fatalf("RoundingMode = %v, want %v", got.RoundingMode, decimal.RoundTrunc)
 			}
 		})
-	}
-}
-
-func requireIntOption(t *testing.T, name string, got *int, want int) {
-	t.Helper()
-
-	if got == nil || *got != want {
-		t.Fatalf("%s = %v, want %d", name, got, want)
 	}
 }

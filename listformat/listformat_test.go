@@ -6,22 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
 )
 
-func stringPtr[T ~string](v T) *string {
-	value := string(v)
-	return &value
-}
-
 func TestListFormatResolvedOptionsDefaults(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -51,41 +45,23 @@ func TestListFormatRejectsInvalidOptions(t *testing.T) {
 	}{
 		{
 			name:         "locale matcher",
-			opts:         Options{LocaleMatcher: stringPtr("bad")},
+			opts:         Options{LocaleMatcher: intl.LocaleMatcher("bad")},
 			wantName:     "localeMatcher",
 			wantValue:    "bad",
-			wantExpected: `one of "lookup", "best fit"`,
-		},
-		{
-			name:         "explicit empty locale matcher",
-			opts:         Options{LocaleMatcher: stringPtr("")},
-			wantName:     "localeMatcher",
 			wantExpected: `one of "lookup", "best fit"`,
 		},
 		{
 			name:         "type",
-			opts:         Options{Type: stringPtr("bad")},
+			opts:         Options{Type: Type("bad")},
 			wantName:     "type",
 			wantValue:    "bad",
-			wantExpected: `one of "conjunction", "disjunction", "unit"`,
-		},
-		{
-			name:         "explicit empty type",
-			opts:         Options{Type: stringPtr("")},
-			wantName:     "type",
 			wantExpected: `one of "conjunction", "disjunction", "unit"`,
 		},
 		{
 			name:         "style",
-			opts:         Options{Style: stringPtr("bad")},
+			opts:         Options{Style: Style("bad")},
 			wantName:     "style",
 			wantValue:    "bad",
-			wantExpected: `one of "long", "short", "narrow"`,
-		},
-		{
-			name:         "explicit empty style",
-			opts:         Options{Style: stringPtr("")},
-			wantName:     "style",
 			wantExpected: `one of "long", "short", "narrow"`,
 		},
 	}
@@ -93,11 +69,11 @@ func TestListFormatRejectsInvalidOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{loc}, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New() error = %v, want intlerr.ErrInvalidOption", err)
+			_, err := NewForLocales(locale.List{loc}, tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("NewForLocales() error = %v, want intl.ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "listformat", intlerr.InvalidOption, tc.wantName, tc.wantValue, loc.String())
+			testcontract.AssertOptionError(t, err, "listformat", intl.InvalidOption, tc.wantName, tc.wantValue, loc.String())
 			testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 		})
 	}
@@ -106,7 +82,7 @@ func TestListFormatRejectsInvalidOptions(t *testing.T) {
 func TestListFormatFormatConjunctionLong(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -119,7 +95,7 @@ func TestListFormatFormatConjunctionLong(t *testing.T) {
 func TestListFormatFormatBoundaryLengths(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -148,7 +124,7 @@ func TestListFormatFormatBoundaryLengths(t *testing.T) {
 func TestListFormatFormatTreatsElementPlaceholdersAsText(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -161,7 +137,7 @@ func TestListFormatFormatTreatsElementPlaceholdersAsText(t *testing.T) {
 func TestListFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -191,7 +167,7 @@ func TestListFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 func TestListFormatFormatToPartsPair(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -210,7 +186,7 @@ func TestListFormatFormatToPartsPair(t *testing.T) {
 func TestListFormatFormatToPartsBoundaryLengths(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -261,33 +237,21 @@ func TestSupportedLocalesOf(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "fr-FR"), intltest.Locale(t, "en-US"), intltest.Locale(t, "zh-Hans-CN")}
-	got, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(LookupLocaleMatcher)})
+	got, err := SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
 	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{"fr-FR", "en-US", "zh-Hans-CN"})
 }
 
-func TestSupportedLocalesOfRejectsExplicitEmptyLocaleMatcher(t *testing.T) {
+func TestSupportedLocalesOfRejectsInvalidLocaleMatcher(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "en-US")}
-	for _, tc := range []struct {
-		name  string
-		value string
-	}{
-		{name: "bogus", value: "bogus"},
-		{name: "explicit empty"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(tc.value)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("SupportedLocalesOf() error = %v, want intlerr.ErrInvalidOption", err)
-			}
-			testcontract.AssertOptionError(t, err, "listformat", intlerr.InvalidOption, "localeMatcher", tc.value, "en-US")
-			testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
-		})
+	_, err := SupportedLocalesOf(requested, intl.LocaleMatcher("bogus"))
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("SupportedLocalesOf() error = %v, want intl.ErrInvalidOption", err)
 	}
+	testcontract.AssertOptionError(t, err, "listformat", intl.InvalidOption, "localeMatcher", "bogus", "en-US")
+	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }

@@ -4,15 +4,14 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 )
 
-// encodeRelativeTime renders the embedded payload for the relativetime domain
-// with per-locale deduplicated indexing and inline supported-locale strings.
-func encodeRelativeTime(input RuntimeInput, table *StringTable) (payloadOutput, error) {
+// encodeRelativeTime renders the chunked inline-string payload for relativetime.
+func encodeRelativeTime(input RuntimeInput) (payloadOutput, error) {
 	data := input.RelativeTime
 	localeIndex := localeIndexMap(input.Locales)
 
 	locales := sortedLocaleKeys(data)
-	index, fields, err := appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
-		encodeRelativeTimeFields(e, data[locale], table)
+	index, fields, err := appendChunkedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+		encodeRelativeTimeFields(e, data[locale])
 	})
 	if err != nil {
 		return payloadOutput{}, err
@@ -21,23 +20,23 @@ func encodeRelativeTime(input RuntimeInput, table *StringTable) (payloadOutput, 
 	var supported blobEncoder
 	supported.appendInlineStringSlice(locales)
 
-	return renderPayloadFiles("relativetime", table, true,
+	return renderPayloadFiles("relativetime",
 		payloadBlob{name: "_relativeTimeIndexBlob", bytes: index},
-		payloadBlob{name: "_relativeTimeFieldBlob", bytes: fields, flate: true},
+		payloadBlob{name: "_relativeTimeFieldBlob", bytes: fields, chunked: true},
 		payloadBlob{name: "_relativeTimeSupportedBlob", bytes: supported.bytes()},
 	)
 }
 
-func encodeRelativeTimeFields(e *blobEncoder, values cldr.RelativeTimeFields, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(styles map[string]cldr.RelativeTimeField) {
-		appendStringRefKeyMap(e, styles, table, func(field cldr.RelativeTimeField) {
-			appendRelativeTimeField(e, field, table)
+func encodeRelativeTimeFields(e *blobEncoder, values cldr.RelativeTimeFields) {
+	appendInlineStringKeyMap(e, values, func(styles map[string]cldr.RelativeTimeField) {
+		appendInlineStringKeyMap(e, styles, func(field cldr.RelativeTimeField) {
+			appendRelativeTimeField(e, field)
 		})
 	})
 }
 
-func appendRelativeTimeField(e *blobEncoder, field cldr.RelativeTimeField, table *StringTable) {
-	e.appendStringRefMap(field.Future, table)
-	e.appendStringRefMap(field.Past, table)
-	e.appendStringRefMap(field.Relative, table)
+func appendRelativeTimeField(e *blobEncoder, field cldr.RelativeTimeField) {
+	e.appendInlineStringMap(field.Future)
+	e.appendInlineStringMap(field.Past)
+	e.appendInlineStringMap(field.Relative)
 }

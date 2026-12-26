@@ -9,17 +9,6 @@
     "errorCode": "invalid_value"
   },
   {
-    "id": "locale-manual-options-empty-hour-cycle",
-    "source": "manual",
-    "locale": "en",
-    "feature": "canonicalize",
-    "options": {
-      "hourCycle": ""
-    },
-    "input": "en",
-    "errorCode": "invalid_option"
-  },
-  {
     "id": "locale-manual-options-invalid-hour-cycle",
     "source": "manual",
     "locale": "en",

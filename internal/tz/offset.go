@@ -1,5 +1,9 @@
 package tz
 
+import "strings"
+
+const unicodeMinus = "\u2212"
+
 func ParseOffsetString(s string) (int64, error) {
 	minutes, err := parseOffsetMinutes(s)
 	return int64(minutes) * 60_000, err
@@ -14,7 +18,10 @@ func CanonicalOffsetString(s string) (string, error) {
 }
 
 func isOffsetName(s string) bool {
-	return s != "" && (s[0] == '+' || s[0] == '-')
+	if s == "" {
+		return false
+	}
+	return s[0] == '+' || s[0] == '-' || strings.HasPrefix(s, unicodeMinus)
 }
 
 func canonicalOffsetString(minutes int) string {
@@ -32,26 +39,38 @@ func parseOffsetMinutes(s string) (int, error) {
 	if !isOffsetName(s) {
 		return 0, invalidOffset(s)
 	}
+	negative := false
+	rest := s
+	switch {
+	case rest[0] == '+':
+		rest = rest[1:]
+	case rest[0] == '-':
+		negative = true
+		rest = rest[1:]
+	case strings.HasPrefix(rest, unicodeMinus):
+		negative = true
+		rest = rest[len(unicodeMinus):]
+	}
 	minuteText := "00"
-	switch len(s) {
-	case len("+05"):
-	case len("+0530"):
-		minuteText = s[3:5]
-	case len("+05:30"):
-		if s[3] != ':' {
+	switch len(rest) {
+	case len("05"):
+	case len("0530"):
+		minuteText = rest[2:4]
+	case len("05:30"):
+		if rest[2] != ':' {
 			return 0, invalidOffset(s)
 		}
-		minuteText = s[4:6]
+		minuteText = rest[3:5]
 	default:
 		return 0, invalidOffset(s)
 	}
-	hour, hourOK := parseOffsetPair(s[1:3])
+	hour, hourOK := parseOffsetPair(rest[0:2])
 	minute, minuteOK := parseOffsetPair(minuteText)
 	if !hourOK || !minuteOK || hour > 23 || minute > 59 {
 		return 0, invalidOffset(s)
 	}
 	minutes := hour*60 + minute
-	if s[0] == '-' {
+	if negative {
 		minutes = -minutes
 	}
 	return minutes, nil

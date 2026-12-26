@@ -3,12 +3,12 @@ package listformat
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	cldrlist "github.com/agentable/go-intl/internal/cldr/list"
-	"github.com/agentable/go-intl/internal/ecma402"
+	"github.com/agentable/go-intl/internal/pattern"
 )
 
+// Part is one element or literal segment of a formatted list.
 type Part struct {
 	Type  PartType `json:"type"`
 	Value string   `json:"value"`
@@ -22,7 +22,7 @@ type listTemplates struct {
 }
 
 type listTemplate struct {
-	before, after ecma402.Pattern
+	before, after pattern.Pattern
 	literalBytes  int
 }
 
@@ -30,33 +30,39 @@ func (t *listTemplate) partCount() int {
 	return len(t.before) + len(t.after)
 }
 
-func compileListTemplates(pattern cldrlist.ListPattern, dataLocale string) listTemplates {
+func compileListTemplates(pat cldrlist.ListPattern, dataLocale string) listTemplates {
 	return listTemplates{
-		pair:   compileContextualListTemplate(pattern.Pair, dataLocale),
-		start:  compileListTemplate(pattern.Start),
-		middle: compileListTemplate(pattern.Middle),
-		end:    compileContextualListTemplate(pattern.End, dataLocale),
+		pair:   compileContextualListTemplate(pat.Pair, dataLocale),
+		start:  compileListTemplate(pat.Start),
+		middle: compileListTemplate(pat.Middle),
+		end:    compileContextualListTemplate(pat.End, dataLocale),
 	}
 }
 
-// compileListTemplate parses a generated CLDR list pattern at construction. The
-// generator validates every pattern (tools/gen-cldr/cldr/list_patterns.go
-// validateListPattern), so a parse failure means the embedded data is corrupt —
-// a broken invariant we fail loudly on (Must* idiom) rather than silently
-// degrading to empty output.
 func compileListTemplate(text string) listTemplate {
-	parts, err := ecma402.PartitionPattern(text)
+	parts, err := pattern.Partition(text)
 	if err != nil {
 		panic(fmt.Errorf("listformat: malformed embedded CLDR list pattern: %w", err))
 	}
 	var template listTemplate
 	for i, part := range parts {
-		if part.Type == ecma402.PatternPartPlaceholder1 {
+		if part.Type == "1" {
 			template.before, template.after = parts[:i], parts[i+1:]
 		}
 		template.literalBytes += len(part.Value)
 	}
 	return template
+}
+
+// AppendFormat appends the formatted list to dst and returns the extended slice.
+func (f *ListFormat) AppendFormat(dst []byte, list []string) []byte {
+	switch len(list) {
+	case 0:
+		return dst
+	case 1:
+		return append(dst, list[0]...)
+	}
+	return f.templates.appendFormatted(dst, list)
 }
 
 // Format concatenates the values from the same partition as FormatToParts.
@@ -67,11 +73,11 @@ func (f *ListFormat) Format(list []string) string {
 	case 1:
 		return list[0]
 	}
-	var text strings.Builder
-	f.templates.render(list, &text)
-	return text.String()
+	var stack [128]byte
+	return string(f.templates.appendFormatted(stack[:0], list))
 }
 
+// FormatToParts returns the formatted list as a sequence of element and literal parts.
 func (f *ListFormat) FormatToParts(list []string) []Part {
 	switch len(list) {
 	case 0:
@@ -79,65 +85,98 @@ func (f *ListFormat) FormatToParts(list []string) []Part {
 	case 1:
 		return []Part{{Type: PartElement, Value: list[0]}}
 	}
-	return f.templates.render(list, nil)
+	return f.templates.renderParts(list)
 }
 
-func (t *listTemplates) render(list []string, text *strings.Builder) []Part {
+func (t *listTemplates) appendFormatted(dst []byte, list []string) []byte {
 	last := list[len(list)-1]
 	var start, end *listTemplate
 	var middle []string
 	if len(list) == 2 {
-		start = &listTemplate{}
 		end = t.pair.forElement(last)
 	} else {
 		start = &t.start
 		middle = list[1 : len(list)-2]
 		end = t.end.forElement(last)
 	}
-	var parts []Part
-	if text != nil {
-		size := start.literalBytes + len(middle)*t.middle.literalBytes + end.literalBytes
-		for _, element := range list {
-			size += len(element)
-		}
-		text.Grow(size)
-	} else {
-		count := start.partCount() + len(middle)*t.middle.partCount() + end.partCount() + 1
-		parts = make([]Part, 0, count)
+	size := len(middle)*t.middle.literalBytes + end.literalBytes
+	if start != nil {
+		size += start.literalBytes
 	}
-	emit := func(part Part) {
-		if text != nil {
-			text.WriteString(part.Value)
-		} else {
-			parts = append(parts, part)
-		}
+	for _, element := range list {
+		size += len(element)
 	}
-	write := func(pattern ecma402.Pattern, first string) {
-		for _, part := range pattern {
-			emit(listPatternPart(part, first))
+	dst = slices.Grow(dst, size)
+	appendPattern := func(pat pattern.Pattern, first string) {
+		for _, p := range pat {
+			if p.Type == "0" {
+				dst = append(dst, first...)
+			} else {
+				dst = append(dst, p.Value...)
+			}
 		}
 	}
-	// Each {1} wraps the remaining list. Emit the prefixes from the outside in,
-	// then the suffixes from the inside out, preserving order within each side.
-	write(start.before, list[0])
+	if start != nil {
+		appendPattern(start.before, list[0])
+	}
 	for _, element := range middle {
-		write(t.middle.before, element)
+		appendPattern(t.middle.before, element)
 	}
-	write(end.before, list[len(list)-2])
-	emit(Part{Type: PartElement, Value: last})
-	write(end.after, list[len(list)-2])
+	appendPattern(end.before, list[len(list)-2])
+	dst = append(dst, last...)
+	appendPattern(end.after, list[len(list)-2])
 	if len(t.middle.after) != 0 {
 		for _, m := range slices.Backward(middle) {
-			write(t.middle.after, m)
+			appendPattern(t.middle.after, m)
 		}
 	}
-	write(start.after, list[0])
-	return parts
+	if start != nil {
+		appendPattern(start.after, list[0])
+	}
+	return dst
 }
 
-func listPatternPart(part ecma402.Part, first string) Part {
-	if part.Type == ecma402.PatternPartPlaceholder0 {
-		return Part{Type: PartElement, Value: first}
+func (t *listTemplates) renderParts(list []string) []Part {
+	last := list[len(list)-1]
+	var start, end *listTemplate
+	var middle []string
+	if len(list) == 2 {
+		end = t.pair.forElement(last)
+	} else {
+		start = &t.start
+		middle = list[1 : len(list)-2]
+		end = t.end.forElement(last)
 	}
-	return Part{Type: PartLiteral, Value: part.Value}
+	count := len(middle)*t.middle.partCount() + end.partCount() + 1
+	if start != nil {
+		count += start.partCount()
+	}
+	parts := make([]Part, 0, count)
+	appendPattern := func(pat pattern.Pattern, first string) {
+		for _, p := range pat {
+			if p.Type == "0" {
+				parts = append(parts, Part{Type: PartElement, Value: first})
+			} else {
+				parts = append(parts, Part{Type: PartLiteral, Value: p.Value})
+			}
+		}
+	}
+	if start != nil {
+		appendPattern(start.before, list[0])
+	}
+	for _, element := range middle {
+		appendPattern(t.middle.before, element)
+	}
+	appendPattern(end.before, list[len(list)-2])
+	parts = append(parts, Part{Type: PartElement, Value: last})
+	appendPattern(end.after, list[len(list)-2])
+	if len(t.middle.after) != 0 {
+		for _, m := range slices.Backward(middle) {
+			appendPattern(t.middle.after, m)
+		}
+	}
+	if start != nil {
+		appendPattern(start.after, list[0])
+	}
+	return parts
 }

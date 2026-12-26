@@ -1,4 +1,4 @@
-package gointl
+package intl_test
 
 import (
 	"encoding/json/v2"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/datetimeformat"
 	"github.com/agentable/go-intl/displaynames"
 	"github.com/agentable/go-intl/durationformat"
@@ -22,6 +23,7 @@ import (
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/internal/tz"
+	tzregistry "github.com/agentable/go-intl/internal/tz/registry"
 	"github.com/agentable/go-intl/internal/unitid"
 	"github.com/agentable/go-intl/listformat"
 	"github.com/agentable/go-intl/locale"
@@ -42,49 +44,49 @@ func TestSupportedLocalesOfMatchesCapabilityAccessors(t *testing.T) {
 			name:      "NumberFormat",
 			supported: cldrnumber.SupportedLocales(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return numberformat.SupportedLocalesOf(requested, numberformat.Options{LocaleMatcher: String(numberformat.LookupLocaleMatcher)})
+				return numberformat.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 		{
 			name:      "DateTimeFormat",
 			supported: cldrdate.SupportedLocales(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return datetimeformat.SupportedLocalesOf(requested, datetimeformat.Options{LocaleMatcher: String(datetimeformat.LookupLocaleMatcher)})
+				return datetimeformat.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 		{
 			name:      "PluralRules",
 			supported: cldrplural.SupportedLocales(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return pluralrules.SupportedLocalesOf(requested, pluralrules.Options{LocaleMatcher: String(pluralrules.LookupLocaleMatcher)})
+				return pluralrules.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 		{
 			name:      "ListFormat",
 			supported: cldrlist.SupportedLocales(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return listformat.SupportedLocalesOf(requested, listformat.Options{LocaleMatcher: String(listformat.LookupLocaleMatcher)})
+				return listformat.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 		{
 			name:      "RelativeTimeFormat",
 			supported: relativeTimeSupportedLocaleContract(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return relativetimeformat.SupportedLocalesOf(requested, relativetimeformat.Options{LocaleMatcher: String(relativetimeformat.LookupLocaleMatcher)})
+				return relativetimeformat.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 		{
 			name:      "DurationFormat",
 			supported: durationSupportedLocaleContract(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return durationformat.SupportedLocalesOf(requested, durationformat.Options{LocaleMatcher: String(durationformat.LookupLocaleMatcher)})
+				return durationformat.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 		{
 			name:      "DisplayNames",
 			supported: cldrdisplaynames.SupportedLocales(),
 			filter: func(requested locale.List) (locale.List, error) {
-				return displaynames.SupportedLocalesOf(requested, displaynames.Options{LocaleMatcher: String(displaynames.LookupLocaleMatcher)})
+				return displaynames.SupportedLocalesOf(requested, intl.Lookup)
 			},
 		},
 	}
@@ -116,7 +118,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "NumberFormat",
 			supported: cldrnumber.SupportedLocales(),
 			construct: func(locales locale.List) error {
-				_, err := numberformat.New(locales, numberformat.Options{})
+				_, err := numberformat.NewForLocales(locales, numberformat.Options{})
 				return err
 			},
 		},
@@ -124,7 +126,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "DateTimeFormat",
 			supported: cldrdate.SupportedLocales(),
 			construct: func(locales locale.List) error {
-				_, err := datetimeformat.New(locales, datetimeformat.Options{})
+				_, err := datetimeformat.NewForLocales(locales, datetimeformat.Options{})
 				return err
 			},
 		},
@@ -132,7 +134,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "PluralRules",
 			supported: cldrplural.SupportedLocales(),
 			construct: func(locales locale.List) error {
-				_, err := pluralrules.New(locales, pluralrules.Options{})
+				_, err := pluralrules.NewForLocales(locales, pluralrules.Options{})
 				return err
 			},
 		},
@@ -140,7 +142,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "ListFormat",
 			supported: cldrlist.SupportedLocales(),
 			construct: func(locales locale.List) error {
-				_, err := listformat.New(locales, listformat.Options{})
+				_, err := listformat.NewForLocales(locales, listformat.Options{})
 				return err
 			},
 		},
@@ -148,7 +150,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "RelativeTimeFormat",
 			supported: relativeTimeSupportedLocaleContract(),
 			construct: func(locales locale.List) error {
-				_, err := relativetimeformat.New(locales, relativetimeformat.Options{})
+				_, err := relativetimeformat.NewForLocales(locales, relativetimeformat.Options{})
 				return err
 			},
 		},
@@ -156,7 +158,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "DurationFormat",
 			supported: durationSupportedLocaleContract(),
 			construct: func(locales locale.List) error {
-				_, err := durationformat.New(locales, durationformat.Options{})
+				_, err := durationformat.NewForLocales(locales, durationformat.Options{})
 				return err
 			},
 		},
@@ -164,7 +166,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 			name:      "DisplayNames",
 			supported: cldrdisplaynames.SupportedLocales(),
 			construct: func(locales locale.List) error {
-				_, err := displaynames.New(locales, displaynames.Options{Type: String(displaynames.Language)})
+				_, err := displaynames.NewForLocales(locales, displaynames.Language, displaynames.Options{})
 				return err
 			},
 		},
@@ -180,7 +182,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 
 					locales := locale.List{intltest.Locale(t, tag)}
 					if err := tt.construct(locales); err != nil {
-						t.Fatalf("%s.New(%q) error = %v", tt.name, tag, err)
+						t.Fatalf("%s.NewForLocales(%q) error = %v", tt.name, tag, err)
 					}
 				})
 			}
@@ -188,7 +190,7 @@ func TestSupportedLocalesConstructFormatters(t *testing.T) {
 	}
 }
 
-func TestSupportedValuesMatchFacadeAccessors(t *testing.T) {
+func TestSupportedValuesMatchInternalAccessors(t *testing.T) {
 	t.Parallel()
 
 	tests := supportedValueTests()
@@ -232,7 +234,7 @@ func TestSupportedValuesAreSortedUnique(t *testing.T) {
 func TestSupportedTimeZonesHaveCanonicalLoadableLocations(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range SupportedTimeZones() {
+	for _, name := range datetimeformat.SupportedTimeZones() {
 		t.Run(strings.ReplaceAll(name, "/", "_"), func(t *testing.T) {
 			t.Parallel()
 
@@ -251,24 +253,24 @@ func TestSupportedValuesAreBackedByConstructors(t *testing.T) {
 
 	en := locale.List{intltest.Locale(t, "en-US")}
 
-	for _, calendar := range SupportedCalendars() {
+	for _, calendar := range datetimeformat.SupportedCalendars() {
 		t.Run("calendar/"+calendar, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := datetimeformat.New(en, datetimeformat.Options{Calendar: String(calendar)})
+			_, err := datetimeformat.NewForLocales(en, datetimeformat.Options{Calendar: calendar})
 			if err != nil {
 				t.Fatalf("DateTimeFormat calendar %q error = %v", calendar, err)
 			}
 		})
 	}
 
-	for _, currency := range SupportedCurrencies() {
+	for _, currency := range numberformat.SupportedCurrencies() {
 		t.Run("currency/"+currency, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := numberformat.New(en, numberformat.Options{
-				Style:    String(numberformat.CurrencyStyle),
-				Currency: String(currency),
+			_, err := numberformat.NewForLocales(en, numberformat.Options{
+				Style:    numberformat.CurrencyStyle,
+				Currency: currency,
 			})
 			if err != nil {
 				t.Fatalf("NumberFormat currency %q error = %v", currency, err)
@@ -276,35 +278,35 @@ func TestSupportedValuesAreBackedByConstructors(t *testing.T) {
 		})
 	}
 
-	for _, numberingSystem := range SupportedNumberingSystems() {
+	for _, numberingSystem := range numberformat.SupportedNumberingSystems() {
 		t.Run("numberingSystem/"+numberingSystem, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := numberformat.New(en, numberformat.Options{NumberingSystem: String(numberingSystem)})
+			_, err := numberformat.NewForLocales(en, numberformat.Options{NumberingSystem: numberingSystem})
 			if err != nil {
 				t.Fatalf("NumberFormat numberingSystem %q error = %v", numberingSystem, err)
 			}
 		})
 	}
 
-	for _, timeZone := range SupportedTimeZones() {
+	for _, timeZone := range datetimeformat.SupportedTimeZones() {
 		t.Run("timeZone/"+strings.ReplaceAll(timeZone, "/", "_"), func(t *testing.T) {
 			t.Parallel()
 
-			_, err := datetimeformat.New(en, datetimeformat.Options{TimeZone: String(timeZone)})
+			_, err := datetimeformat.NewForLocales(en, datetimeformat.Options{TimeZone: timeZone})
 			if err != nil {
 				t.Fatalf("DateTimeFormat timeZone %q error = %v", timeZone, err)
 			}
 		})
 	}
 
-	for _, unit := range SupportedUnits() {
+	for _, unit := range numberformat.SupportedUnits() {
 		t.Run("unit/"+unit, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := numberformat.New(en, numberformat.Options{
-				Style: String(numberformat.UnitStyle),
-				Unit:  String(unit),
+			_, err := numberformat.NewForLocales(en, numberformat.Options{
+				Style: numberformat.UnitStyle,
+				Unit:  unit,
 			})
 			if err != nil {
 				t.Fatalf("NumberFormat unit %q error = %v", unit, err)
@@ -321,11 +323,11 @@ type supportedValueTest struct {
 
 func supportedValueTests() []supportedValueTest {
 	return []supportedValueTest{
-		{name: "calendar", values: SupportedCalendars, want: cldrdate.SupportedCalendars},
-		{name: "currency", values: SupportedCurrencies, want: cldrcurrency.SupportedCodes},
-		{name: "numberingSystem", values: SupportedNumberingSystems, want: cldrnumber.SupportedNumberingSystems},
-		{name: "timeZone", values: SupportedTimeZones, want: tz.SupportedTimeZones},
-		{name: "unit", values: SupportedUnits, want: unitid.SanctionedSimpleUnitIdentifiers},
+		{name: "calendar", values: datetimeformat.SupportedCalendars, want: cldrdate.SupportedCalendars},
+		{name: "currency", values: numberformat.SupportedCurrencies, want: cldrcurrency.SupportedCodes},
+		{name: "numberingSystem", values: numberformat.SupportedNumberingSystems, want: cldrnumber.SupportedNumberingSystems},
+		{name: "timeZone", values: datetimeformat.SupportedTimeZones, want: tzregistry.SupportedTimeZones},
+		{name: "unit", values: numberformat.SupportedUnits, want: unitid.SanctionedSimpleUnitIdentifiers},
 	}
 }
 
@@ -355,7 +357,7 @@ func TestNodeSupportedValuesWitnessIsReferenceOnly(t *testing.T) {
 	if !slices.Contains(witness.Values["calendar"], "buddhist") {
 		t.Fatal("native supported-values witness must record Node's broader calendar support")
 	}
-	if slices.Contains(SupportedCalendars(), "buddhist") {
+	if slices.Contains(datetimeformat.SupportedCalendars(), "buddhist") {
 		t.Fatal("go-intl must not mirror Node calendar values until DateTimeFormat can format them truthfully")
 	}
 }
@@ -366,9 +368,9 @@ func TestLocaleInfoCalendarsMatchSupportedCalendars(t *testing.T) {
 	supported := cldrdate.SupportedCalendars()
 	for _, tag := range []string{"en", "en-US", "ar-SA", "ja-JP", "th-TH"} {
 		loc := intltest.Locale(t, tag)
-		for _, cal := range loc.GetCalendars() {
+		for _, cal := range loc.Calendars() {
 			if !slices.Contains(supported, cal) {
-				t.Fatalf("locale.Parse(%q).GetCalendars() returned %q, not in cldrdate.SupportedCalendars() %v", tag, cal, supported)
+				t.Fatalf("locale.Parse(%q).Calendars() returned %q, not in cldrdate.SupportedCalendars() %v", tag, cal, supported)
 			}
 		}
 	}

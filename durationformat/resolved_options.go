@@ -5,7 +5,6 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-type LocaleMatcher string
 type Style string
 type UnitStyle string
 type Display string
@@ -13,9 +12,6 @@ type Unit string
 type PartType string
 
 const (
-	LookupLocaleMatcher  LocaleMatcher = "lookup"
-	BestFitLocaleMatcher LocaleMatcher = "best fit"
-
 	LongStyle    Style = "long"
 	ShortStyle   Style = "short"
 	NarrowStyle  Style = "narrow"
@@ -42,11 +38,6 @@ const (
 	Nanosecond  Unit = "nanosecond"
 
 	// PartType values emitted by Format/FormatToParts.
-	// ECMA-402 §18.5.5 PartitionDurationFormatPattern combines list-pattern
-	// literals, digital separators, and embedded NumberFormat partition records.
-	// DurationFormat's embedded NumberFormat uses Style="unit" (long/short/narrow)
-	// or Style="decimal" (2-digit/numeric); other notations are not exposed,
-	// so only the constants below can appear.
 	PartLiteral   PartType = "literal"
 	PartInteger   PartType = "integer"
 	PartGroup     PartType = "group"

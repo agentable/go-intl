@@ -5,10 +5,9 @@ import (
 	"testing"
 	"time"
 
+	intl "github.com/agentable/go-intl"
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
-	ecma402dtf "github.com/agentable/go-intl/internal/ecma402/datetimeformat"
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
+	"github.com/agentable/go-intl/internal/numbering"
 )
 
 func TestDateTimeFormatPatternLiteralEdges(t *testing.T) {
@@ -31,10 +30,12 @@ func TestDateTimeFormatPatternLiteralEdges(t *testing.T) {
 		t.Fatalf("consumeQuotedPatternLiteral(unterminated) = %q, %q", literal, rest)
 	}
 
-	hour12 := false
 	format := DateTimeFormat{
-		resolved:   ResolvedOptions{Hour12: &hour12, NumberingSystem: "latn"},
-		uses24Hour: true,
+		resolved:          ResolvedOptions{NumberingSystem: "latn"},
+		hasHour12Resolved: true,
+		hour12Resolved:    false,
+		uses24Hour:        true,
+		digits:            numbering.NewDigitMapper("latn"),
 	}
 	got := compilePatternProgram("H a").parts(&format, gregoryLocalTime(time.Date(2026, time.May, 8, 9, 0, 0, 0, time.UTC)))
 	want := []Part{{Type: PartHour, Value: "9"}}
@@ -65,7 +66,7 @@ func TestDateTimeFormatPatternLiteralEdges(t *testing.T) {
 	}
 
 	empty := DateTimeFormat{}
-	if got, err := empty.FormatToParts(time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)); got != nil || err != nil {
+	if got := empty.FormatToParts(time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)); got != nil {
 		t.Fatalf("FormatToParts() without selected pattern = %#v, want nil", got)
 	}
 }
@@ -88,19 +89,18 @@ func TestDateTimeStylePatternFallsBackToStandardPattern(t *testing.T) {
 func TestDateTimeFormatShortComponentDateTimePattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{
-		Year:   stringPtr(TwoDigitFieldStyle),
-		Month:  stringPtr(NumericMonthStyle),
-		Day:    stringPtr(NumericFieldStyle),
-		Hour:   stringPtr(NumericFieldStyle),
-		Minute: stringPtr(TwoDigitFieldStyle),
+	format, err := New("en-US", Options{
+		Year:   TwoDigitFieldStyle,
+		Month:  NumericMonthStyle,
+		Day:    NumericFieldStyle,
+		Hour:   NumericFieldStyle,
+		Minute: TwoDigitFieldStyle,
 		Hour12: new(true),
 	})
 	if err != nil {
 		t.Fatalf("New(short date+time fields) error = %v", err)
 	}
-	got := mustDateFormat(t, format, time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC))
-	if got != "5/8/26, 9:07 AM" {
+	if got := format.Format(time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC)); got != "5/8/26, 9:07 AM" {
 		t.Fatalf("Format(short date+time fields) = %q, want short connector pattern", got)
 	}
 }
@@ -133,19 +133,19 @@ func TestDateTimeFormatIntervalAndTimeZoneHelpers(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		style ecma402dtf.TimeZoneName
+		style TimeZoneName
 		want  string
 	}{
-		{style: ecma402dtf.TimeZoneNameShort, want: "z"},
-		{style: ecma402dtf.TimeZoneNameLong, want: "zzzz"},
-		{style: ecma402dtf.TimeZoneNameShortOffset, want: "O"},
-		{style: ecma402dtf.TimeZoneNameLongOffset, want: "OOOO"},
-		{style: ecma402dtf.TimeZoneNameShortGeneric, want: "v"},
-		{style: ecma402dtf.TimeZoneNameLongGeneric, want: "vvvv"},
-		{style: ecma402dtf.TimeZoneName("unknown"), want: "z"},
+		{style: ShortTimeZoneName, want: "z"},
+		{style: LongTimeZoneName, want: "zzzz"},
+		{style: ShortOffsetTimeZoneName, want: "O"},
+		{style: LongOffsetTimeZoneName, want: "OOOO"},
+		{style: ShortGenericTimeZoneName, want: "v"},
+		{style: LongGenericTimeZoneName, want: "vvvv"},
+		{style: TimeZoneName("unknown"), want: "z"},
 	} {
-		if got := ecma402dtf.TimeZonePatternField(tc.style); got != tc.want {
-			t.Fatalf("TimeZonePatternField(%q) = %q, want %q", tc.style, got, tc.want)
+		if got := timeZonePatternField(tc.style); got != tc.want {
+			t.Fatalf("timeZonePatternField(%q) = %q, want %q", tc.style, got, tc.want)
 		}
 	}
 
@@ -184,6 +184,7 @@ func TestDateTimeFormatSmallFormattingHelpers(t *testing.T) {
 	format := DateTimeFormat{
 		resolved:  ResolvedOptions{NumberingSystem: "latn"},
 		gregorian: gregorian,
+		digits:    numbering.NewDigitMapper("latn"),
 	}
 	format.gregorian.DayPeriods.AM.Abbr = "AM"
 	morning := gregoryLocalTime(time.Date(2026, time.May, 8, 9, 0, 0, 0, time.UTC))
@@ -198,8 +199,7 @@ func TestDateTimeFormatSmallFormattingHelpers(t *testing.T) {
 		t.Fatalf("flexibleDayPeriodPatternName(fallback) = %q, want AM", got)
 	}
 
-	numberingSystem := format.resolved.NumberingSystem
-	datePart := datePatternPart('Q', 2, morning, gregorian, numberingSystem)
+	datePart := datePatternPart('Q', 2, morning, gregorian, format.digits)
 	if datePart.Type != PartLiteral || datePart.Value != "QQ" {
 		t.Fatalf("datePatternPart(unknown) = %#v, want literal QQ", datePart)
 	}
@@ -221,9 +221,9 @@ func TestDateTimeFormatFallbackRangeParts(t *testing.T) {
 	}
 	got := format.fallbackRangeParts(start, end)
 	want := []RangePart{
-		{Type: PartHour, Value: "10", Source: SourceEndRange},
-		{Type: PartLiteral, Value: " <- ", Source: SourceShared},
-		{Type: PartHour, Value: "9", Source: SourceStartRange},
+		{Type: PartHour, Value: "10", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " <- ", Source: intl.Shared},
+		{Type: PartHour, Value: "9", Source: intl.StartRange},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("fallbackRangeParts(custom) = %#v, want %#v", got, want)
@@ -241,7 +241,7 @@ func TestEscapedQuotesInPrograms(t *testing.T) {
 	for _, tc := range []struct{ pattern, want string }{
 		{"''H''", "'9'"}, {"''''", "''"}, {"'it''s' H", "it's 9"}, {"'H'", "H"},
 	} {
-		f := DateTimeFormat{resolved: ResolvedOptions{NumberingSystem: "latn"}}
+		f := DateTimeFormat{resolved: ResolvedOptions{NumberingSystem: "latn"}, digits: numbering.NewDigitMapper("latn")}
 		parts := compilePatternProgram(tc.pattern).parts(&f, gregoryLocalTime(time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC)))
 		got := ""
 		for _, p := range parts {
@@ -254,7 +254,7 @@ func TestEscapedQuotesInPrograms(t *testing.T) {
 	if got := normalizeConnectorLiteral(" '' at 'it''s' "); got != " ' at it's " {
 		t.Errorf("connector = %q", got)
 	}
-	f := DateTimeFormat{resolved: ResolvedOptions{NumberingSystem: "latn"}}
+	f := DateTimeFormat{resolved: ResolvedOptions{NumberingSystem: "latn"}, digits: numbering.NewDigitMapper("latn")}
 	parts := compileIntervalPattern("H ''m – H ''m").parts(&f, gregoryLocalTime(time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC)), gregoryLocalTime(time.Date(2026, time.May, 8, 10, 8, 0, 0, time.UTC)))
 	got := ""
 	for _, p := range parts {

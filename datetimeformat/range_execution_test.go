@@ -4,8 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestDateTimeRangeTextAndPartsShareExecutionDecisions(t *testing.T) {
@@ -18,31 +17,31 @@ func TestDateTimeRangeTextAndPartsShareExecutionDecisions(t *testing.T) {
 			options    Options
 			start, end time.Time
 		}{
-			{name: "cross-day date interval", options: Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), TimeZone: stringPtr("UTC")}, start: base, end: base.AddDate(0, 0, 2)},
-			{name: "time interval", options: Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), TimeZone: stringPtr("UTC")}, start: base, end: base.Add(2*time.Hour + 3*time.Minute)},
-			{name: "date-time interval", options: Options{DateStyle: stringPtr(MediumStyle), TimeStyle: stringPtr(ShortStyle), TimeZone: stringPtr("UTC")}, start: base, end: base.Add(2 * time.Hour)},
-			{name: "cross-month fallback", options: Options{DateStyle: stringPtr(FullStyle), TimeStyle: stringPtr(ShortStyle), TimeZone: stringPtr("UTC")}, start: base, end: base.AddDate(0, 1, 0)},
-			{name: "cross-year fallback", options: Options{DateStyle: stringPtr(MediumStyle), TimeStyle: stringPtr(ShortStyle), TimeZone: stringPtr("UTC")}, start: base, end: base.AddDate(1, 0, 0)},
-			{name: "DST boundary", options: Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), TimeZone: stringPtr("America/New_York")}, start: time.Date(2026, time.March, 8, 6, 30, 0, 0, time.UTC), end: time.Date(2026, time.March, 8, 7, 30, 0, 0, time.UTC)},
-			{name: "fixed offset", options: Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), TimeZone: stringPtr("+05:30")}, start: base, end: base.Add(2 * time.Hour)},
-			{name: "reversed", options: Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), TimeZone: stringPtr("UTC")}, start: base.AddDate(1, 0, 0), end: base},
-			{name: "equal", options: Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), TimeZone: stringPtr("UTC")}, start: base, end: base},
+			{name: "cross-day date interval", options: Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, TimeZone: "UTC"}, start: base, end: base.AddDate(0, 0, 2)},
+			{name: "time interval", options: Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, TimeZone: "UTC"}, start: base, end: base.Add(2*time.Hour + 3*time.Minute)},
+			{name: "date-time interval", options: Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, TimeZone: "UTC"}, start: base, end: base.Add(2 * time.Hour)},
+			{name: "cross-month fallback", options: Options{DateStyle: FullStyle, TimeStyle: ShortStyle, TimeZone: "UTC"}, start: base, end: base.AddDate(0, 1, 0)},
+			{name: "cross-year fallback", options: Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, TimeZone: "UTC"}, start: base, end: base.AddDate(1, 0, 0)},
+			{name: "DST boundary", options: Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, TimeZone: "America/New_York"}, start: time.Date(2026, time.March, 8, 6, 30, 0, 0, time.UTC), end: time.Date(2026, time.March, 8, 7, 30, 0, 0, time.UTC)},
+			{name: "fixed offset", options: Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, TimeZone: "+05:30"}, start: base, end: base.Add(2 * time.Hour)},
+			{name: "reversed", options: Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, TimeZone: "UTC"}, start: base.AddDate(1, 0, 0), end: base},
+			{name: "equal", options: Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, TimeZone: "UTC"}, start: base, end: base},
 		} {
 			t.Run(localeName+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 
-				format, err := New(locale.List{intltest.Locale(t, localeName)}, tc.options)
+				format, err := New(localeName, tc.options)
 				if err != nil {
 					t.Fatal(err)
 				}
-				text := mustDateFormatRange(t, format, tc.start, tc.end)
-				parts := mustDateFormatRangeToParts(t, format, tc.start, tc.end)
+				text := format.FormatRange(tc.start, tc.end)
+				parts := format.FormatRangeToParts(tc.start, tc.end)
 				if joined := joinRangePartValues(parts); joined != text {
 					t.Fatalf("joined range parts = %q, want text %q; parts=%#v", joined, text, parts)
 				}
 				for _, part := range parts {
 					switch part.Source {
-					case SourceStartRange, SourceEndRange, SourceShared:
+					case intl.StartRange, intl.EndRange, intl.Shared:
 					default:
 						t.Fatalf("range part has invalid source: %#v", part)
 					}
@@ -52,16 +51,16 @@ func TestDateTimeRangeTextAndPartsShareExecutionDecisions(t *testing.T) {
 	}
 }
 
-func TestDateTimeRangeProgramsCompileInConstructor(t *testing.T) {
+func TestDateTimeRangeProgramsCompileLazily(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{
-		Year:     stringPtr(NumericFieldStyle),
-		Month:    stringPtr(ShortMonthStyle),
-		Day:      stringPtr(NumericFieldStyle),
-		Hour:     stringPtr(NumericFieldStyle),
-		Minute:   stringPtr(TwoDigitFieldStyle),
-		TimeZone: stringPtr("UTC"),
+	format, err := New("en-US", Options{
+		Year:     NumericFieldStyle,
+		Month:    ShortMonthStyle,
+		Day:      NumericFieldStyle,
+		Hour:     NumericFieldStyle,
+		Minute:   TwoDigitFieldStyle,
+		TimeZone: "UTC",
 	})
 	if err != nil {
 		t.Fatal(err)

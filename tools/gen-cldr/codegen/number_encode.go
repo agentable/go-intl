@@ -8,10 +8,6 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 )
 
-// numberSymbolFieldOrder fixes the wire order of the NumberSymbols
-// fields. The encoder writes each field as a StringRef in this order and the
-// decoder reads them back in the same order, so the table is the single source
-// of truth for both sides of the mirror.
 var numberSymbolFieldOrder = [...]func(cldr.NumberSymbols) string{
 	func(s cldr.NumberSymbols) string { return s.Decimal },
 	func(s cldr.NumberSymbols) string { return s.Group },
@@ -30,16 +26,14 @@ var numberSymbolFieldOrder = [...]func(cldr.NumberSymbols) string{
 	func(s cldr.NumberSymbols) string { return s.CurrencyGroup },
 }
 
-// encodeNumbers emits per-locale deduplicated number records with a
-// locale-delta index. Supported locales and numbering systems store strings
-// inline so narrow queries never inflate _data.
-func encodeNumbers(input RuntimeInput, table *StringTable) (payloadOutput, error) {
+// encodeNumbers renders chunked inline-string number records with zero _data pool.
+func encodeNumbers(input RuntimeInput) (payloadOutput, error) {
 	data := input.Numbers
 	localeIndex := localeIndexMap(input.Locales)
 
 	locales := sortedLocaleKeys(data)
-	index, main, err := appendDeduplicatedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
-		encodeNumberLocale(e, data[locale], table)
+	index, main, err := appendChunkedLocaleBlobs(locales, localeIndex, func(e *blobEncoder, locale string) {
+		encodeNumberLocale(e, data[locale])
 	})
 	if err != nil {
 		return payloadOutput{}, err
@@ -51,92 +45,72 @@ func encodeNumbers(input RuntimeInput, table *StringTable) (payloadOutput, error
 	var numberingSystems blobEncoder
 	numberingSystems.appendInlineStringSlice(numberingSystemExtras(data))
 
-	return renderPayloadFiles("number", table, true,
+	return renderPayloadFiles("number",
 		payloadBlob{name: "_numberIndexBlob", bytes: index},
-		payloadBlob{name: "_numberBlob", bytes: main, flate: true},
+		payloadBlob{name: "_numberBlob", bytes: main, chunked: true},
 		payloadBlob{name: "_numberSupportedBlob", bytes: supported.bytes()},
 		payloadBlob{name: "_numberingSystemBlob", bytes: numberingSystems.bytes()},
 	)
 }
 
-// encodeNumberLocale serializes one locale's numberData in the fixed order the
-// decoder reads it: default numbering system, symbols-by-NS, decimal/percent/
-// scientific pattern maps, currency style map, currency spacing text,
-// currency-name placement map, and decimal/currency compact pattern trees.
-func encodeNumberLocale(e *blobEncoder, n cldr.Numbers, table *StringTable) {
-	e.appendStringRef(table.Add(n.DefaultNumberingSystem))
+func encodeNumberLocale(e *blobEncoder, n cldr.Numbers) {
+	e.appendInlineString(n.DefaultNumberingSystem)
 	e.appendUvarint(uint64(n.MinimumGroupingDigits))
-	encodeNumberSymbols(e, n.Symbols, table)
-	e.appendStringRefMap(n.DecimalPatterns, table)
-	e.appendStringRefMap(n.PercentPatterns, table)
-	e.appendStringRefMap(n.ScientificPatterns, table)
-	encodeCurrencyPatterns(e, n.CurrencyPatterns, table)
-	encodeCurrencySpacing(e, n.CurrencySpacing, table)
-	encodeCurrencyNamePatterns(e, n.CurrencyNamePatterns, table)
-	encodeCompactPatterns(e, n.CompactPatterns, table)
-	encodeCompactPatterns(e, n.CurrencyCompactPatterns, table)
+	encodeNumberSymbols(e, n.Symbols)
+	e.appendInlineStringMap(n.DecimalPatterns)
+	e.appendInlineStringMap(n.PercentPatterns)
+	e.appendInlineStringMap(n.ScientificPatterns)
+	encodeCurrencyPatterns(e, n.CurrencyPatterns)
+	encodeCurrencySpacing(e, n.CurrencySpacing)
+	encodeCurrencyNamePatterns(e, n.CurrencyNamePatterns)
+	encodeCompactPatterns(e, n.CompactPatterns)
+	encodeCompactPatterns(e, n.CurrencyCompactPatterns)
 }
 
-// encodeNumberSymbols serializes the per-numbering-system symbols map. Each
-// numbering system key is followed by its symbol StringRefs in
-// numberSymbolFieldOrder.
-func encodeNumberSymbols(e *blobEncoder, symbols map[string]cldr.NumberSymbols, table *StringTable) {
-	appendStringRefKeyMap(e, symbols, table, func(s cldr.NumberSymbols) {
+func encodeNumberSymbols(e *blobEncoder, symbols map[string]cldr.NumberSymbols) {
+	appendInlineStringKeyMap(e, symbols, func(s cldr.NumberSymbols) {
 		for _, field := range numberSymbolFieldOrder {
-			e.appendStringRef(table.Add(field(s)))
+			e.appendInlineString(field(s))
 		}
 	})
 }
 
-// encodeCurrencyPatterns serializes the ns -> sign -> pattern map as a sorted
-// numbering-system key map whose values are sorted sign string-maps.
-func encodeCurrencyPatterns(e *blobEncoder, values map[string]map[string]string, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(signPatterns map[string]string) {
-		e.appendStringRefMap(signPatterns, table)
+func encodeCurrencyPatterns(e *blobEncoder, values map[string]map[string]string) {
+	appendInlineStringKeyMap(e, values, func(signPatterns map[string]string) {
+		e.appendInlineStringMap(signPatterns)
 	})
 }
 
-func encodeCurrencySpacing(e *blobEncoder, values map[string]cldr.CurrencySpacing, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(spacing cldr.CurrencySpacing) {
-		e.appendStringRef(table.Add(spacing.BeforeCurrency))
-		e.appendStringRef(table.Add(spacing.AfterCurrency))
+func encodeCurrencySpacing(e *blobEncoder, values map[string]cldr.CurrencySpacing) {
+	appendInlineStringKeyMap(e, values, func(spacing cldr.CurrencySpacing) {
+		e.appendInlineString(spacing.BeforeCurrency)
+		e.appendInlineString(spacing.AfterCurrency)
 	})
 }
 
-// encodeCurrencyNamePatterns serializes the ns -> plural -> placement pattern
-// tree. The same plural category selects the localized name and its position.
-func encodeCurrencyNamePatterns(e *blobEncoder, values map[string]map[string]string, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(pluralPatterns map[string]string) {
-		e.appendStringRefMap(pluralPatterns, table)
+func encodeCurrencyNamePatterns(e *blobEncoder, values map[string]map[string]string) {
+	appendInlineStringKeyMap(e, values, func(pluralPatterns map[string]string) {
+		e.appendInlineStringMap(pluralPatterns)
 	})
 }
 
-// encodeCompactPatterns serializes the ns -> display -> exp -> plural -> pattern
-// tree. Numbering-system and display keys are sorted string-maps; the exp level
-// is a sorted-uvarint key map (exponents are small non-negative ints) whose
-// values are sorted plural string-maps.
-func encodeCompactPatterns(e *blobEncoder, values map[string]map[string]map[int]map[string]string, table *StringTable) {
-	appendStringRefKeyMap(e, values, table, func(displays map[string]map[int]map[string]string) {
-		appendStringRefKeyMap(e, displays, table, func(exps map[int]map[string]string) {
-			encodeCompactExponentPatterns(e, exps, table)
+func encodeCompactPatterns(e *blobEncoder, values map[string]map[string]map[int]map[string]string) {
+	appendInlineStringKeyMap(e, values, func(displays map[string]map[int]map[string]string) {
+		appendInlineStringKeyMap(e, displays, func(exps map[int]map[string]string) {
+			encodeCompactExponentPatterns(e, exps)
 		})
 	})
 }
 
-func encodeCompactExponentPatterns(e *blobEncoder, exps map[int]map[string]string, table *StringTable) {
+func encodeCompactExponentPatterns(e *blobEncoder, exps map[int]map[string]string) {
 	expKeys := slices.Sorted(maps.Keys(exps))
 	e.appendUvarint(uint64(len(expKeys)))
 	for _, exp := range expKeys {
 		e.appendUvarint(uint64(exp))
-		e.appendStringRefMap(exps[exp], table)
+		e.appendInlineStringMap(exps[exp])
 	}
 }
 
-// numberingSystemExtras returns the numbering systems that appear in the
-// generated number data (each locale's default numbering system plus any
-// numbering system carrying symbols), in sorted order. The number domain's
-// SupportedNumberingSystems accessor merges these with the ECMA-402 simple
-// numbering-system set.
 func numberingSystemExtras(numbers extract.Numbers) []string {
 	seen := map[string]bool{}
 	for _, data := range numbers {

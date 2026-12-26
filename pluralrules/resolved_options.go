@@ -17,12 +17,12 @@ type ResolvedOptions struct {
 	Locale                   locale.Locale       `json:"locale"`
 	Type                     Type                `json:"type"`
 	Notation                 Notation            `json:"notation"`
-	CompactDisplay           *CompactDisplay     `json:"compactDisplay,omitempty"`
+	CompactDisplay           CompactDisplay      `json:"compactDisplay,omitempty"`
 	MinimumIntegerDigits     int                 `json:"minimumIntegerDigits"`
 	MinimumFractionDigits    *int                `json:"minimumFractionDigits,omitempty"`
 	MaximumFractionDigits    *int                `json:"maximumFractionDigits,omitempty"`
-	MinimumSignificantDigits *int                `json:"minimumSignificantDigits,omitempty"`
-	MaximumSignificantDigits *int                `json:"maximumSignificantDigits,omitempty"`
+	MinimumSignificantDigits int                 `json:"minimumSignificantDigits,omitzero"`
+	MaximumSignificantDigits int                 `json:"maximumSignificantDigits,omitzero"`
 	PluralCategories         []Category          `json:"pluralCategories"`
 	RoundingIncrement        int                 `json:"roundingIncrement"`
 	RoundingMode             RoundingMode        `json:"roundingMode"`
@@ -30,25 +30,27 @@ type ResolvedOptions struct {
 	TrailingZeroDisplay      TrailingZeroDisplay `json:"trailingZeroDisplay"`
 }
 
+// ResolvedOptions returns the resolved configuration of f.
 func (f *PluralRules) ResolvedOptions() ResolvedOptions {
 	resolved := f.resolved
 	resolved.MinimumFractionDigits = ecma402.CloneResolvedScalar(resolved.MinimumFractionDigits)
 	resolved.MaximumFractionDigits = ecma402.CloneResolvedScalar(resolved.MaximumFractionDigits)
-	resolved.MinimumSignificantDigits = ecma402.CloneResolvedScalar(resolved.MinimumSignificantDigits)
-	resolved.MaximumSignificantDigits = ecma402.CloneResolvedScalar(resolved.MaximumSignificantDigits)
 	resolved.PluralCategories = slices.Clone(resolved.PluralCategories)
-	resolved.CompactDisplay = ecma402.CloneResolvedScalar(resolved.CompactDisplay)
 	return resolved
 }
 
 func resolvedOptionsForPluralRules(loc locale.Locale, cfg config, digits ecma402nf.ResolvedDigitOptions, dataLocale string) ResolvedOptions {
 	categories := publicCategories(plural.Categories(dataLocale, cfg.typ))
 	digitProperties := digits.ResolvedProperties()
+	var compactDisplay CompactDisplay
+	if cfg.notation == string(CompactNotation) {
+		compactDisplay = CompactDisplay(cfg.compactDisplay)
+	}
 	return ResolvedOptions{
 		Locale:                   loc,
 		Type:                     Type(cfg.typ),
 		Notation:                 Notation(cfg.notation),
-		CompactDisplay:           resolvedCompactDisplay(cfg),
+		CompactDisplay:           compactDisplay,
 		MinimumIntegerDigits:     digits.MinimumIntegerDigits,
 		MinimumFractionDigits:    digitProperties.MinimumFractionDigits,
 		MaximumFractionDigits:    digitProperties.MaximumFractionDigits,
@@ -60,13 +62,6 @@ func resolvedOptionsForPluralRules(loc locale.Locale, cfg config, digits ecma402
 		RoundingPriority:         RoundingPriority(digits.RoundingPriority),
 		TrailingZeroDisplay:      TrailingZeroDisplay(digits.TrailingZeroDisplay),
 	}
-}
-
-func resolvedCompactDisplay(cfg config) *CompactDisplay {
-	if cfg.notation != string(CompactNotation) {
-		return nil
-	}
-	return new(CompactDisplay(cfg.compactDisplay))
 }
 
 func publicCategories(categories []pluralop.Category) []Category {

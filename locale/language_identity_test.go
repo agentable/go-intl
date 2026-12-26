@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestExplicitUnknownLanguageSubtags(t *testing.T) {
@@ -71,7 +71,7 @@ func TestCanonicalAliasPreservesSuffix(t *testing.T) {
 	if got := loc.String(); got != "ak"+suffix {
 		t.Fatalf("Parse identity = %q, want %q", got, "ak"+suffix)
 	}
-	loc, err = New("en"+suffix, Options{Language: new("TWI")})
+	loc, err = New("en"+suffix, Options{Language: "TWI"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestNorwegianLanguageIdentity(t *testing.T) {
 					t.Errorf("Parse(%q) = %q", input, got)
 				}
 			}
-			loc, err := New("en"+suffix, Options{Language: new(base)})
+			loc, err := New("en"+suffix, Options{Language: base})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +146,7 @@ func TestSyntaxIdentityIndependentOfBackend(t *testing.T) {
 			}
 		})
 	}
-	loc, err := New("und-Armn", Options{Region: new("SU")})
+	loc, err := New("und-Armn", Options{Region: "SU"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,17 +172,17 @@ func TestSubdivisionGettersAcceptUnknownRegion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(loc.GetCalendars(), want.GetCalendars()) {
-				t.Errorf("calendar fallback %v, want %v", loc.GetCalendars(), want.GetCalendars())
+			if !slices.Equal(loc.Calendars(), want.Calendars()) {
+				t.Errorf("calendar fallback %v, want %v", loc.Calendars(), want.Calendars())
 			}
-			wantHours := want.GetHourCycles()
+			wantHours := want.HourCycles()
 			if input == "en-u-sd-000abc" || input == "en-u-sd-aaabc" {
 				wantHours = []string{"h23"}
 			}
-			if !slices.Equal(loc.GetHourCycles(), wantHours) {
-				t.Errorf("hour cycle fallback %v, want %v", loc.GetHourCycles(), wantHours)
+			if !slices.Equal(loc.HourCycles(), wantHours) {
+				t.Errorf("hour cycle fallback %v, want %v", loc.HourCycles(), wantHours)
 			}
-			gotWeek, wantWeek := loc.GetWeekInfo(), want.GetWeekInfo()
+			gotWeek, wantWeek := loc.WeekInfo(), want.WeekInfo()
 			if gotWeek.FirstDay != wantWeek.FirstDay || !slices.Equal(gotWeek.Weekend, wantWeek.Weekend) {
 				t.Errorf("week fallback %v, want %v", gotWeek, wantWeek)
 			}
@@ -217,7 +217,7 @@ func TestCanonicalIdentityGrammarAndAliases(t *testing.T) {
 		}
 	}
 	for _, input := range []string{"en-x", "en-x-123456789", "en-x-!", "en-a", "en-a-1", "en-t-a0", "en-t-en-abcde-abcde", "en-u-a1", "en-u-ca-gregorian", "en-a-foo-A-bar", "en-POSIX-posix"} {
-		if _, err := Parse(input); !errors.Is(err, intlerr.ErrInvalidValue) {
+		if _, err := Parse(input); !errors.Is(err, intl.ErrInvalidValue) {
 			t.Errorf("invalid %q: %v", input, err)
 		}
 	}

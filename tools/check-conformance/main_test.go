@@ -149,46 +149,6 @@ func TestRunAllowsDateTimeRangeISOInput(t *testing.T) {
 	}
 }
 
-func TestRunReportsMissingAndExpiredXFailExpiry(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	packageDir := writeFixtureFile(t, root, "numberformat", "numberformat/testdata/conformance/manual/basic.json", `[
-		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
-	]`)
-	if err := os.WriteFile(filepath.Join(packageDir, "testdata", "xfail.json"), []byte(`[
-		{"id":"nf-basic","reason":"pending implementation","tracking_issue":"SPEC-70"}
-	]`), 0o666); err != nil {
-		t.Fatalf("write xfail: %v", err)
-	}
-
-	err := run([]string{packageDir}, io.Discard)
-	if err == nil {
-		t.Fatal("run() succeeded, want missing expires_at error")
-	}
-	if !strings.Contains(err.Error(), "xfail.json") || !strings.Contains(err.Error(), "expires_at") {
-		t.Fatalf("run() error = %v, want xfail path and expires_at", err)
-	}
-
-	root = t.TempDir()
-	packageDir = writeFixtureFile(t, root, "numberformat", "numberformat/testdata/conformance/manual/basic.json", `[
-		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
-	]`)
-	if err := os.WriteFile(filepath.Join(packageDir, "testdata", "xfail.json"), []byte(`[
-		{"id":"nf-basic","reason":"pending implementation","expires_at":"2000-01-01","tracking_issue":"SPEC-70"}
-	]`), 0o666); err != nil {
-		t.Fatalf("write xfail: %v", err)
-	}
-
-	err = run([]string{packageDir}, io.Discard)
-	if err == nil {
-		t.Fatal("run() succeeded, want expired xfail error")
-	}
-	if !strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "nf-basic") {
-		t.Fatalf("run() error = %v, want expired xfail ID", err)
-	}
-}
-
 func TestRunReportsDivergenceIDMissingFromFixtures(t *testing.T) {
 	t.Parallel()
 
@@ -222,26 +182,20 @@ func TestRunReportsDivergenceSourceMismatch(t *testing.T) {
 	}
 }
 
-func TestRunValidatesSkipListAndWritesCoverageReport(t *testing.T) {
+func TestRunWritesCoverageReport(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
 	packageDir := writeFixtureFile(t, root, "numberformat", "numberformat/testdata/conformance/formatjs/basic.json", `[
 		{"id":"nf-formatjs","source":"formatjs:packages/intl-numberformat/tests/basic.test.ts","locale":"en-US","options":{},"input":1,"expected":"1"}
 	]`)
-	skipListPath := filepath.Join(root, ".skip-list.json")
-	if err := os.WriteFile(skipListPath, []byte(`[
-		{"source":"formatjs:unsupported","category":"unsupported-extractor-shape","route":"extractor","reason":"source uses assertions the extractor cannot reduce"}
-	]`), 0o666); err != nil {
-		t.Fatalf("write skip-list: %v", err)
-	}
 
 	var out bytes.Buffer
-	err := run([]string{"-skip-list", skipListPath, "-coverage", packageDir}, &out)
+	err := run([]string{"-coverage", packageDir}, &out)
 	if err != nil {
 		t.Fatalf("run(-coverage) error = %v, want nil", err)
 	}
-	for _, want := range []string{"conformance coverage:", "numberformat:", "formatjs=1", "unsupported-extractor-shape=1", "routes extractor=1"} {
+	for _, want := range []string{"conformance coverage:", "numberformat:", "formatjs=1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("coverage output = %q, want %q", out.String(), want)
 		}

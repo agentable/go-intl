@@ -44,7 +44,7 @@ func TestRunGeneratesUnitDomain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read unit/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package unit", "//go:embed data.bin", "_data", "_unitPatternIndexBlob", "_unitPatternBlob", "_compoundUnitBlob", "_unitNameBlob", "_unitSupportedBlob") {
+	if !containsAll(string(payload), "package unit", "//go:embed data.bin", "_unitPatternIndexBlob", "_unitPatternBlob", "_compoundUnitBlob", "_unitNameBlob", "_unitSupportedBlob") {
 		t.Fatalf("unit/data.go missing expected embedded payload:\n%s", payload)
 	}
 	unitData := readGeneratedStringTable(t, filepath.Join(out, "unit", "data.go"))

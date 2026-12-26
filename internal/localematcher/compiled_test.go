@@ -7,7 +7,7 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
 
-func TestMatcherMatchesLegacyFunctions(t *testing.T) {
+func TestMatcherLookupAndBestFit(t *testing.T) {
 	t.Parallel()
 
 	maximizer := func(tag string) string {
@@ -24,20 +24,20 @@ func TestMatcherMatchesLegacyFunctions(t *testing.T) {
 		name      string
 		alg       Algorithm
 		requested []string
+		want      Result
 	}{
-		{name: "lookup", alg: AlgorithmLookup, requested: []string{"fr-CA", "en"}},
-		{name: "best fit", alg: AlgorithmBestFit, requested: []string{"zh-TW", "en"}},
-		{name: "extension", alg: AlgorithmLookup, requested: []string{"en-US-u-nu-thai"}},
-		{name: "default", alg: AlgorithmBestFit, requested: []string{"ban"}},
+		{name: "lookup", alg: AlgorithmLookup, requested: []string{"fr-CA", "en"}, want: Result{Locale: "fr", DataLocale: "fr"}},
+		{name: "best fit", alg: AlgorithmBestFit, requested: []string{"zh-TW", "en"}, want: Result{Locale: "zh-TW", DataLocale: "zh-Hant"}},
+		{name: "extension", alg: AlgorithmLookup, requested: []string{"en-US-u-nu-thai"}, want: Result{Locale: "en-US", DataLocale: "en-US", Extension: "-u-nu-thai"}},
+		{name: "default", alg: AlgorithmBestFit, requested: []string{"ban"}, want: Result{Locale: "en", DataLocale: "en", Distance: 799}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			got := matcher.Match(tc.requested, "en", tc.alg)
-			want := MatchWithMaximizer(tc.requested, supported, "en", tc.alg, maximizer)
-			if got != want {
-				t.Fatalf("Matcher.Match() = %#v, want %#v", got, want)
+			if got != tc.want {
+				t.Fatalf("Matcher.Match() = %#v, want %#v", got, tc.want)
 			}
 		})
 	}

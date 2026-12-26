@@ -4,85 +4,28 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	intl "github.com/agentable/go-intl"
 )
 
-// StringOption describes one string-backed ECMA-402 option validation rule.
-type StringOption struct {
-	Name       string
-	Value      string
-	Values     []string
-	AllowEmpty bool
+// InvalidOptionErrorExpected constructs a structured invalid-option [*intl.Error].
+func InvalidOptionErrorExpected(owner, name, value, loc, expected string, err error) error {
+	return intl.NewError(intl.InvalidOption, owner, name, value, loc, expected, err)
 }
 
-// RequiredStringOption returns a string option rule whose value must be one of
-// the allowed values.
-func RequiredStringOption(name, value string, values ...string) StringOption {
-	return StringOption{Name: name, Value: value, Values: values}
+// UnsupportedOptionErrorExpected constructs a structured unsupported-option [*intl.Error].
+func UnsupportedOptionErrorExpected(owner, name, value, loc, expected string, err error) error {
+	return intl.NewError(intl.UnsupportedOption, owner, name, value, loc, expected, err)
 }
 
-// OptionalStringOption returns a string option rule whose empty value means the
-// option was omitted.
-func OptionalStringOption(name, value string, values ...string) StringOption {
-	return StringOption{Name: name, Value: value, Values: values, AllowEmpty: true}
+// InvalidValueErrorExpected constructs a structured invalid-value [*intl.Error].
+func InvalidValueErrorExpected(owner, name, value, loc, expected string, err error) error {
+	return intl.NewError(intl.InvalidValue, owner, name, value, loc, expected, err)
 }
 
-// OptionalStringOptionInput returns the rule for an optional string option
-// after the caller's options bag has preserved whether the option was supplied.
-func OptionalStringOptionInput(name, value string, present bool, values ...string) StringOption {
-	if present {
-		return RequiredStringOption(name, value, values...)
-	}
-	return OptionalStringOption(name, value, values...)
-}
-
-// ApplyOption copies a present scalar option into formatter config.
-func ApplyOption[T any](dst *T, value *T) {
-	if value == nil {
-		return
-	}
-	*dst = *value
-}
-
-// ApplyOptionInput copies a present scalar option and records that the caller
-// supplied it explicitly.
-func ApplyOptionInput[T any](dst *T, present *bool, value *T) {
-	if value == nil {
-		return
-	}
-	*dst = *value
-	*present = true
-}
-
-// IntegerOption describes one integer ECMA-402 option range validation rule.
-type IntegerOption struct {
-	Name  string
-	Value int
-	Min   int
-	Max   int
-	Set   bool
-}
-
-// InvalidStringOption returns the first invalid string-backed option.
-func InvalidStringOption(checks ...StringOption) (StringOption, bool) {
-	for _, check := range checks {
-		if check.AllowEmpty && check.Value == "" {
-			continue
-		}
-		if !slices.Contains(check.Values, check.Value) {
-			return check, true
-		}
-	}
-	return StringOption{}, false
-}
-
-// InvalidStringOptionError returns an invalid-option error for a failed
-// StringOption rule.
-func InvalidStringOptionError(owner string, check StringOption, loc string) error {
-	return InvalidOptionErrorExpected(owner, check.Name, check.Value, loc, check.Expected(), nil)
-}
-
-// ValidateStringOption validates one string option against a static allowed
-// values slice without allocating variadic check slices on the happy path.
+// ValidateStringOption validates one optional string option against a static
+// allowed values slice without allocating on the happy path. When present is
+// false and value is empty, the option is treated as omitted.
 func ValidateStringOption(owner, loc, name, value string, present bool, allowed []string) error {
 	if !present && value == "" {
 		return nil
@@ -90,16 +33,7 @@ func ValidateStringOption(owner, loc, name, value string, present bool, allowed 
 	if slices.Contains(allowed, value) {
 		return nil
 	}
-	return InvalidStringOptionError(owner, StringOption{Name: name, Value: value, Values: allowed}, loc)
-}
-
-// ValidateStringOptions returns an invalid-option error for the first failed
-// StringOption rule.
-func ValidateStringOptions(owner, loc string, checks ...StringOption) error {
-	if check, ok := InvalidStringOption(checks...); ok {
-		return InvalidStringOptionError(owner, check, loc)
-	}
-	return nil
+	return InvalidOptionErrorExpected(owner, name, value, loc, ExpectedStringValues(allowed), nil)
 }
 
 // ValidateIntegerOption validates one optional integer option against [minVal, maxVal].
@@ -107,76 +41,30 @@ func ValidateIntegerOption(owner, loc, name string, value, minVal, maxVal int, s
 	if !set || (value >= minVal && value <= maxVal) {
 		return nil
 	}
-	return InvalidIntegerOptionError(owner, IntegerOption{Name: name, Value: value, Min: minVal, Max: maxVal, Set: true}, loc)
+	return InvalidOptionErrorExpected(owner, name, strconv.Itoa(value), loc, ExpectedIntegerRange(minVal, maxVal), nil)
 }
 
-// UnsupportedStringOptionError returns an unsupported-option error for a valid
-// StringOption value outside the active implementation's supported subset.
-func UnsupportedStringOptionError(owner string, check StringOption, loc string) error {
-	return UnsupportedOptionErrorExpected(owner, check.Name, check.Value, loc, check.Expected(), nil)
-}
-
-// ValidateSupportedStringOptions returns an unsupported-option error for the
-// first valid option value outside the active implementation's supported subset.
-func ValidateSupportedStringOptions(owner, loc string, checks ...StringOption) error {
-	if check, ok := InvalidStringOption(checks...); ok {
-		return UnsupportedStringOptionError(owner, check, loc)
-	}
-	return nil
-}
-
-// InvalidIntegerOption returns the first integer option outside its range.
-func InvalidIntegerOption(checks ...IntegerOption) (IntegerOption, bool) {
-	for _, check := range checks {
-		if !check.Set {
-			continue
-		}
-		if check.Value < check.Min || check.Value > check.Max {
-			return check, true
-		}
-	}
-	return IntegerOption{}, false
-}
-
-// InvalidIntegerOptionError returns an invalid-option error for a failed
-// IntegerOption rule.
-func InvalidIntegerOptionError(owner string, check IntegerOption, loc string) error {
-	return InvalidOptionErrorExpected(owner, check.Name, strconv.Itoa(check.Value), loc, check.Expected(), nil)
-}
-
-// ValidateIntegerOptions returns an invalid-option error for the first failed
-// IntegerOption rule.
-func ValidateIntegerOptions(owner, loc string, checks ...IntegerOption) error {
-	if check, ok := InvalidIntegerOption(checks...); ok {
-		return InvalidIntegerOptionError(owner, check, loc)
-	}
-	return nil
-}
-
-// Expected returns user-facing guidance for the allowed string values.
-func (o StringOption) Expected() string {
-	switch len(o.Values) {
+// ExpectedStringValues returns user-facing guidance for allowed string values.
+func ExpectedStringValues(values []string) string {
+	switch len(values) {
 	case 0:
 		return ""
 	case 1:
-		return strconv.Quote(o.Values[0])
+		return strconv.Quote(values[0])
 	default:
-		return "one of " + quotedValues(o.Values)
-	}
-}
-
-// Expected returns user-facing guidance for the allowed integer range.
-func (o IntegerOption) Expected() string {
-	return "an integer from " + strconv.Itoa(o.Min) + " through " + strconv.Itoa(o.Max)
-}
-
-func quotedValues(values []string) string {
-	var b strings.Builder
-	for i, value := range values {
-		if i > 0 {
-			b.WriteString(", ")
+		var b strings.Builder
+		b.WriteString("one of ")
+		for i, value := range values {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(strconv.Quote(value))
 		}
-		b.WriteString(strconv.Quote(value))
+		return b.String()
 	}
-	return b.String()
+}
+
+// ExpectedIntegerRange returns user-facing guidance for an integer range.
+func ExpectedIntegerRange(minVal, maxVal int) string {
+	return "an integer from " + strconv.Itoa(minVal) + " through " + strconv.Itoa(maxVal)
 }

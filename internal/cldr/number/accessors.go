@@ -169,6 +169,15 @@ func (l Locale) CompactPattern(numberingSystem, display string, exponent int, pl
 	return patterns["other"]
 }
 
+// ExactCompactPattern returns the exact compact pattern entry for count (such
+// as LDML explicit "0" or "1" rules) without falling back to "other".
+func (l Locale) ExactCompactPattern(numberingSystem, display string, exponent int, count string) (string, bool) {
+	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
+	patterns := compactPatternRecord(data.compact, resolvedNumberingSystem, display, exponent)
+	pattern := patterns[count]
+	return pattern, pattern != ""
+}
+
 // CurrencyCompactPattern returns a currency compact row, with an optional
 // alphaNextToNumber variant. Missing categories fall back to other within the
 // selected variant. Missing tuples, including missing alternate rows, stay empty.

@@ -76,47 +76,135 @@ func MaximizeSubtags(language, script, region string) (lang, scr, reg string, ok
 	if region == "ZZ" {
 		region = ""
 	}
-	likelySubtagsOnce.Do(loadLikelySubtags)
-	candidates := [...]string{
-		localeid.Join(language, script, region),
-		localeid.Join(language, "", region),
-		localeid.Join(language, script, ""),
-		language,
-		localeid.Join("und", script, ""),
-		localeid.Join("und", "", region),
-		"und",
+	langID := lookupFixedDict(_likelyLangDict.Get(), 3, language)
+	scriptID := lookupFixedDict(_likelyScriptDict.Get(), 4, script)
+	regionID := lookupFixedDict(_likelyRegionDict.Get(), 3, region)
+	undID := lookupFixedDict(_likelyLangDict.Get(), 3, "und")
+
+	var maxL, maxS, maxR uint32
+	found := false
+
+	// Candidate 1: language-script-region
+	if langID != 0 && scriptID != 0 && regionID != 0 {
+		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, scriptID, regionID))
 	}
-	for i, key := range candidates {
-		if key == "" || slices.Contains(candidates[:i], key) {
-			continue
-		}
-		maxLang, maxScript, maxRegion, found := exactLikelySubtags(key)
-		if !found {
-			continue
-		}
-		if language != "" && language != "und" {
-			maxLang = language
-		}
-		if script != "" {
-			maxScript = script
-		}
-		if region != "" {
-			maxRegion = region
-		}
-		return maxLang, maxScript, maxRegion, true
+	// Candidate 2: language-region
+	if !found && langID != 0 && regionID != 0 {
+		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, 0, regionID))
 	}
-	return "", "", "", false
+	// Candidate 3: language-script
+	if !found && langID != 0 && scriptID != 0 {
+		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, scriptID, 0))
+	}
+	// Candidate 4: language
+	if !found && langID != 0 {
+		maxL, maxS, maxR, found = lookupBareLikely(langID)
+	}
+	// Candidate 5: und-script
+	if !found && undID != 0 && scriptID != 0 && langID != undID {
+		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(undID, scriptID, 0))
+	}
+	// Candidate 6: und-region
+	if !found && undID != 0 && regionID != 0 && langID != undID {
+		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(undID, 0, regionID))
+	}
+	// Candidate 7: und
+	if !found && undID != 0 && langID != undID {
+		maxL, maxS, maxR, found = lookupBareLikely(undID)
+	}
+	if !found {
+		return "", "", "", false
+	}
+	lang = fixedDictAt(_likelyLangDict.Get(), 3, maxL)
+	scr = fixedDictAt(_likelyScriptDict.Get(), 4, maxS)
+	reg = fixedDictAt(_likelyRegionDict.Get(), 3, maxR)
+	if language != "" && language != "und" {
+		lang = language
+	}
+	if script != "" {
+		scr = script
+	}
+	if region != "" {
+		reg = region
+	}
+	return lang, scr, reg, true
 }
 
-func exactLikelySubtags(key string) (lang, scr, reg string, ok bool) {
-	i, ok := slices.BinarySearchFunc(likelySubtags, key, func(row maximizeSubtagRecord, target string) int {
-		return cmp.Compare(row.key, target)
-	})
-	if ok {
-		triple := likelySubtags[i]
-		return triple.lang, triple.script, triple.region, true
+func packLSR(langID, scriptID, regionID uint32) uint32 {
+	return (langID << 18) | (scriptID << 9) | regionID
+}
+
+func unpackLSR(word uint32) (langID, scriptID, regionID uint32) {
+	return word >> 18, (word >> 9) & 0x1ff, word & 0x1ff
+}
+
+func lookupFixedDict(dict string, width int, key string) uint32 {
+	if key == "" || len(key) > width {
+		return 0
 	}
-	return "", "", "", false
+	lo, hi := 0, len(dict)/width
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		entry := trimZeroSlot(dict[mid*width : (mid+1)*width])
+		switch {
+		case entry < key:
+			lo = mid + 1
+		case entry > key:
+			hi = mid
+		default:
+			return uint32(mid + 1)
+		}
+	}
+	return 0
+}
+
+func fixedDictAt(dict string, width int, id uint32) string {
+	if id == 0 {
+		return ""
+	}
+	off := int(id-1) * width
+	return trimZeroSlot(dict[off : off+width])
+}
+
+func trimZeroSlot(slot string) string {
+	for len(slot) > 0 && slot[len(slot)-1] == 0 {
+		slot = slot[:len(slot)-1]
+	}
+	return slot
+}
+
+func lookupBareLikely(langID uint32) (lang, scr, reg uint32, ok bool) {
+	bare := _likelyBareTable.Get()
+	off := int(langID-1) * 2
+	if off+1 < len(bare) {
+		s := uint32(bare[off])
+		r := uint32(bare[off+1])
+		if s != 0 || r != 0 {
+			return langID, s, r, true
+		}
+	}
+	return lookupCompoundLikely(packLSR(langID, 0, 0))
+}
+
+func lookupCompoundLikely(keyWord uint32) (lang, scr, reg uint32, ok bool) {
+	tbl := _likelyCompoundTable.Get()
+	lo, hi := 0, len(tbl)/8
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		off := mid * 8
+		k := uint32(tbl[off]) | uint32(tbl[off+1])<<8 | uint32(tbl[off+2])<<16 | uint32(tbl[off+3])<<24
+		switch {
+		case k < keyWord:
+			lo = mid + 1
+		case k > keyWord:
+			hi = mid
+		default:
+			v := uint32(tbl[off+4]) | uint32(tbl[off+5])<<8 | uint32(tbl[off+6])<<16 | uint32(tbl[off+7])<<24
+			l, s, r := unpackLSR(v)
+			return l, s, r, true
+		}
+	}
+	return 0, 0, 0, false
 }
 
 // TextDirection returns the CLDR direction for script. Unknown or missing

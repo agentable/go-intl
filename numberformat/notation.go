@@ -8,7 +8,6 @@ import (
 	cldrcurrency "github.com/agentable/go-intl/internal/cldr/currency"
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 	pluralop "github.com/agentable/go-intl/internal/plural"
@@ -23,19 +22,64 @@ func formatCompactAppend(parts []Part, d decimal.Decimal, state *decimalFormatSt
 	cardinalRule := state.cardinalRule
 	compact := state.compact
 	formatted, magnitude := ecma402nf.FormatCompact(d, digitOptions, compact.exponentForMagnitude)
-	entry, _ := compact.patternForMagnitude(magnitude)
-	pattern := compactPatternForFormatted(entry, formatted, cardinalRule)
+	entry := compact.patternForMagnitude(magnitude)
+	var pat compactAffixPattern
+	var exponent int
+	if entry != nil {
+		pat = compactPatternForFormatted(entry, formatted, d.Negative(), cardinalRule)
+		exponent = entry.exponent
+	}
 	parts = appendDecimalParts(parts, formatted, grouping, symbols)
 	parts = applySignDisplay(parts, d.Negative(), signDisplay, symbols)
-	return pattern.append(parts), stylePluralOperand{formatted: formatted, exponent: entry.exponent, finite: true}
+	return pat.append(parts), stylePluralOperand{formatted: formatted, exponent: exponent, finite: true}
 }
 
-func compactPatternForFormatted(entry compactPatternEntry, formatted string, cardinalRule pluralRuleFunc) compactAffixPattern {
-	if !entry.patterns[pluralop.Other].set {
+func compactPatternForFormatted(entry *compactPatternEntry, formatted string, negative bool, cardinalRule pluralRuleFunc) compactAffixPattern {
+	if entry == nil || !entry.patterns[pluralop.Other].set {
 		return compactAffixPattern{}
 	}
-	category := pluralCategoryWithExponent(cardinalRule, strings.TrimPrefix(formatted, "-"), entry.exponent)
+	unsigned := strings.TrimPrefix(formatted, "-")
+	if !negative && entry.exactOne.set && stringEqualOne(unsigned) {
+		return entry.exactOne
+	}
+	category := pluralCategoryWithExponent(cardinalRule, unsigned, entry.exponent)
 	return entry.pattern(category)
+}
+
+func stringEqualOne(unsigned string) bool {
+	if len(unsigned) == 0 || unsigned[0] != '1' {
+		return false
+	}
+	if len(unsigned) == 1 {
+		return true
+	}
+	if unsigned[1] != '.' {
+		return false
+	}
+	for i := 2; i < len(unsigned); i++ {
+		if unsigned[i] != '0' {
+			return false
+		}
+	}
+	return true
+}
+
+func bytesEqualOne(unsigned []byte) bool {
+	if len(unsigned) == 0 || unsigned[0] != '1' {
+		return false
+	}
+	if len(unsigned) == 1 {
+		return true
+	}
+	if unsigned[1] != '.' {
+		return false
+	}
+	for _, b := range unsigned[2:] {
+		if b != '0' {
+			return false
+		}
+	}
+	return true
 }
 
 func formatScientificAppend(parts []Part, d decimal.Decimal, notation Notation, state *decimalFormatState) ([]Part, stylePluralOperand) {
@@ -62,35 +106,38 @@ func formatScientificAppend(parts []Part, d decimal.Decimal, notation Notation, 
 }
 
 type compactPatternSet struct {
-	entries []compactPatternEntry
+	entries   []compactPatternEntry
+	byMag     [ecma402nf.MaxCompactMagnitude + 1]*compactPatternEntry
+	exponents [ecma402nf.MaxCompactMagnitude + 1]int8
 }
 
 type compactPatternEntry struct {
 	magnitude, exponent int
 	patterns            [numberPluralCategoryCount]compactAffixPattern
+	exactOne            compactAffixPattern
 }
 
-func compactPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) (compactPatternSet, error) {
+func compactPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) (*compactPatternSet, error) {
 	if opts.Notation != CompactNotation {
-		return compactPatternSet{}, nil
+		return nil, nil
 	}
-	display := string(ecma402.ResolvedScalarValue(opts.CompactDisplay))
+	display := string(opts.CompactDisplay)
 	var currency Part
-	if opts.Style == CurrencyStyle && ecma402.ResolvedScalarValue(opts.CurrencyDisplay) != CurrencyDisplayName {
+	if opts.Style == CurrencyStyle && opts.CurrencyDisplay != CurrencyDisplayName {
 		currency = Part{Type: PartCurrency, Value: currencyDisplayValue(currencyLoc, opts, "other")}
 	}
 	for _, candidateDisplay := range []string{display, string(ShortCompactDisplay)} {
 		for _, numberingSystem := range []string{opts.NumberingSystem, "latn"} {
 			patterns, err := compileCompactPatternFamily(loc, opts, numberingSystem, candidateDisplay, currency)
-			if err != nil || len(patterns.entries) != 0 {
+			if err != nil || patterns != nil {
 				return patterns, err
 			}
 		}
 	}
-	return compactPatternSet{}, nil
+	return nil, nil
 }
 
-func compileCompactPatternFamily(loc cldrnumber.Locale, opts ResolvedOptions, numberingSystem, display string, currency Part) (compactPatternSet, error) {
+func compileCompactPatternFamily(loc cldrnumber.Locale, opts ResolvedOptions, numberingSystem, display string, currency Part) (*compactPatternSet, error) {
 	patternFor := func(magnitude int, plural string) string {
 		if currency.Type == PartCurrency {
 			return loc.CurrencyCompactPattern(numberingSystem, display, magnitude, plural, false)
@@ -110,36 +157,66 @@ func compileCompactPatternFamily(loc cldrnumber.Locale, opts ResolvedOptions, nu
 			raw := patternFor(exponent, category.String())
 			parsed, err := cldrpattern.ParseCompact(exponent, raw)
 			if err != nil {
-				return compactPatternSet{}, fmt.Errorf("numberformat: compact pattern locale %s numberingSystem %s display %s magnitude %d plural %s: %w", opts.Locale, numberingSystem, display, exponent, category, err)
+				return nil, fmt.Errorf("numberformat: compact pattern locale %s numberingSystem %s display %s magnitude %d plural %s: %w", opts.Locale, numberingSystem, display, exponent, category, err)
 			}
 			entry.patterns[category] = compileCompactAffixPattern(parsed, currency)
 			if category == pluralop.Other {
 				entry.exponent = parsed.Exponent
 			}
 		}
+		if currency.Type != PartCurrency {
+			if raw, ok := loc.ExactCompactPattern(numberingSystem, display, exponent, "1"); ok {
+				parsed, err := cldrpattern.ParseCompact(exponent, raw)
+				if err != nil {
+					return nil, fmt.Errorf("numberformat: compact pattern locale %s numberingSystem %s display %s magnitude %d plural 1: %w", opts.Locale, numberingSystem, display, exponent, err)
+				}
+				entry.exactOne = compileCompactAffixPattern(parsed, currency)
+			}
+		}
 		entries = append(entries, entry)
 	}
-	return compactPatternSet{entries: entries}, nil
-}
-
-func (p compactPatternSet) patternForMagnitude(magnitude int) (compactPatternEntry, bool) {
-	for _, entry := range p.entries {
-		if magnitude >= entry.magnitude {
-			return entry, true
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	set := &compactPatternSet{entries: entries}
+	for mag := range len(set.byMag) {
+		set.exponents[mag] = -1
+		for i := range set.entries {
+			if mag >= set.entries[i].magnitude {
+				set.byMag[mag] = &set.entries[i]
+				set.exponents[mag] = int8(set.entries[i].exponent) // #nosec G115 -- compact exponent is bounded by CLDR magnitude <= 15.
+				break
+			}
 		}
 	}
-	return compactPatternEntry{}, false
+	return set, nil
 }
 
-func (p compactPatternSet) exponentForMagnitude(magnitude int) (int, bool) {
-	entry, ok := p.patternForMagnitude(magnitude)
-	if !ok {
+func (p *compactPatternSet) patternForMagnitude(magnitude int) *compactPatternEntry {
+	if p == nil || magnitude < 0 {
+		return nil
+	}
+	if magnitude >= len(p.byMag) {
+		magnitude = len(p.byMag) - 1
+	}
+	return p.byMag[magnitude]
+}
+
+func (p *compactPatternSet) exponentForMagnitude(magnitude int) (int, bool) {
+	if p == nil || magnitude < 0 {
 		return 0, false
 	}
-	return entry.exponent, true
+	if magnitude >= len(p.exponents) {
+		magnitude = len(p.exponents) - 1
+	}
+	exp := p.exponents[magnitude]
+	if exp < 0 {
+		return 0, false
+	}
+	return int(exp), true
 }
 
-func (p compactPatternEntry) pattern(plural pluralop.Category) compactAffixPattern {
+func (p *compactPatternEntry) pattern(plural pluralop.Category) compactAffixPattern {
 	if int(plural) < len(p.patterns) {
 		if pattern := p.patterns[plural]; pattern.set {
 			return pattern

@@ -4,37 +4,37 @@ import (
 	"encoding/json/v2"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestDurationFormatConformance(t *testing.T) {
 	t.Parallel()
 
-	conformance.RunFixtures(t, testcontract.FixtureRunnerRoot("."), runDurationConformanceFixture)
+	conformance.RunFixtures(t, ".", runDurationConformanceFixture)
 }
 
-func runDurationConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runDurationConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	if fixture.IsSupportedLocalesOf() {
 		testcontract.AssertSupportedLocalesOfFixture(t, fixture, intltest.LocaleListJSON, func(locales locale.List) (locale.List, error) {
-			return SupportedLocalesOf(locales, conformanceDurationOptions(t, fixture))
+			return SupportedLocalesOf(locales, conformanceDurationOptions(t, fixture).LocaleMatcher)
 		}, func(code string) error {
 			return conformanceDurationError(t, code)
 		})
 		return
 	}
-	constructorError := fixture.ErrorCode == "invalid_option" || fixture.ErrorCode == "invalid-option"
+	constructorError := fixture.ErrorCode == "invalid_option"
 	if fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil || fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil ||
 		fixture.ErrorCode != "" && (fixture.Expected != nil || fixture.ExpectedParts != nil) ||
 		constructorError && fixture.ExpectedResolved != nil {
 		t.Fatalf("fixture %s: unsupported durationformat observation", fixture.ID)
 	}
-	loc := intltest.Locale(t, fixture.Locale)
-	format, err := New(locale.List{loc}, conformanceDurationOptions(t, fixture))
+	format, err := New(fixture.Locale, conformanceDurationOptions(t, fixture))
 	if constructorError {
 		testcontract.AssertErrorCode(t, "New("+fixture.Locale+")", err, fixture.ErrorCode, func(code string) error {
 			return conformanceDurationError(t, code)
@@ -85,7 +85,7 @@ func runDurationConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 }
 
-func conformanceDurationOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformanceDurationOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 	var raw map[string]any
 	if err := json.Unmarshal(fixture.Options, &raw); err != nil {
@@ -95,52 +95,51 @@ func conformanceDurationOptions(t *testing.T, fixture conformance.Fixture) Optio
 	for key, value := range raw {
 		switch key {
 		case "localeMatcher":
-			opts.LocaleMatcher = stringPtr(value.(string))
+			opts.LocaleMatcher = intl.LocaleMatcher(value.(string))
 		case "numberingSystem":
-			numberingSystem := value.(string)
-			opts.NumberingSystem = &numberingSystem
+			opts.NumberingSystem = value.(string)
 		case "style":
-			opts.Style = stringPtr(value.(string))
+			opts.Style = Style(value.(string))
 		case "years":
-			opts.Years = stringPtr(value.(string))
+			opts.Years = UnitStyle(value.(string))
 		case "yearsDisplay":
-			opts.YearsDisplay = stringPtr(value.(string))
+			opts.YearsDisplay = Display(value.(string))
 		case "months":
-			opts.Months = stringPtr(value.(string))
+			opts.Months = UnitStyle(value.(string))
 		case "monthsDisplay":
-			opts.MonthsDisplay = stringPtr(value.(string))
+			opts.MonthsDisplay = Display(value.(string))
 		case "weeks":
-			opts.Weeks = stringPtr(value.(string))
+			opts.Weeks = UnitStyle(value.(string))
 		case "weeksDisplay":
-			opts.WeeksDisplay = stringPtr(value.(string))
+			opts.WeeksDisplay = Display(value.(string))
 		case "days":
-			opts.Days = stringPtr(value.(string))
+			opts.Days = UnitStyle(value.(string))
 		case "daysDisplay":
-			opts.DaysDisplay = stringPtr(value.(string))
+			opts.DaysDisplay = Display(value.(string))
 		case "hours":
-			opts.Hours = stringPtr(value.(string))
+			opts.Hours = UnitStyle(value.(string))
 		case "hoursDisplay":
-			opts.HoursDisplay = stringPtr(value.(string))
+			opts.HoursDisplay = Display(value.(string))
 		case "minutes":
-			opts.Minutes = stringPtr(value.(string))
+			opts.Minutes = UnitStyle(value.(string))
 		case "minutesDisplay":
-			opts.MinutesDisplay = stringPtr(value.(string))
+			opts.MinutesDisplay = Display(value.(string))
 		case "seconds":
-			opts.Seconds = stringPtr(value.(string))
+			opts.Seconds = UnitStyle(value.(string))
 		case "secondsDisplay":
-			opts.SecondsDisplay = stringPtr(value.(string))
+			opts.SecondsDisplay = Display(value.(string))
 		case "milliseconds":
-			opts.Milliseconds = stringPtr(value.(string))
+			opts.Milliseconds = UnitStyle(value.(string))
 		case "millisecondsDisplay":
-			opts.MillisecondsDisplay = stringPtr(value.(string))
+			opts.MillisecondsDisplay = Display(value.(string))
 		case "microseconds":
-			opts.Microseconds = stringPtr(value.(string))
+			opts.Microseconds = UnitStyle(value.(string))
 		case "microsecondsDisplay":
-			opts.MicrosecondsDisplay = stringPtr(value.(string))
+			opts.MicrosecondsDisplay = Display(value.(string))
 		case "nanoseconds":
-			opts.Nanoseconds = stringPtr(value.(string))
+			opts.Nanoseconds = UnitStyle(value.(string))
 		case "nanosecondsDisplay":
-			opts.NanosecondsDisplay = stringPtr(value.(string))
+			opts.NanosecondsDisplay = Display(value.(string))
 		case "fractionalDigits":
 			opts.FractionalDigits = new(int(value.(float64)))
 		default:
@@ -150,30 +149,19 @@ func conformanceDurationOptions(t *testing.T, fixture conformance.Fixture) Optio
 	return opts
 }
 
-func conformanceDurationError(t *testing.T, code string) error {
+func conformanceDurationError(t testing.TB, code string) error {
 	t.Helper()
 
-	return testcontract.IntlErrorCode(t, "durationformat", code, "invalid_option", "invalid-option")
+	return testcontract.IntlErrorCode(t, "durationformat", code, "invalid_option")
 }
 
-func conformanceDurationInput(t *testing.T, fixture conformance.Fixture) Duration {
+func conformanceDurationInput(t testing.TB, fixture conformance.Fixture) Duration {
 	t.Helper()
-	var raw map[string]float64
-	if err := json.Unmarshal(fixture.Input, &raw); err != nil {
+	var d Duration
+	if err := json.Unmarshal(fixture.Input, &d); err != nil {
 		t.Fatalf("fixture %s input: %v", fixture.ID, err)
 	}
-	return Duration{
-		Years:        raw["years"],
-		Months:       raw["months"],
-		Weeks:        raw["weeks"],
-		Days:         raw["days"],
-		Hours:        raw["hours"],
-		Minutes:      raw["minutes"],
-		Seconds:      raw["seconds"],
-		Milliseconds: raw["milliseconds"],
-		Microseconds: raw["microseconds"],
-		Nanoseconds:  raw["nanoseconds"],
-	}
+	return d
 }
 
 func conformanceDurationPart(part Part) conformance.Part {

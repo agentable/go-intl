@@ -6,12 +6,10 @@ func TestOptionsPointerValuesCopiedDuringConstruction(t *testing.T) {
 	t.Parallel()
 
 	numeric := true
-	calendar := "gregory"
-	loc, err := New("en", Options{Calendar: &calendar, Numeric: &numeric})
+	loc, err := New("en", Options{Calendar: "gregory", Numeric: &numeric})
 	if err != nil {
 		t.Fatal(err)
 	}
-	calendar = "buddhist"
 	numeric = false
 
 	if !loc.Numeric() {

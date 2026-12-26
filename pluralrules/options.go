@@ -1,6 +1,7 @@
 package pluralrules
 
 import (
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 )
@@ -9,11 +10,20 @@ const pluralRulesOwner = "pluralrules"
 
 // Type selects cardinal or ordinal plural rules.
 type Type string
-type LocaleMatcher string
+
+// Notation selects standard, scientific, engineering, or compact notation.
 type Notation string
+
+// CompactDisplay selects short or long compact notation display.
 type CompactDisplay string
+
+// RoundingMode selects an ECMA-402 rounding mode.
 type RoundingMode string
+
+// RoundingPriority selects how fraction and significant digits interact.
 type RoundingPriority string
+
+// TrailingZeroDisplay controls trailing zero stripping.
 type TrailingZeroDisplay string
 
 const (
@@ -21,11 +31,6 @@ const (
 	Cardinal Type = "cardinal"
 	// Ordinal selects plural categories for ordinals such as "1st".
 	Ordinal Type = "ordinal"
-)
-
-const (
-	LookupLocaleMatcher  LocaleMatcher = "lookup"
-	BestFitLocaleMatcher LocaleMatcher = "best fit"
 
 	StandardNotation    Notation = "standard"
 	ScientificNotation  Notation = "scientific"
@@ -71,46 +76,43 @@ func (t Type) MarshalText() ([]byte, error) {
 
 // Options configures PluralRules construction.
 //
-// The zero value uses cardinal rules with ECMA-402 default digit handling.
+// Zero values select ECMA-402 defaults. Only MinimumFractionDigits and
+// MaximumFractionDigits are pointers so an explicit 0 is distinct from omitted.
 type Options struct {
-	LocaleMatcher            *string
-	Type                     *string
-	MinimumIntegerDigits     *int
+	LocaleMatcher            intl.LocaleMatcher
+	Type                     Type
+	MinimumIntegerDigits     int
 	MinimumFractionDigits    *int
 	MaximumFractionDigits    *int
-	MinimumSignificantDigits *int
-	MaximumSignificantDigits *int
-	RoundingIncrement        *int
-	RoundingMode             *string
-	RoundingPriority         *string
-	TrailingZeroDisplay      *string
-	Notation                 *string
-	CompactDisplay           *string
+	MinimumSignificantDigits int
+	MaximumSignificantDigits int
+	RoundingIncrement        int
+	RoundingMode             RoundingMode
+	RoundingPriority         RoundingPriority
+	TrailingZeroDisplay      TrailingZeroDisplay
+	Notation                 Notation
+	CompactDisplay           CompactDisplay
 }
 
 type config struct {
-	typ              string
-	localeMatcher    string
-	hasLocaleMatcher bool
-	digits           ecma402nf.DigitOptionConfig
-	notation         string
-	compactDisplay   string
+	typ            string
+	localeMatcher  intl.LocaleMatcher
+	digits         ecma402nf.DigitOptionConfig
+	notation       string
+	compactDisplay string
 }
 
-func defaultConfig() config {
-	return config{
+func configFromOptions(opts Options) config {
+	cfg := config{
 		typ:            string(Cardinal),
-		localeMatcher:  string(BestFitLocaleMatcher),
+		localeMatcher:  opts.LocaleMatcher,
 		digits:         ecma402nf.DefaultDigitOptionConfig(),
 		notation:       string(StandardNotation),
 		compactDisplay: string(ShortCompactDisplay),
 	}
-}
-
-func configFromOptions(opts Options) config {
-	cfg := defaultConfig()
-	ecma402.ApplyOptionInput(&cfg.localeMatcher, &cfg.hasLocaleMatcher, opts.LocaleMatcher)
-	ecma402.ApplyOption(&cfg.typ, opts.Type)
+	if opts.Type != "" {
+		cfg.typ = string(opts.Type)
+	}
 	cfg.digits.ApplyOverrides(ecma402nf.DigitOptionOverrides{
 		MinimumIntegerDigits:     opts.MinimumIntegerDigits,
 		MinimumFractionDigits:    opts.MinimumFractionDigits,
@@ -118,26 +120,28 @@ func configFromOptions(opts Options) config {
 		MinimumSignificantDigits: opts.MinimumSignificantDigits,
 		MaximumSignificantDigits: opts.MaximumSignificantDigits,
 		RoundingIncrement:        opts.RoundingIncrement,
-		RoundingMode:             opts.RoundingMode,
-		RoundingPriority:         opts.RoundingPriority,
-		TrailingZeroDisplay:      opts.TrailingZeroDisplay,
+		RoundingMode:             string(opts.RoundingMode),
+		RoundingPriority:         string(opts.RoundingPriority),
+		TrailingZeroDisplay:      string(opts.TrailingZeroDisplay),
 	})
-	ecma402.ApplyOption(&cfg.notation, opts.Notation)
-	ecma402.ApplyOption(&cfg.compactDisplay, opts.CompactDisplay)
+	if opts.Notation != "" {
+		cfg.notation = string(opts.Notation)
+	}
+	if opts.CompactDisplay != "" {
+		cfg.compactDisplay = string(opts.CompactDisplay)
+	}
 	return cfg
 }
 
-func pluralRuleTypeOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("type", value, pluralRuleTypeValues[:]...)
-}
-
 func (c config) validate(locName string) error {
-	return ecma402.ValidateStringOptions(
-		pluralRulesOwner,
-		locName,
-		ecma402.LocaleMatcherOptionInput(c.localeMatcher, c.hasLocaleMatcher),
-		pluralRuleTypeOption(c.typ),
-		ecma402nf.NotationOption(c.notation),
-		ecma402nf.CompactDisplayOption(c.compactDisplay),
-	)
+	if err := ecma402.ValidateLocaleMatcher(pluralRulesOwner, locName, c.localeMatcher); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(pluralRulesOwner, locName, "type", c.typ, true, pluralRuleTypeValues[:]); err != nil {
+		return err
+	}
+	if err := ecma402.ValidateStringOption(pluralRulesOwner, locName, "notation", c.notation, true, ecma402nf.NotationValues[:]); err != nil {
+		return err
+	}
+	return ecma402.ValidateStringOption(pluralRulesOwner, locName, "compactDisplay", c.compactDisplay, true, ecma402nf.CompactDisplayValues[:])
 }

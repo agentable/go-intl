@@ -5,35 +5,18 @@ import (
 	"time"
 )
 
-func mustDateFormat(t *testing.T, f *DateTimeFormat, instant time.Time) string {
-	t.Helper()
-	value, err := f.Format(instant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
+func mustDateFormat(_ *testing.T, f *DateTimeFormat, instant time.Time) string {
+	return f.Format(instant)
 }
-func mustDateFormatToParts(t *testing.T, f *DateTimeFormat, instant time.Time) []Part {
-	t.Helper()
-	value, err := f.FormatToParts(instant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
+
+func mustDateFormatToParts(_ *testing.T, f *DateTimeFormat, instant time.Time) []Part {
+	return f.FormatToParts(instant)
 }
-func mustDateFormatRange(t *testing.T, f *DateTimeFormat, start, end time.Time) string {
-	t.Helper()
-	value, err := f.FormatRange(start, end)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
+
+func mustDateFormatRange(_ *testing.T, f *DateTimeFormat, start, end time.Time) string {
+	return f.FormatRange(start, end)
 }
-func mustDateFormatRangeToParts(t *testing.T, f *DateTimeFormat, start, end time.Time) []RangePart {
-	t.Helper()
-	value, err := f.FormatRangeToParts(start, end)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
+
+func mustDateFormatRangeToParts(_ *testing.T, f *DateTimeFormat, start, end time.Time) []RangePart {
+	return f.FormatRangeToParts(start, end)
 }

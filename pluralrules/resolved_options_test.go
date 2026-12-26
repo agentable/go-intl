@@ -4,9 +4,6 @@ import (
 	"encoding/json/v2"
 	"regexp"
 	"testing"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
 )
 
 // TestResolvedOptionsJSONKeyOrder pins the marshaled key order to the ECMA-402
@@ -15,13 +12,10 @@ import (
 func TestResolvedOptionsJSONKeyOrder(t *testing.T) {
 	t.Parallel()
 
-	notation := string(CompactNotation)
-	compactDisplay := string(ShortCompactDisplay)
-	minFrac := 1
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Notation:              &notation,
-		CompactDisplay:        &compactDisplay,
-		MinimumFractionDigits: &minFrac,
+	rules, err := New("en", Options{
+		Notation:              CompactNotation,
+		CompactDisplay:        ShortCompactDisplay,
+		MinimumFractionDigits: new(1),
 	})
 	if err != nil {
 		t.Fatal(err)

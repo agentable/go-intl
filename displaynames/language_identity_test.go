@@ -3,15 +3,13 @@ package displaynames
 import (
 	"testing"
 
-	"github.com/agentable/go-intl/internal/ecma402"
-	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/locale"
 )
 
 func TestLanguageCanonicalIdentity(t *testing.T) {
 	t.Parallel()
 
-	f, err := New(intltest.LocaleList(t, "en"), Options{Type: new("language")})
+	f, err := New("en", Language, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,14 +38,14 @@ func TestLanguageCanonicalIdentity(t *testing.T) {
 			if got := loc.String(); got != tc.want {
 				t.Fatalf("Locale identity = %q, want %q", got, tc.want)
 			}
-			canonical, err := ecma402.CanonicalCodeForDisplayNames("language", tc.input)
-			if err != nil || canonical != tc.want {
-				t.Fatalf("DisplayNames identity = %q, %v, want %q", canonical, err, tc.want)
+			canonical, _, ok := canonicalCode(Language, tc.input)
+			if !ok || canonical != tc.want {
+				t.Fatalf("DisplayNames identity = %q, %v, want %q", canonical, ok, tc.want)
 			}
-			got, ok, err := f.Of(tc.input)
+			got, gotOK, err := f.Of(tc.input)
 			want, wantOK, wantErr := f.Of(tc.want)
-			if err != nil || wantErr != nil || got != want || ok != wantOK {
-				t.Fatalf("Of(%q) = %q, %v, %v; Of(%q) = %q, %v, %v", tc.input, got, ok, err, tc.want, want, wantOK, wantErr)
+			if err != nil || wantErr != nil || got != want || gotOK != wantOK {
+				t.Fatalf("Of(%q) = %q, %v, %v; Of(%q) = %q, %v, %v", tc.input, got, gotOK, err, tc.want, want, wantOK, wantErr)
 			}
 		})
 	}
@@ -55,7 +53,7 @@ func TestLanguageCanonicalIdentity(t *testing.T) {
 
 func TestNorwegianLanguageNames(t *testing.T) {
 	t.Parallel()
-	f, err := New(intltest.LocaleList(t, "en"), Options{Type: new("language")})
+	f, err := New("en", Language, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

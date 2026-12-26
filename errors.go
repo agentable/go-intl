@@ -1,79 +1,174 @@
-package gointl
+package intl
 
-import "github.com/agentable/go-intl/internal/intlerr"
-
-// ErrorKind is the category of an [Error], readable from Error.Kind after
-// extracting the detail with errors.AsType[*gointl.Error]. The constants below
-// are its legal values. Prefer errors.Is with a category sentinel when the
-// structured fields are not needed.
-type ErrorKind = intlerr.ErrorKind
-
-const (
-	// InvalidOption is the Error.Kind for ECMA-402 RangeError-equivalent option failures.
-	InvalidOption = intlerr.InvalidOption
-	// UnsupportedOption is the Error.Kind for valid options the active backend cannot apply.
-	UnsupportedOption = intlerr.UnsupportedOption
-	// InvalidValue is the Error.Kind for malformed or non-finite runtime values.
-	InvalidValue = intlerr.InvalidValue
-	// InvalidCode is the Error.Kind for invalid DisplayNames code inputs.
-	InvalidCode = intlerr.InvalidCode
+import (
+	"errors"
+	"fmt"
+	"strings"
 )
 
-// Error records structured context for caller-fixable Intl failures. Kind is
-// the root category; Owner is the Intl package or root namespace; Name is the
-// rejected option, argument, key, code, or field; Value is the rejected value
-// and can be empty; Locale is empty unless the failure is locale-dependent;
-// Expected is human guidance; and Err wraps the category sentinel plus any
-// underlying cause.
-//
-// Caller pattern:
-//
-//	detail, ok := errors.AsType[*gointl.Error](err)
-//
-// Suggested mapping: choose the external invalid-input or unsupported-
-// capability response from detail.Kind; do not expose Error() text directly.
-type Error = intlerr.Error
+// ErrorKind classifies Intl errors for stable category inspection on [*Error].
+type ErrorKind string
+
+const (
+	// InvalidOption classifies ECMA-402 RangeError-equivalent option failures.
+	InvalidOption ErrorKind = "invalidOption"
+	// UnsupportedOption classifies valid options not backed by the active implementation.
+	UnsupportedOption ErrorKind = "unsupportedOption"
+	// InvalidValue classifies malformed, non-finite, or out-of-range runtime values.
+	InvalidValue ErrorKind = "invalidValue"
+)
 
 var (
 	// ErrInvalidOption classifies constructor and SupportedLocalesOf option
-	// validation failures. It is a standalone category sentinel.
-	//
-	// Caller pattern:
-	//
-	//	errors.Is(err, gointl.ErrInvalidOption)
-	//
-	// Suggested mapping: invalid caller input, such as HTTP 400 or CLI usage exit.
-	ErrInvalidOption = intlerr.ErrInvalidOption
-	// ErrRoundingIncrementRequiresFractionDigits matches when NumberFormat or
-	// PluralRules selects another rounding mode with a rounding increment other
-	// than 1. Such errors also match ErrInvalidOption.
-	ErrRoundingIncrementRequiresFractionDigits = intlerr.ErrRoundingIncrementRequiresFractionDigits
-	// ErrUnsupportedOption classifies valid ECMA-402 options not backed by the
-	// active implementation. It is a standalone category sentinel and also
-	// matches errors.ErrUnsupported.
-	//
-	// Caller pattern:
-	//
-	//	errors.Is(err, gointl.ErrUnsupportedOption)
-	//
-	// Suggested mapping: an unsupported-capability response.
-	ErrUnsupportedOption = intlerr.ErrUnsupportedOption
+	// validation failures.
+	ErrInvalidOption = sentinelOf(InvalidOption)
+	// ErrUnsupportedOption classifies valid options not backed by the active
+	// implementation. It also matches [errors.ErrUnsupported].
+	ErrUnsupportedOption = sentinelOf(UnsupportedOption)
 	// ErrInvalidValue classifies malformed, non-finite, or otherwise invalid
-	// runtime formatting values. It is a standalone category sentinel.
-	//
-	// Caller pattern:
-	//
-	//	errors.Is(err, gointl.ErrInvalidValue)
-	//
-	// Suggested mapping: invalid caller input, such as HTTP 400 or CLI usage exit.
-	ErrInvalidValue = intlerr.ErrInvalidValue
-	// ErrInvalidCode classifies DisplayNames.Of codes outside the formatter's
-	// resolved type. It is a standalone category sentinel.
-	//
-	// Caller pattern:
-	//
-	//	errors.Is(err, gointl.ErrInvalidCode)
-	//
-	// Suggested mapping: invalid caller input, such as HTTP 400 or CLI usage exit.
-	ErrInvalidCode = intlerr.ErrInvalidCode
+	// runtime formatting values and codes.
+	ErrInvalidValue = sentinelOf(InvalidValue)
 )
+
+type kindError struct {
+	kind ErrorKind
+}
+
+func sentinelOf(kind ErrorKind) error {
+	return kindError{kind: kind}
+}
+
+func (e kindError) Error() string {
+	return "intl: " + e.kind.label()
+}
+
+func (e kindError) Is(target error) bool {
+	if target == errors.ErrUnsupported {
+		return e.kind == UnsupportedOption
+	}
+	if other, ok := target.(kindError); ok {
+		return e.kind == other.kind
+	}
+	return false
+}
+
+// Error records structured context for caller-fixable Intl failures.
+//
+// Extract with:
+//
+//	detail, ok := errors.AsType[*intl.Error](err)
+type Error struct {
+	Kind     ErrorKind
+	Owner    string
+	Name     string
+	Value    string
+	Locale   string
+	Expected string
+	Err      error
+}
+
+// NewError constructs a structured [*Error] carrying stable machine-readable
+// context and wrapping its category sentinel plus any underlying cause.
+func NewError(kind ErrorKind, owner, name, value, locale, expected string, cause error) error {
+	err := &Error{
+		Kind:     kind,
+		Owner:    owner,
+		Name:     name,
+		Value:    value,
+		Locale:   locale,
+		Expected: expected,
+		Err:      causeWithKind(kind, cause),
+	}
+	if err.Expected == "" {
+		err.Expected = err.expectedText()
+	}
+	return err
+}
+
+func causeWithKind(kind ErrorKind, cause error) error {
+	sentinel := sentinelOf(kind)
+	if cause == nil {
+		return sentinel
+	}
+	if errors.Is(cause, sentinel) {
+		return cause
+	}
+	return errors.Join(sentinel, cause)
+}
+
+func (e *Error) Error() string {
+	var b strings.Builder
+	b.WriteString(e.Owner)
+	b.WriteString(": ")
+	b.WriteString(e.Kind.label())
+	if e.Name != "" {
+		b.WriteByte(' ')
+		b.WriteString(e.Name)
+	}
+	if e.Locale != "" {
+		fmt.Fprintf(&b, " for locale %q", e.Locale)
+	}
+	if expected := e.expectedText(); expected != "" {
+		b.WriteString(": expected ")
+		b.WriteString(expected)
+	}
+	b.WriteString("; got ")
+	if e.Value == "" {
+		b.WriteString("empty value")
+	} else {
+		fmt.Fprintf(&b, "%q", e.Value)
+	}
+	return b.String()
+}
+
+func (e *Error) Unwrap() error {
+	return e.Err
+}
+
+func (e *Error) Is(target error) bool {
+	if target == errors.ErrUnsupported {
+		return e.Kind == UnsupportedOption
+	}
+	if other, ok := target.(kindError); ok {
+		return e.Kind == other.kind || errors.Is(e.Err, other)
+	}
+	return false
+}
+
+func (e *Error) expectedText() string {
+	if e.Expected != "" {
+		return e.Expected
+	}
+	switch e.Kind {
+	case InvalidOption:
+		if e.Name != "" {
+			return fmt.Sprintf("a supported value for option %q", e.Name)
+		}
+		return "a supported option value"
+	case UnsupportedOption:
+		if e.Name != "" {
+			return fmt.Sprintf("an implementation-supported value for option %q", e.Name)
+		}
+		return "an implementation-supported option value"
+	case InvalidValue:
+		if e.Name != "" {
+			return fmt.Sprintf("a well-formed Intl value for %q", e.Name)
+		}
+		return "a well-formed Intl value"
+	default:
+		return ""
+	}
+}
+
+func (k ErrorKind) label() string {
+	switch k {
+	case InvalidOption:
+		return "invalid option"
+	case UnsupportedOption:
+		return "unsupported option"
+	case InvalidValue:
+		return "invalid value"
+	default:
+		return string(k)
+	}
+}

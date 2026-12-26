@@ -1,17 +1,22 @@
 package displaynames
 
-type LocaleMatcher string
+import intl "github.com/agentable/go-intl"
+
+// Type selects the category of codes translated by DisplayNames.
 type Type string
+
+// Style selects the verbosity of display names.
 type Style string
+
+// Fallback selects the behavior when no localized name exists for a valid code.
 type Fallback string
+
+// LanguageDisplay controls how region/script subtags are formatted for Type == Language.
 type LanguageDisplay string
 
 const displayNamesOwner = "displaynames"
 
 const (
-	LookupLocaleMatcher  LocaleMatcher = "lookup"
-	BestFitLocaleMatcher LocaleMatcher = "best fit"
-
 	Language      Type = "language"
 	Region        Type = "region"
 	Script        Type = "script"
@@ -54,10 +59,12 @@ var (
 	}
 )
 
+// Options configures a [DisplayNames] formatter. Zero values select ECMA-402
+// defaults: BestFit locale matching, LongStyle, CodeFallback, and
+// DialectLanguageDisplay.
 type Options struct {
-	LocaleMatcher   *string
-	Type            *string
-	Style           *string
-	Fallback        *string
-	LanguageDisplay *string
+	LocaleMatcher   intl.LocaleMatcher
+	Style           Style
+	Fallback        Fallback
+	LanguageDisplay LanguageDisplay
 }

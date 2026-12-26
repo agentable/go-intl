@@ -3,8 +3,6 @@ package datetimeformat
 import (
 	"strings"
 
-	"github.com/agentable/go-intl/internal/ecma402"
-	ecma402dtf "github.com/agentable/go-intl/internal/ecma402/datetimeformat"
 	"github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -55,6 +53,9 @@ const (
 
 func newRangePatternRecord(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher) rangePatternRecord {
 	gregorian := patterns.gregorian
+	if selected.dateStyle != "" && selected.dateFormat.Pattern == "" {
+		selected.dateFormat = styleDateIntervalFormat(patterns, selected.dateStyle, formatMatcher)
+	}
 	record := rangePatternRecord{fallback: compileRangeFallbackProgram(gregorian.IntervalFallback)}
 	record.addDatePatterns(selected.dateFormat, gregorian.IntervalFormats)
 	record.addTimePatterns(selected.timeFormat, gregorian.IntervalFormats)
@@ -65,10 +66,10 @@ func newRangePatternRecord(selected selectedPattern, patterns *patternData, form
 func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher) {
 	gregorian := patterns.gregorian
 	if selected.kind == patternTime {
-		dateOptions := ecma402dtf.Options{
-			Year:  ecma402dtf.NumericNumeric,
-			Month: ecma402dtf.FieldNumeric,
-			Day:   ecma402dtf.NumericNumeric,
+		dateOptions := skeletonOptions{
+			Year:  NumericFieldStyle,
+			Month: NumericMonthStyle,
+			Day:   NumericFieldStyle,
 		}
 		dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems)
 		if !ok {
@@ -79,55 +80,67 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 		for field := dateRangeYear; field < dateRangeFieldCount; field++ {
 			r.dateFallbacks[field] = fallback
 		}
-		dateOptions.Era = ecma402dtf.FieldShort
+		dateOptions.Era = ShortFieldStyle
 		if eraFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems); ok {
 			r.dateFallbacks[dateRangeEra] = compilePatternProgram(combineRangeEndpointPattern(dateTimePattern, eraFormat.Pattern, selected.time))
 		}
 		return
 	}
-	if selected.kind != patternDateTime && selected.dateFormat.Skeleton != "d" {
-		return
-	}
-	// Larger differences retain the missing smaller fields added for their fallbacks.
+	// Larger differences retain missing smaller fields added for their fallbacks,
+	// while pure-date skeletons only add fields strictly coarser than their
+	// coarsest present date field (e.g. "y" adds only "era", not month/day).
 	dateOptions := formatOptions(selected.dateFormat)
-	for _, field := range [...]dateRangeField{dateRangeDay, dateRangeMonth, dateRangeYear, dateRangeEra} {
-		if !addMissingDateRangeField(&dateOptions, field) {
-			continue
+	startField := dateRangeDay
+	if selected.kind == patternDate {
+		switch {
+		case dateOptions.Era != "":
+			return
+		case dateOptions.Year != "":
+			startField = dateRangeEra
+		case dateOptions.Month != "":
+			startField = dateRangeYear
+		case dateOptions.Day != "":
+			startField = dateRangeMonth
 		}
-		dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems)
-		if !ok {
-			continue
+	}
+	for field := startField; ; field-- {
+		if addMissingDateRangeField(&dateOptions, field) {
+			if dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems); ok {
+				endpoint := dateFormat.Pattern
+				if selected.kind == patternDateTime {
+					endpoint = combineRangeEndpointPattern(selected.dateTime, endpoint, selected.time)
+				}
+				r.dateFallbacks[field] = compilePatternProgram(endpoint)
+			}
 		}
-		endpoint := dateFormat.Pattern
-		if selected.kind == patternDateTime {
-			endpoint = combineRangeEndpointPattern(selected.dateTime, endpoint, selected.time)
+		if field == dateRangeEra {
+			break
 		}
-		r.dateFallbacks[field] = compilePatternProgram(endpoint)
 	}
 }
 
-func addMissingDateRangeField(options *ecma402dtf.Options, field dateRangeField) bool {
+func addMissingDateRangeField(options *skeletonOptions, field dateRangeField) bool {
 	switch field {
 	case dateRangeEra:
 		if options.Era != "" {
 			return false
 		}
-		options.Era = ecma402dtf.FieldShort
+		options.Era = ShortFieldStyle
 	case dateRangeYear:
 		if options.Year != "" {
 			return false
 		}
-		options.Year = ecma402dtf.NumericNumeric
+		options.Year = NumericFieldStyle
 	case dateRangeMonth:
 		if options.Month != "" {
 			return false
 		}
-		options.Month = ecma402dtf.FieldNumeric
+		options.Month = NumericMonthStyle
 	case dateRangeDay:
 		if options.Day != "" {
 			return false
 		}
-		options.Day = ecma402dtf.NumericNumeric
+		options.Day = NumericFieldStyle
 	case dateRangeFieldCount:
 		return false
 	}
@@ -138,17 +151,17 @@ func combineRangeEndpointPattern(dateTimePattern, datePattern, timePattern strin
 	return pattern.FormatIndexed(dateTimePattern, timePattern, datePattern)
 }
 
-func (r *rangePatternRecord) addDatePatterns(format ecma402dtf.Formats, intervals map[string]map[string]string) {
+func (r *rangePatternRecord) addDatePatterns(format skeletonFormat, intervals map[string]map[string]string) {
 	patterns := intervals[format.Skeleton]
 	for field, key := range [...]string{"G", "y", "M", "d"} {
 		r.dateFields[field] = adjustedRangePattern(patterns[key], format)
 	}
 }
 
-func (r *rangePatternRecord) addTimePatterns(format ecma402dtf.Formats, intervals map[string]map[string]string) {
+func (r *rangePatternRecord) addTimePatterns(format skeletonFormat, intervals map[string]map[string]string) {
 	if format.DayPeriod != "" {
 		r.periodKind = rangePeriodFlexible
-	} else if hour12 := hourCycleImpliesHour12(HourCycle(format.HourCycle)); hour12 != nil && *hour12 {
+	} else if hour12 := hourCycleImpliesHour12(format.HourCycle); hour12 != nil && *hour12 {
 		r.periodKind = rangePeriodStandard
 	}
 	patterns := intervals[format.Skeleton]
@@ -182,13 +195,13 @@ func (r *rangePatternRecord) addTimePatterns(format ecma402dtf.Formats, interval
 	}
 }
 
-func adjustedRangePattern(pattern string, format ecma402dtf.Formats) intervalProgram {
+func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram {
 	if pattern == "" {
 		return nil
 	}
-	parsed := ecma402dtf.Parse(pattern, pattern, nil, "")
-	adjusted := ecma402dtf.AdjustFieldTypes(parsed, formatOptions(format))
-	adjusted = ecma402dtf.AdjustHourCycle(adjusted, format.HourCycle)
+	parsed := parseSkeleton(pattern, pattern, "")
+	adjusted := adjustFieldTypes(parsed, formatOptions(format))
+	adjusted = adjustHourCycle(adjusted, format.HourCycle)
 	return compileIntervalPattern(adjusted.Pattern)
 }
 
@@ -277,7 +290,7 @@ func timeRangeFieldEqual(field timeRangeField, periodKind rangePeriodKind, forma
 		fields := format.pattern.timeFormat
 		return fields.Second == "" && fields.FractionalSecondDigits == 0 || start.Second == end.Second
 	case timeRangeFractionalSecond:
-		digits := ecma402.ResolvedScalarValue(format.resolved.FractionalSecondDigits)
+		digits := format.resolved.FractionalSecondDigits
 		return digits == 0 || fractionalSecondValue(start.Nanosecond, digits) == fractionalSecondValue(end.Nanosecond, digits)
 	case timeRangeFieldCount:
 	}

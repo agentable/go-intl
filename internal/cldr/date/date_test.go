@@ -27,7 +27,6 @@ func TestNarrowIndexDoesNotDecodeMainBlobs(t *testing.T) {
 		return
 	}
 	probes := []testcontract.LoadProbe{
-		{Name: "data pool", Loaded: _data.Loaded},
 		{Name: "gregorian blob", Loaded: gregorianData.Loaded},
 		{Name: "day-period blob", Loaded: func() bool { return dayPeriodRules != nil }},
 	}

@@ -5,18 +5,15 @@ import (
 	"testing"
 
 	"github.com/agentable/go-intl/displaynames"
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/option"
 )
 
 func TestLanguageCompositionRetainsScriptAndRegion(t *testing.T) {
 	t.Parallel()
 	for _, tag := range []string{"en", "zh"} {
-		for _, display := range []string{"standard", "dialect"} {
-			t.Run(tag+"/"+display, func(t *testing.T) {
+		for _, display := range []displaynames.LanguageDisplay{displaynames.StandardLanguageDisplay, displaynames.DialectLanguageDisplay} {
+			t.Run(tag+"/"+string(display), func(t *testing.T) {
 				t.Parallel()
-				d, err := displaynames.New(locale.List{intltest.Locale(t, tag)}, displaynames.Options{Type: option.String("language"), LanguageDisplay: option.String(display)})
+				d, err := displaynames.New(tag, displaynames.Language, displaynames.Options{LanguageDisplay: display})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -58,7 +55,7 @@ func TestLanguageVariantsAndFallback(t *testing.T) {
 		{"sl-Latn-SI-rozaj", []string{"Resian", "Latin"}},
 		{"sl-rozaj-1994", []string{"Resian", "Standardized Resian orthography"}},
 	} {
-		d, err := displaynames.New(locale.List{intltest.Locale(t, "en")}, displaynames.Options{Type: option.String("language")})
+		d, err := displaynames.New("en", displaynames.Language, displaynames.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,8 +69,8 @@ func TestLanguageVariantsAndFallback(t *testing.T) {
 			}
 		}
 	}
-	for _, fallback := range []string{"code", "none"} {
-		d, err := displaynames.New(locale.List{intltest.Locale(t, "en")}, displaynames.Options{Type: option.String("language"), Fallback: option.String(fallback)})
+	for _, fallback := range []displaynames.Fallback{displaynames.CodeFallback, displaynames.NoneFallback} {
+		d, err := displaynames.New("en", displaynames.Language, displaynames.Options{Fallback: fallback})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,10 +78,10 @@ func TestLanguageVariantsAndFallback(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fallback == "none" && ok {
+		if fallback == displaynames.NoneFallback && ok {
 			t.Errorf("none returned %q", name)
 		}
-		if fallback == "code" && (!ok || !strings.Contains(name, "Qaaa")) {
+		if fallback == displaynames.CodeFallback && (!ok || !strings.Contains(name, "Qaaa")) {
 			t.Errorf("code returned %q,%v", name, ok)
 		}
 	}
@@ -92,15 +89,15 @@ func TestLanguageVariantsAndFallback(t *testing.T) {
 
 func TestUnknownLanguageComponentFallback(t *testing.T) {
 	t.Parallel()
-	for _, display := range []string{"standard", "dialect"} {
-		for _, fallback := range []string{"code", "none"} {
-			names, err := displaynames.New(intltest.LocaleList(t, "en"), displaynames.Options{Type: new("language"), LanguageDisplay: new(display), Fallback: new(fallback)})
+	for _, display := range []displaynames.LanguageDisplay{displaynames.StandardLanguageDisplay, displaynames.DialectLanguageDisplay} {
+		for _, fallback := range []displaynames.Fallback{displaynames.CodeFallback, displaynames.NoneFallback} {
+			names, err := displaynames.New("en", displaynames.Language, displaynames.Options{LanguageDisplay: display, Fallback: fallback})
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, tc := range []struct{ code, want string }{{"zz-US", "zz (United States)"}, {"qaa-Latn-US", "qaa (Latin, United States)"}, {"zz-rozaj", "zz (Resian)"}, {"zz", "zz"}} {
 				want, wantOK := tc.want, true
-				if fallback == "none" {
+				if fallback == displaynames.NoneFallback {
 					want, wantOK = "", false
 				}
 				got, ok, err := names.Of(tc.code)

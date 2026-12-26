@@ -14,6 +14,36 @@ type languageAliasRecord struct {
 	rule     *languageAlias
 }
 
+type languageAliasRange struct {
+	lang       string
+	start, end uint16
+}
+
+type aliasPair struct {
+	from, to string
+}
+
+func lookupAliasPair(table []aliasPair, key string) (string, bool) {
+	i, ok := slices.BinarySearchFunc(table, key, func(a aliasPair, target string) int {
+		return strings.Compare(a.from, target)
+	})
+	if !ok {
+		return "", false
+	}
+	return table[i].to, true
+}
+
+func languageAliasSlice(lang string) []languageAliasRecord {
+	i, ok := slices.BinarySearchFunc(languageAliasIndex[:], lang, func(r languageAliasRange, target string) int {
+		return strings.Compare(r.lang, target)
+	})
+	if !ok {
+		return nil
+	}
+	r := languageAliasIndex[i]
+	return languageAliasRecords[r.start:r.end]
+}
+
 type languageAlias struct {
 	from, to aliasSubtags
 	score    int
@@ -50,24 +80,13 @@ func (record *languageAliasRecord) compile() {
 	record.rule = &languageAlias{from: from, to: splitAlias(Tag(record.to)), score: score}
 }
 
-// Skip the wildcard group for ordinary IDs when every rule needs a variant.
-var wildcardAliasesNeedVariant = func() bool {
-	records := languageAliases["und"]
-	for i := range records {
-		if len(VariantSubtags(Tag(records[i].from))) == 0 {
-			return false
-		}
-	}
-	return true
-}()
-
 func bestLanguageAlias(lang, script, region string, variants []string) *languageAlias {
 	var best *languageAliasRecord
-	for _, group := range []string{lang, "und"} {
+	for _, group := range [...]string{lang, "und"} {
 		if group == "und" && len(variants) == 0 && wildcardAliasesNeedVariant {
 			break
 		}
-		records := languageAliases[group]
+		records := languageAliasSlice(group)
 		for i := range records {
 			record := &records[i]
 			record.once.Do(record.compile)
@@ -445,9 +464,15 @@ func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaxi
 		region = asciiUpper(parts[idx])
 		idx++
 	}
+	var varBuf [4]string
+	var prevVarBuf [4]string
 	var variants []string
 	if idx < len(parts) {
-		variants = make([]string, len(parts)-idx)
+		if len(parts)-idx <= len(varBuf) {
+			variants = varBuf[:len(parts)-idx]
+		} else {
+			variants = make([]string, len(parts)-idx)
+		}
 		for i := range variants {
 			variants[i] = asciiLower(parts[idx+i])
 		}
@@ -457,7 +482,12 @@ func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaxi
 		prevLang, prevScript, prevRegion := lang, script, region
 		var prevVariants []string
 		if len(variants) > 0 {
-			prevVariants = slices.Clone(variants)
+			if len(variants) <= len(prevVarBuf) {
+				prevVariants = prevVarBuf[:len(variants)]
+				copy(prevVariants, variants)
+			} else {
+				prevVariants = slices.Clone(variants)
+			}
 		}
 		if iter > 0 {
 			if seen == nil {
@@ -490,13 +520,13 @@ func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaxi
 				region = CanonicalRegion(lang, script, region, maximize)
 			}
 			if script != "" {
-				if alias, ok := scriptAlias[script]; ok {
+				if alias, ok := lookupAliasPair(scriptAlias[:], script); ok {
 					script = alias
 				}
 			}
 			if len(variants) > 0 {
 				for i, v := range variants {
-					if alias, ok := variantAlias[v]; ok {
+					if alias, ok := lookupAliasPair(variantAlias[:], v); ok {
 						variants[i] = alias
 					}
 				}
@@ -565,7 +595,7 @@ func joinLanguageID(lang, script, region string, variants []string) string {
 
 // CanonicalRegion retains unregistered, grammatical regions and resolves CLDR aliases.
 func CanonicalRegion(lang, script, region string, maximize SubtagMaximizer) string {
-	raw, ok := territoryAlias[region]
+	raw, ok := lookupAliasPair(territoryAlias[:], region)
 	if !ok {
 		return region
 	}

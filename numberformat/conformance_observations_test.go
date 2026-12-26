@@ -4,14 +4,11 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestNumberConformanceObservations(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runNumberConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	resolved := jsontext.Value(`{"locale":"en","numberingSystem":"latn","style":"decimal","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":3,"useGrouping":"auto","notation":"standard","signDisplay":"auto","roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}`)
@@ -60,7 +57,7 @@ func TestNumberConformanceObservations(t *testing.T) {
 			if f.Input == nil {
 				f.Input = jsontext.Value(`1`)
 			}
-			testcontract.AssertFixtureRunner(t, "numberformat", "TestNumberConformanceObservations", f, tc.failure)
+			testcontract.AssertFixture(t, "numberformat", f, runNumberConformanceFixture, tc.failure)
 		})
 	}
 }

@@ -75,7 +75,7 @@ func TestRunGeneratesLocalesAndLikelySubtags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read locale/data.go: %v", err)
 	}
-	if !containsAll(string(payload), "package cldrlocale", "//go:embed data.bin", "_data", "_localeBlob", "_maximizeBlob", "_directionBlob", "_numberingBlob") {
+	if !containsAll(string(payload), "package cldrlocale", "//go:embed data.bin", "_localeBlob", "_likelyBareTable", "_likelyCompoundTable", "_directionBlob", "_numberingBlob") {
 		t.Fatalf("locale/data.go missing expected embedded payload:\n%s", payload)
 	}
 	// The _data const is emitted in 64-byte chunks, so locale tags can straddle a
@@ -219,9 +219,9 @@ func containsAll(s string, needles ...string) bool {
 }
 
 var (
-	flateSlicePattern   = regexp.MustCompile(`flateblob\.New\(_payload\[(\d+):(\d+)\],\s*(\d+)\)`)
-	chunkedSlicePattern = regexp.MustCompile(`flateblob\.NewChunked\(_payload\[(\d+):(\d+)\]\)`)
-	rawSlicePattern     = regexp.MustCompile(`=\s*_payload\[(\d+):(\d+)\]`)
+	flateSlicePattern   = regexp.MustCompile(`flateblob\.Blob\{Data:\s*&_payload,\s*Start:\s*(\d+),\s*End:\s*(\d+),\s*RawLen:\s*(\d+)\}`)
+	chunkedSlicePattern = regexp.MustCompile(`flateblob\.Chunked\{Data:\s*&_payload,\s*Start:\s*(\d+),\s*End:\s*(\d+)\}`)
+	rawSlicePattern     = regexp.MustCompile(`codec\.Span\{Data:\s*&_payload,\s*Start:\s*(\d+),\s*End:\s*(\d+)\}`)
 )
 
 func readGeneratedStringTable(t *testing.T, dataGoPath string) string {

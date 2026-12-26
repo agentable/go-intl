@@ -1,8 +1,7 @@
 // Package datetimeformat implements the ECMA-402 Intl.DateTimeFormat constructor.
 //
-//	locales, _ := locale.ParseList("en-US")
-//	format, _ := datetimeformat.New(locales, datetimeformat.Options{})
-//	out, err := format.Format(time.Now())
+//	format, _ := datetimeformat.New("en-US", datetimeformat.Options{DateStyle: datetimeformat.LongStyle})
+//	out := format.Format(time.Now())
 //	_ = out
 //
 // See README.md for usage examples and SPECS/30-datetimeformat.md for the contract.

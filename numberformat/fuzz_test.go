@@ -9,13 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/internal/intltest"
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/pluralrules"
 )
 
-// This crosses the public numeric bridges, shared digit resolution, and both
-// partition sinks. Inputs are bounded without excluding Number special values.
 func FuzzNumberFormatPartition(f *testing.F) {
 	for _, value := range []float64{0, math.Copysign(0, -1), 1.005, -1.005, 999.995, 9007199254740992, math.NaN(), math.Inf(1), math.Inf(-1), 1e100} {
 		for scenario := range uint8(6) {
@@ -27,33 +25,32 @@ func FuzzNumberFormatPartition(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, a, b uint64, scenario, bridges, language, precision, rounding uint8) {
 		tag := []string{"en", "ru", "ar", "zh", "fr"}[int(language)%5]
-		locales := intltest.LocaleList(t, tag)
 		digits := int(precision % 7)
-		modes := []string{"ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven", "invalid"}
+		modes := []RoundingMode{"ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven", "invalid"}
 		mode := modes[int(rounding)%len(modes)]
-		opts := Options{MaximumFractionDigits: new(digits), RoundingMode: new(mode)}
+		opts := Options{MaximumFractionDigits: new(digits), RoundingMode: mode}
 		switch scenario % 6 {
 		case 1:
-			opts.Style, opts.Currency = new("currency"), new("USD")
+			opts.Style, opts.Currency = CurrencyStyle, "USD"
 		case 2:
-			opts.Style, opts.Unit, opts.UnitDisplay = new("unit"), new("meter-per-second"), new("long")
+			opts.Style, opts.Unit, opts.UnitDisplay = UnitStyle, "meter-per-second", LongUnitDisplay
 		case 3:
-			opts.Notation = new("compact")
+			opts.Notation = CompactNotation
 		case 4:
-			opts.Notation = new("scientific")
+			opts.Notation = ScientificNotation
 		case 5:
-			opts.NumberingSystem = new("arab")
+			opts.NumberingSystem = "arab"
 		}
 		if precision&8 != 0 {
 			opts.MinimumFractionDigits = new(digits)
-			opts.RoundingIncrement = new([]int{1, 5, 25}[int(precision>>4)%3])
+			opts.RoundingIncrement = []int{1, 5, 25}[int(precision>>4)%3]
 		} else if precision&16 != 0 {
-			opts.MaximumSignificantDigits = new(3)
-			opts.RoundingPriority = new([]string{"auto", "morePrecision", "lessPrecision"}[int(precision>>5)%3])
+			opts.MaximumSignificantDigits = 3
+			opts.RoundingPriority = []RoundingPriority{AutoRoundingPriority, MorePrecisionRoundingPriority, LessPrecisionRoundingPriority}[int(precision>>5)%3]
 		}
-		format, err := New(locales, opts)
+		format, err := New(tag, opts)
 		if mode == "invalid" {
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
+			if !errors.Is(err, intl.ErrInvalidOption) {
 				t.Fatalf("invalid mode error = %v", err)
 			}
 			return
@@ -61,7 +58,7 @@ func FuzzNumberFormatPartition(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(format.ResolvedOptions().RoundingMode) != mode {
+		if format.ResolvedOptions().RoundingMode != mode {
 			t.Fatal("rounding mode did not reach resolved options")
 		}
 		input, nanA := fuzzNumberValue(t, a, bridges%5, precision)
@@ -73,20 +70,19 @@ func FuzzNumberFormatPartition(f *testing.F) {
 		if got := format.Format(input); got != joined.String() {
 			t.Fatalf("text %q != parts %q", got, joined.String())
 		}
-		// Exact integer bridges must agree without passing through binary64.
 		if bridges%5 == 1 {
-			exact, err := ParseValue(strconv.FormatInt(int64(a), 10))
+			exact, err := pubdecimal.Parse(strconv.FormatInt(int64(a), 10))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if format.Format(input) != format.Format(BigInt(big.NewInt(int64(a)))) || format.Format(input) != format.Format(exact) {
+			if format.Format(input) != format.Format(pubdecimal.BigInt(big.NewInt(int64(a)))) || format.Format(input) != format.Format(exact) {
 				t.Fatal("exact integer bridges disagree")
 			}
 		}
 		text, err := format.FormatRange(input, endpoint)
 		parts, partsErr := format.FormatRangeToParts(input, endpoint)
 		if nanA || nanB {
-			if !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(partsErr, intlerr.ErrInvalidValue) {
+			if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(partsErr, intl.ErrInvalidValue) {
 				t.Fatalf("NaN range errors = %v, %v", err, partsErr)
 			}
 		} else {
@@ -95,7 +91,7 @@ func FuzzNumberFormatPartition(f *testing.F) {
 			}
 			joined.Reset()
 			for _, part := range parts {
-				if part.Source != SourceStartRange && part.Source != SourceEndRange && part.Source != SourceShared {
+				if part.Source != intl.StartRange && part.Source != intl.EndRange && part.Source != intl.Shared {
 					t.Fatalf("invalid source %q", part.Source)
 				}
 				joined.WriteString(part.Value)
@@ -104,28 +100,28 @@ func FuzzNumberFormatPartition(f *testing.F) {
 				t.Fatalf("range %q != parts %q", text, joined.String())
 			}
 		}
-		rules, err := pluralrules.New(locales, pluralrules.Options{MaximumFractionDigits: new(digits), RoundingMode: new(mode)})
+		rules, err := pluralrules.New(tag, pluralrules.Options{MaximumFractionDigits: new(digits), RoundingMode: pluralrules.RoundingMode(mode)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		category := rules.Select(pluralrules.Float(math.Float64frombits(a)))
+		category := rules.SelectFloat(math.Float64frombits(a))
 		if !slices.Contains(rules.ResolvedOptions().PluralCategories, category) {
 			t.Fatalf("category %v outside resolved set", category)
 		}
 	})
 }
 
-func fuzzNumberValue(t *testing.T, bits uint64, bridge, scale uint8) (Value, bool) {
+func fuzzNumberValue(t *testing.T, bits uint64, bridge, scale uint8) (pubdecimal.Value, bool) {
 	t.Helper()
 	switch bridge {
 	case 1:
-		return Int(int64(bits)), false
+		return pubdecimal.Int(int64(bits)), false
 	case 2:
-		return Uint(bits), false
+		return pubdecimal.Uint(bits), false
 	case 3:
-		return BigInt(new(big.Int).Lsh(new(big.Int).SetUint64(bits), uint(scale%128))), false
+		return pubdecimal.BigInt(new(big.Int).Lsh(new(big.Int).SetUint64(bits), uint(scale%128))), false
 	case 4:
-		v, err := ParseValue(strconv.FormatInt(int64(bits), 10) + "e-" + strconv.Itoa(int(scale%10)))
+		v, err := pubdecimal.Parse(strconv.FormatInt(int64(bits), 10) + "e-" + strconv.Itoa(int(scale%10)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,12 +131,10 @@ func fuzzNumberValue(t *testing.T, bits uint64, bridge, scale uint8) (Value, boo
 		if !math.IsNaN(value) && !math.IsInf(value, 0) && math.Abs(value) > 1e100 {
 			value = math.Copysign(1e100, value)
 		}
-		return Float(value), math.IsNaN(value)
+		return pubdecimal.Float(value), math.IsNaN(value)
 	}
 }
 
-// The independent rational oracle catches shared rendering/rounding mistakes
-// that a string-versus-parts comparison alone cannot detect.
 func FuzzNumberFormatRationalRounding(f *testing.F) {
 	for _, n := range []int64{0, 5, -5, 15, -15, 1005, -1005, 999995, 9007199254740993} {
 		for mode := range uint8(3) {
@@ -150,16 +144,16 @@ func FuzzNumberFormatRationalRounding(f *testing.F) {
 	f.Fuzz(func(t *testing.T, n int64, scale, digits, step, mode uint8) {
 		power, fraction := int(scale%10), int(digits%4)
 		increment := []int64{1, 5, 25}[step%3]
-		rounding := []string{"halfExpand", "halfEven", "trunc"}[mode%3]
+		rounding := []RoundingMode{HalfExpandRoundingMode, HalfEvenRoundingMode, TruncRoundingMode}[mode%3]
 		denominator := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(power)), nil)
 		rat := new(big.Rat).SetFrac(big.NewInt(n), denominator)
-		input, err := ParseValue(strconv.FormatInt(n, 10) + "e-" + strconv.Itoa(power))
+		input, err := pubdecimal.Parse(strconv.FormatInt(n, 10) + "e-" + strconv.Itoa(power))
 		if err != nil {
 			t.Fatal(err)
 		}
-		format, err := New(intltest.LocaleList(t, "en"), Options{
-			UseGrouping: new("false"), MinimumFractionDigits: new(fraction), MaximumFractionDigits: new(fraction),
-			RoundingIncrement: new(int(increment)), RoundingMode: new(rounding),
+		format, err := New("en", Options{
+			UseGrouping: UseGroupingFalse, MinimumFractionDigits: new(fraction), MaximumFractionDigits: new(fraction),
+			RoundingIncrement: int(increment), RoundingMode: rounding,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -169,7 +163,7 @@ func FuzzNumberFormatRationalRounding(f *testing.F) {
 		quotient, remainder := new(big.Int), new(big.Int)
 		quotient.QuoRem(units.Num(), units.Denom(), remainder)
 		cmp := new(big.Int).Lsh(remainder, 1).Cmp(units.Denom())
-		if rounding != "trunc" && (cmp > 0 || cmp == 0 && (rounding == "halfExpand" || quotient.Bit(0) == 1)) {
+		if rounding != TruncRoundingMode && (cmp > 0 || cmp == 0 && (rounding == HalfExpandRoundingMode || quotient.Bit(0) == 1)) {
 			quotient.Add(quotient, big.NewInt(1))
 		}
 		want := new(big.Rat).Mul(new(big.Rat).SetInt(quotient), unit).FloatString(fraction)

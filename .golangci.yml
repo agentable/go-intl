@@ -3,7 +3,7 @@ version: "2"
 run:
   timeout: 30m
   concurrency: 1
-  go: "1.27.4"
+  go: "1.27.5"
 
 linters:
   default: standard
@@ -67,7 +67,7 @@ linters:
           - bodyclose
           - errname
           - revive
-      - path: ^(internal/intltest|tools/conformance|tools/sizecheck)/
+      - path: ^(internal/intltest|internal/conformance|tools/sizecheck|tools/gen-cldr)/
         text: G304
         linters:
           - gosec
@@ -75,12 +75,9 @@ linters:
         text: G204
         linters:
           - gosec
-      # Domain decode.go layers narrow uvarint streams back into the bounded
-      # types the generator wrote (locale handles into uint16, durations and
-      # rounding magnitudes into int). The codec trust contract guarantees these
-      # values fit by construction and the round-trip gate proves it, so the
-      # G115 overflow conversions here are safe by design.
-      - path: ^internal/cldr/[^/]+/decode\.go$
+      # Domain decode.go and gen-cldr/codegen encode/decode bounded CLDR
+      # handles, offsets, and counts verified by the full round-trip gate.
+      - path: ^(internal/cldr/[^/]+/decode\.go|tools/gen-cldr/codegen/.+\.go)$
         text: G115
         linters:
           - gosec

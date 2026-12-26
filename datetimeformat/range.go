@@ -5,7 +5,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/agentable/go-intl/internal/ecma402"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/pattern"
 )
 
 func (f *DateTimeFormat) ensureRangeRecord() *rangePatternRecord {
@@ -32,49 +33,43 @@ func (f *DateTimeFormat) ensureRangeRecord() *rangePatternRecord {
 	return &f.rangeRecord
 }
 
-func (f *DateTimeFormat) FormatRange(start, end time.Time) (string, error) {
-	start, err := normalizeInstant(start, "start")
-	if err != nil {
-		return "", err
-	}
-	end, err = normalizeInstant(end, "end")
-	if err != nil {
-		return "", err
-	}
-	r := f.selectRange(start, end)
-	var scratch [64]byte
-	return string(f.appendRange(scratch[:0], r)), nil
+// AppendFormatRange appends the formatted date/time interval for start..end to dst.
+func (f *DateTimeFormat) AppendFormatRange(dst []byte, start, end time.Time) []byte {
+	start = normalizeInstant(start)
+	end = normalizeInstant(end)
+	return f.appendRange(dst, f.selectRange(start, end))
 }
 
-func (f *DateTimeFormat) FormatRangeToParts(start, end time.Time) ([]RangePart, error) {
-	start, err := normalizeInstant(start, "start")
-	if err != nil {
-		return nil, err
-	}
-	end, err = normalizeInstant(end, "end")
-	if err != nil {
-		return nil, err
-	}
-	return f.formatRangeParts(f.selectRange(start, end)), nil
+// FormatRange formats a date/time interval for start..end.
+func (f *DateTimeFormat) FormatRange(start, end time.Time) string {
+	var scratch [64]byte
+	return string(f.AppendFormatRange(scratch[:0], start, end))
+}
+
+// FormatRangeToParts formats a date/time interval into typed range parts.
+func (f *DateTimeFormat) FormatRangeToParts(start, end time.Time) []RangePart {
+	start = normalizeInstant(start)
+	end = normalizeInstant(end)
+	return f.formatRangeParts(f.selectRange(start, end))
 }
 
 func (f *DateTimeFormat) formatRangeParts(r normalizedRange) []RangePart {
-	pattern := &f.pattern
+	pat := &f.pattern
 	if r.relation.equal {
-		return rangeParts(pattern.parts(f, r.startLocal), SourceShared)
+		return rangeParts(pat.parts(f, r.startLocal), intl.Shared)
 	}
 	if program := r.relation.program; program != nil {
-		if pattern.kind == patternDateTime {
-			dateParts := rangeParts(pattern.dateProgram.parts(f, r.startLocal), SourceShared)
+		if pat.kind == patternDateTime {
+			dateParts := rangeParts(pat.dateProgram.parts(f, r.startLocal), intl.Shared)
 			timeParts := program.parts(f, r.startLocal, r.endLocal)
-			return interpolateRangeParts(pattern.dateTimeProgram, dateParts, timeParts)
+			return interpolateRangeParts(pat.dateTimeProgram, dateParts, timeParts)
 		}
 		return program.parts(f, r.startLocal, r.endLocal)
 	}
 	if program := r.relation.fallbackProgram; program != nil {
 		return f.fallbackRangeParts(program.parts(f, r.startLocal), program.parts(f, r.endLocal))
 	}
-	return f.fallbackRangeParts(pattern.parts(f, r.startLocal), pattern.parts(f, r.endLocal))
+	return f.fallbackRangeParts(pat.parts(f, r.startLocal), pat.parts(f, r.endLocal))
 }
 
 func (f *DateTimeFormat) appendRange(dst []byte, r normalizedRange) []byte {
@@ -169,7 +164,7 @@ func (p intervalProgram) appendTo(f *DateTimeFormat, dst []byte, start, end loca
 
 type intervalStep struct {
 	token    patternToken
-	source   RangeSource
+	source   intl.RangeSource
 	endpoint intervalEndpoint
 }
 
@@ -202,7 +197,7 @@ func compileIntervalPattern(pattern string) intervalProgram {
 		}
 	}
 	var seen [128]uint8
-	previousSource := SourceShared
+	previousSource := intl.Shared
 	previousOK := false
 	for i := range steps {
 		token := steps[i].token
@@ -217,7 +212,7 @@ func compileIntervalPattern(pattern string) intervalProgram {
 			source := intervalOccurrenceSource(count, occ)
 			steps[i].source = source
 			steps[i].endpoint = intervalStart
-			if source == SourceEndRange {
+			if source == intl.EndRange {
 				steps[i].endpoint = intervalEnd
 			}
 			previousSource, previousOK = source, true
@@ -230,7 +225,7 @@ func compileIntervalPattern(pattern string) intervalProgram {
 	return steps
 }
 
-func nextIntervalFieldSource(steps []intervalStep, counts, seen *[128]uint8) (RangeSource, bool) {
+func nextIntervalFieldSource(steps []intervalStep, counts, seen *[128]uint8) (intl.RangeSource, bool) {
 	for _, step := range steps {
 		token := step.token
 		if token.field == 0 {
@@ -245,28 +240,28 @@ func nextIntervalFieldSource(steps []intervalStep, counts, seen *[128]uint8) (Ra
 	return "", false
 }
 
-func intervalOccurrenceSource(count, occurrence int) RangeSource {
+func intervalOccurrenceSource(count, occurrence int) intl.RangeSource {
 	if count <= 1 {
-		return SourceShared
+		return intl.Shared
 	}
 	if occurrence == 1 {
-		return SourceStartRange
+		return intl.StartRange
 	}
-	return SourceEndRange
+	return intl.EndRange
 }
 
-func surroundingIntervalSource(previous RangeSource, previousOK bool, next RangeSource, nextOK bool) RangeSource {
+func surroundingIntervalSource(previous intl.RangeSource, previousOK bool, next intl.RangeSource, nextOK bool) intl.RangeSource {
 	switch {
 	case previousOK && nextOK && previous == next:
 		return previous
 	case previousOK && nextOK:
-		return SourceShared
+		return intl.Shared
 	case previousOK:
 		return previous
 	case nextOK:
 		return next
 	default:
-		return SourceShared
+		return intl.Shared
 	}
 }
 
@@ -287,7 +282,7 @@ func intervalFieldKey(field rune) rune {
 	}
 }
 
-func appendRangeLiteralPart(parts []RangePart, value string, source RangeSource) []RangePart {
+func appendRangeLiteralPart(parts []RangePart, value string, source intl.RangeSource) []RangePart {
 	if value == "" {
 		return parts
 	}
@@ -330,18 +325,18 @@ func compileRangeFallbackProgram(text string) rangeFallbackProgram {
 	if text == "" {
 		text = defaultIntervalFallback
 	}
-	patternParts, err := ecma402.PartitionPattern(text)
+	patternParts, err := pattern.Partition(text)
 	if err != nil {
 		return rangeFallbackProgram{{kind: rangeFallbackLiteral, literal: text}}
 	}
 	program := make(rangeFallbackProgram, 0, len(patternParts))
 	for _, part := range patternParts {
 		switch part.Type {
-		case ecma402.PatternPartPlaceholder0:
+		case "0":
 			program = append(program, rangeFallbackStep{kind: rangeFallbackStart})
-		case ecma402.PatternPartPlaceholder1:
+		case "1":
 			program = append(program, rangeFallbackStep{kind: rangeFallbackEnd})
-		case ecma402.PatternPartLiteral:
+		case pattern.Literal:
 			program = append(program, rangeFallbackStep{kind: rangeFallbackLiteral, literal: part.Value})
 		default:
 			program = append(program, rangeFallbackStep{kind: rangeFallbackLiteral, literal: "{" + part.Type + "}"})
@@ -359,11 +354,11 @@ func (p rangeFallbackProgram) parts(start, end []Part) []RangePart {
 	for _, step := range p {
 		switch step.kind {
 		case rangeFallbackStart:
-			parts = append(parts, rangeParts(start, SourceStartRange)...)
+			parts = append(parts, rangeParts(start, intl.StartRange)...)
 		case rangeFallbackEnd:
-			parts = append(parts, rangeParts(end, SourceEndRange)...)
+			parts = append(parts, rangeParts(end, intl.EndRange)...)
 		case rangeFallbackLiteral:
-			parts = appendRangeLiteralPart(parts, step.literal, SourceShared)
+			parts = appendRangeLiteralPart(parts, step.literal, intl.Shared)
 		}
 	}
 	return parts
@@ -383,7 +378,7 @@ func (p rangeFallbackProgram) appendTo(dst, start, end []byte) []byte {
 	return dst
 }
 
-func rangeParts(parts []Part, source RangeSource) []RangePart {
+func rangeParts(parts []Part, source intl.RangeSource) []RangePart {
 	out := make([]RangePart, len(parts))
 	for i, part := range parts {
 		out[i] = RangePart{Type: part.Type, Value: part.Value, Source: source}

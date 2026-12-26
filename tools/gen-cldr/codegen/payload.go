@@ -35,21 +35,20 @@ func compressFlate(raw []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ...payloadBlob) (payloadOutput, error) {
-	all := make([]payloadBlob, 0, 1+len(blobs))
-	if table != nil {
-		all = append(all, payloadBlob{name: "_data", bytes: table.Bytes(), flate: dataFlate})
-	}
-	all = append(all, blobs...)
-
+// renderPayloadFiles emits a zero-init() data.go and binary data.bin.
+// Every blob descriptor uses static struct literals with &_payload and integer
+// bounds so the linker resolves all descriptors at link time with zero init().
+func renderPayloadFiles(pkg string, blobs ...payloadBlob) (payloadOutput, error) {
 	var bin bytes.Buffer
 	bin.WriteString(binaryPayloadMagic)
 
-	usesCodec := false
-	for _, blob := range all {
+	usesFlate := false
+	usesSpan := false
+	for _, blob := range blobs {
 		if blob.flate || blob.chunked {
-			usesCodec = true
-			break
+			usesFlate = true
+		} else {
+			usesSpan = true
 		}
 	}
 
@@ -57,18 +56,21 @@ func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ..
 	b.WriteString("package ")
 	b.WriteString(pkg)
 	b.WriteString("\n\nimport (\n\t_ \"embed\"\n")
-	if usesCodec {
+	if usesSpan {
+		b.WriteString("\n\t\"github.com/agentable/go-intl/internal/cldr/codec\"\n")
+	}
+	if usesFlate {
 		b.WriteString("\n\t\"github.com/agentable/go-intl/internal/cldr/codec/flateblob\"\n")
 	}
 	b.WriteString(")\n\n//go:embed data.bin\nvar _payload string\n\nvar (\n")
 
-	for _, blob := range all {
+	for _, blob := range blobs {
 		start := bin.Len()
 		switch {
 		case blob.chunked:
 			bin.Write(blob.bytes)
 			end := bin.Len()
-			fmt.Fprintf(&b, "\t%s = flateblob.NewChunked(_payload[%d:%d])\n", blob.name, start, end)
+			fmt.Fprintf(&b, "\t%s = flateblob.Chunked{Data: &_payload, Start: %d, End: %d}\n", blob.name, start, end)
 		case blob.flate:
 			compressed, err := compressFlate(blob.bytes)
 			if err != nil {
@@ -76,11 +78,11 @@ func renderPayloadFiles(pkg string, table *StringTable, dataFlate bool, blobs ..
 			}
 			bin.Write(compressed)
 			end := bin.Len()
-			fmt.Fprintf(&b, "\t%s = flateblob.New(_payload[%d:%d], %d)\n", blob.name, start, end, len(blob.bytes))
+			fmt.Fprintf(&b, "\t%s = flateblob.Blob{Data: &_payload, Start: %d, End: %d, RawLen: %d}\n", blob.name, start, end, len(blob.bytes))
 		default:
 			bin.Write(blob.bytes)
 			end := bin.Len()
-			fmt.Fprintf(&b, "\t%s = _payload[%d:%d]\n", blob.name, start, end)
+			fmt.Fprintf(&b, "\t%s = codec.Span{Data: &_payload, Start: %d, End: %d}\n", blob.name, start, end)
 		}
 	}
 	b.WriteString(")\n")

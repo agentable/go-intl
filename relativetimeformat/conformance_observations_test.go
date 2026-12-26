@@ -4,14 +4,11 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestRelativeConformanceObservations(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runRelativeConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	parts := []conformance.Part{
@@ -67,7 +64,7 @@ func TestRelativeConformanceObservations(t *testing.T) {
 			if f.Input == nil {
 				f.Input = jsontext.Value(`{"value":1,"unit":"day"}`)
 			}
-			testcontract.AssertFixtureRunner(t, "relativetimeformat", "TestRelativeConformanceObservations", f, tc.failure)
+			testcontract.AssertFixture(t, "relativetimeformat", f, runRelativeConformanceFixture, tc.failure)
 		})
 	}
 }

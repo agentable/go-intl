@@ -1,26 +1,23 @@
 package ecma402
 
-import "github.com/agentable/go-intl/internal/localematcher"
-
-const (
-	localeMatcherOptionName = "localeMatcher"
-	localeMatcherLookup     = "lookup"
-	localeMatcherBestFit    = "best fit"
+import (
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/localematcher"
 )
 
-// LocaleMatcherOptionInput returns the localeMatcher rule after a typed Go
-// options bag has preserved whether the caller supplied the option.
-func LocaleMatcherOptionInput(value string, present bool) StringOption {
-	return OptionalStringOptionInput(localeMatcherOptionName, value, present, localeMatcherLookup, localeMatcherBestFit)
+var localeMatcherValues = [...]string{string(intl.Lookup), string(intl.BestFit)}
+
+// ValidateLocaleMatcher validates an [intl.LocaleMatcher] option (empty means default best fit).
+func ValidateLocaleMatcher(owner, loc string, matcher intl.LocaleMatcher) error {
+	return ValidateStringOption(owner, loc, "localeMatcher", string(matcher), false, localeMatcherValues[:])
 }
 
-// LocaleMatcherAlgorithm maps an ECMA-402 localeMatcher option value to the
-// internal matcher algorithm.
-func LocaleMatcherAlgorithm(value string) (localematcher.Algorithm, bool) {
+// LocaleMatcherAlgorithm maps an [intl.LocaleMatcher] to the internal matcher algorithm.
+func LocaleMatcherAlgorithm(value intl.LocaleMatcher) (localematcher.Algorithm, bool) {
 	switch value {
-	case "", localeMatcherBestFit:
+	case "", intl.BestFit:
 		return localematcher.AlgorithmBestFit, true
-	case localeMatcherLookup:
+	case intl.Lookup:
 		return localematcher.AlgorithmLookup, true
 	default:
 		return 0, false

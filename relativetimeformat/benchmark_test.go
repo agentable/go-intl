@@ -11,7 +11,7 @@ func BenchmarkRelativeTimeFormat_New(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en-US")}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := New(locales, Options{}); err != nil {
+		if _, err := NewForLocales(locales, Options{}); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -19,34 +19,32 @@ func BenchmarkRelativeTimeFormat_New(b *testing.B) {
 
 func BenchmarkRelativeTimeFormat_Long_Cached(b *testing.B) {
 	format := benchmarkRelativeTimeFormat(b, Options{})
-	value := Int(-3)
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := format.Format(value, Day); err != nil {
+		if _, err := format.Format(-3, Day); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
 func BenchmarkRelativeTimeFormat_NumericAuto_Cached(b *testing.B) {
-	format := benchmarkRelativeTimeFormat(b, Options{Numeric: stringPtr(NumericAuto)})
-	value := Int(-1)
+	format := benchmarkRelativeTimeFormat(b, Options{Numeric: NumericAuto})
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := format.Format(value, Day); err != nil {
+		if _, err := format.Format(-1, Day); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
 func BenchmarkRelativeTimeFormat_NumericAutoMiss_Cached(b *testing.B) {
-	format := benchmarkRelativeTimeFormat(b, Options{Numeric: stringPtr(NumericAuto), NumberingSystem: new("arab")})
+	format := benchmarkRelativeTimeFormat(b, Options{Numeric: NumericAuto, NumberingSystem: "arab"})
 	b.Run("text", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			if _, err := format.Format(Float(-1234.5), Day); err != nil {
+			if _, err := format.Format(-1234.5, Day); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -54,7 +52,7 @@ func BenchmarkRelativeTimeFormat_NumericAutoMiss_Cached(b *testing.B) {
 	b.Run("parts", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			if _, err := format.FormatToParts(Float(-1234.5), Day); err != nil {
+			if _, err := format.FormatToParts(-1234.5, Day); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -64,7 +62,7 @@ func BenchmarkRelativeTimeFormat_NumericAutoMiss_Cached(b *testing.B) {
 func benchmarkRelativeTimeFormat(b *testing.B, opts Options) *RelativeTimeFormat {
 	b.Helper()
 
-	format, err := New(locale.List{intltest.Locale(b, "en-US")}, opts)
+	format, err := New("en-US", opts)
 	if err != nil {
 		b.Fatal(err)
 	}

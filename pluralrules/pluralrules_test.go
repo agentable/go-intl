@@ -7,14 +7,13 @@ import (
 	"sync"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
-	"github.com/agentable/go-intl/internal/intlerr"
 	pluralop "github.com/agentable/go-intl/internal/plural"
 
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/locale"
 )
 
 func TestCategoryMatchesInternalOrder(t *testing.T) {
@@ -48,7 +47,7 @@ func TestCategoryMatchesInternalOrder(t *testing.T) {
 func TestPluralRulesSelectCardinal(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +62,7 @@ func TestPluralRulesSelectCardinal(t *testing.T) {
 		{-2, Other},
 	}
 	for _, tc := range tests {
-		if got := rules.Select(Int(int64(tc.in))); got != tc.want {
+		if got := rules.SelectInt(int64(tc.in)); got != tc.want {
 			t.Fatalf("SelectInt(%v) = %s, want %s", tc.in, got, tc.want)
 		}
 	}
@@ -82,13 +81,13 @@ func TestPluralRulesIntegerRanges(t *testing.T) {
 		{"ar", Options{}, 103.5, Other},
 		{"ar", Options{MinimumFractionDigits: new(1)}, 3, Few},
 		{"ar", Options{MaximumFractionDigits: new(0)}, 3.5, Few},
-		{"ne", Options{Type: stringPtr(Ordinal)}, 1.5, Other},
+		{"ne", Options{Type: Ordinal}, 1.5, Other},
 	} {
-		rules, err := New(intltest.LocaleList(t, tc.tag), tc.opts)
+		rules, err := New(tc.tag, tc.opts)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := rules.Select(Float(tc.in)); got != tc.want {
+		if got := rules.SelectFloat(tc.in); got != tc.want {
 			t.Errorf("%s Select(%g) = %s, want %s", tc.tag, tc.in, got, tc.want)
 		}
 	}
@@ -97,7 +96,7 @@ func TestPluralRulesIntegerRanges(t *testing.T) {
 func TestPluralRulesSelectOrdinal(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{Type: stringPtr(Ordinal)})
+	rules, err := New("en", Options{Type: Ordinal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +112,7 @@ func TestPluralRulesSelectOrdinal(t *testing.T) {
 		{21, One},
 	}
 	for _, tc := range tests {
-		if got := rules.Select(Int(int64(tc.in))); got != tc.want {
+		if got := rules.SelectInt(int64(tc.in)); got != tc.want {
 			t.Fatalf("SelectInt(%v) = %s, want %s", tc.in, got, tc.want)
 		}
 	}
@@ -122,7 +121,7 @@ func TestPluralRulesSelectOrdinal(t *testing.T) {
 func TestPluralRulesSelectUsesExactLargeOperands(t *testing.T) {
 	t.Parallel()
 
-	ordinal, err := New(locale.List{intltest.Locale(t, "en")}, Options{Type: stringPtr(Ordinal)})
+	ordinal, err := New("en", Options{Type: Ordinal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +141,7 @@ func TestPluralRulesSelectUsesExactLargeOperands(t *testing.T) {
 		}
 	}
 
-	cardinal, err := New(locale.List{intltest.Locale(t, "fr")}, Options{})
+	cardinal, err := New("fr", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +158,7 @@ func TestPluralRulesSelectUsesExactLargeOperands(t *testing.T) {
 func TestPluralRulesDecimalInputUsesMathematicalValue(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +177,7 @@ func TestPluralRulesDecimalInputUsesMathematicalValue(t *testing.T) {
 			t.Parallel()
 			got := rules.Select(decimalValue(tc.input))
 			if got != tc.want {
-				t.Errorf("Select(ParseValue(%q)) = %s, want %s", tc.input, got, tc.want)
+				t.Errorf("Select(Parse(%q)) = %s, want %s", tc.input, got, tc.want)
 			}
 		})
 	}
@@ -187,27 +186,27 @@ func TestPluralRulesDecimalInputUsesMathematicalValue(t *testing.T) {
 func TestPluralRulesRoundingPreservesArbitraryPrecisionDecimal(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "ru")}, Options{
+	rules, err := New("ru", Options{
 		MaximumFractionDigits: new(0),
-		RoundingMode:          stringPtr(TruncRoundingMode),
+		RoundingMode:          TruncRoundingMode,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	inputText := "1" + strings.Repeat("0", 98) + "1.5"
-	input, err := ParseValue(inputText)
+	input, err := pubdecimal.Parse(inputText)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := rules.Select(input); got != One {
-		t.Fatalf("Select(ParseValue(%q)) = %s, want %s", inputText, got, One)
+		t.Fatalf("Select(Parse(%q)) = %s, want %s", inputText, got, One)
 	}
 }
 
 func TestPluralRulesNotationAffectsOperands(t *testing.T) {
 	t.Parallel()
 
-	standard, err := New(locale.List{intltest.Locale(t, "ca")}, Options{})
+	standard, err := New("ca", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +214,8 @@ func TestPluralRulesNotationAffectsOperands(t *testing.T) {
 	if got != Other {
 		t.Fatalf("standard SelectDecimal(12345678) = %s, want %s", got, Other)
 	}
-	if got := standard.Select(Int(12345678)); got != Other {
-		t.Fatalf("standard SelectInt64(12345678) = %s, want %s", got, Other)
+	if got := standard.SelectInt(12345678); got != Other {
+		t.Fatalf("standard SelectInt(12345678) = %s, want %s", got, Other)
 	}
 
 	for _, notation := range []Notation{ScientificNotation, EngineeringNotation} {
@@ -238,17 +237,17 @@ func TestPluralRulesNotationAffectsOperands(t *testing.T) {
 		} {
 			t.Run(string(notation)+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				rules, err := New(intltest.LocaleList(t, tc.loc), Options{
-					Notation:              stringPtr(notation),
+				rules, err := New(tc.loc, Options{
+					Notation:              notation,
 					MinimumFractionDigits: new(tc.min),
 					MaximumFractionDigits: new(tc.max),
 				})
 				if err != nil {
 					t.Fatal(err)
 				}
-				values := []Value{Float(tc.value), decimalValue(tc.text)}
+				values := []pubdecimal.Value{pubdecimal.Float(tc.value), decimalValue(tc.text)}
 				if math.Trunc(tc.value) == tc.value {
-					values = append(values, Int(int64(tc.value)))
+					values = append(values, pubdecimal.Int(int64(tc.value)))
 				}
 				for i, value := range values {
 					if got := rules.Select(value); got != tc.want {
@@ -322,30 +321,30 @@ func TestResolveDecimalUsesExplicitConstructorState(t *testing.T) {
 func TestPluralRulesUnsignedTypedBridges(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if got := rules.Select(Uint(uint64(1))); got != One {
-		t.Fatalf("SelectUint(1) = %s, want %s", got, One)
+	if got := rules.Select(pubdecimal.Uint(1)); got != One {
+		t.Fatalf("Select(Uint(1)) = %s, want %s", got, One)
 	}
-	if got := rules.Select(Uint(2)); got != Other {
-		t.Fatalf("SelectUint64(2) = %s, want %s", got, Other)
+	if got := rules.Select(pubdecimal.Uint(2)); got != Other {
+		t.Fatalf("Select(Uint(2)) = %s, want %s", got, Other)
 	}
-	ordinal, err := New(locale.List{intltest.Locale(t, "en")}, Options{Type: stringPtr(Ordinal)})
+	ordinal, err := New("en", Options{Type: Ordinal})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ordinal.Select(Uint(10000000000001)); got != One {
-		t.Fatalf("ordinal SelectUint64(10000000000001) = %s, want %s", got, One)
+	if got := ordinal.Select(pubdecimal.Uint(10000000000001)); got != One {
+		t.Fatalf("ordinal Select(Uint(10000000000001)) = %s, want %s", got, One)
 	}
 }
 
 func TestPluralRulesSelectNonFiniteReturnsOther(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,9 +359,9 @@ func TestPluralRulesSelectNonFiniteReturnsOther(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := rules.Select(Float(tc.value))
+			got := rules.SelectFloat(tc.value)
 			if got != Other {
-				t.Fatalf("Select(Float(%v)) = %s, want %s", tc.value, got, Other)
+				t.Fatalf("SelectFloat(%v) = %s, want %s", tc.value, got, Other)
 			}
 		})
 	}
@@ -371,7 +370,7 @@ func TestPluralRulesSelectNonFiniteReturnsOther(t *testing.T) {
 func TestPluralRulesDecimalAcceptsNonFinite(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,13 +378,13 @@ func TestPluralRulesDecimalAcceptsNonFinite(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			t.Parallel()
 
-			input, err := ParseValue(value)
+			input, err := pubdecimal.Parse(value)
 			if err != nil {
-				t.Fatalf("ParseValue(%q) error = %v", value, err)
+				t.Fatalf("Parse(%q) error = %v", value, err)
 			}
 			got := rules.Select(input)
 			if got != Other {
-				t.Fatalf("Select(ParseValue(%q)) = %s, want %s", value, got, Other)
+				t.Fatalf("Select(Parse(%q)) = %s, want %s", value, got, Other)
 			}
 		})
 	}
@@ -394,10 +393,10 @@ func TestPluralRulesDecimalAcceptsNonFinite(t *testing.T) {
 func TestPluralRulesDecimalRejectsMalformed(t *testing.T) {
 	t.Parallel()
 
-	if _, err := ParseValue("not-a-number"); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("ParseValue(invalid) error = %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", err)
+	if _, err := pubdecimal.Parse("not-a-number"); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+		t.Fatalf("Parse(invalid) error = %v, want intl.ErrInvalidValue and ErrInvalidDecimal", err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "pluralrules", "decimal", "not-a-number", "")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "decimal", "value", "not-a-number", "")
 		testcontract.AssertErrorExpected(t, err, "an Intl numeric string (decimal, binary, octal, hexadecimal, or Infinity), or NaN")
 	}
 }
@@ -405,16 +404,16 @@ func TestPluralRulesDecimalRejectsMalformed(t *testing.T) {
 func TestPluralRulesInvalidType(t *testing.T) {
 	t.Parallel()
 
-	_, err := New(locale.List{intltest.Locale(t, "en")}, Options{Type: stringPtr(Type("bad"))})
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want intlerr.ErrInvalidOption", err)
+	_, err := New("en", Options{Type: Type("bad")})
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("New() error = %v, want intl.ErrInvalidOption", err)
 	}
 }
 
 func TestPluralRulesConcurrentSelect(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{Type: stringPtr(Ordinal)})
+	rules, err := New("en", Options{Type: Ordinal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +422,7 @@ func TestPluralRulesConcurrentSelect(t *testing.T) {
 	var wg sync.WaitGroup
 	for in, category := range want {
 		wg.Go(func() {
-			if got := rules.Select(Int(int64(in))); got != category {
+			if got := rules.SelectInt(int64(in)); got != category {
 				t.Errorf("SelectInt(%d) = %s, want %s", in, got, category)
 			}
 		})

@@ -4,15 +4,15 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"math"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
+	pubdecimal "github.com/agentable/go-intl/decimal"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
@@ -21,7 +21,7 @@ func TestUnifiedConformanceFixtures(t *testing.T) {
 	conformance.RunFixtures(t, ".", runNumberConformanceFixture)
 }
 
-func runNumberConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runNumberConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	hasSingle := fixture.Expected != nil || fixture.ExpectedParts != nil
@@ -32,8 +32,8 @@ func runNumberConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 
 	loc := intltest.Locale(t, fixture.Locale)
-	format, err := New(locale.List{loc}, conformanceNumberOptions(t, fixture))
-	if testcontract.AssertErrorCode(t, "New()", err, fixture.ErrorCode, func(code string) error {
+	format, err := NewForLocales(locale.List{loc}, conformanceNumberOptions(t, fixture))
+	if testcontract.AssertErrorCode(t, "NewForLocales()", err, fixture.ErrorCode, func(code string) error {
 		return conformanceNumberError(t, code)
 	}) {
 		return
@@ -77,19 +77,6 @@ func runNumberConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 }
 
-func TestConformanceNumberOptionsPreserveExplicitEmptyString(t *testing.T) {
-	t.Parallel()
-
-	_, err := New(intltest.LocaleList(t, "en"), conformanceNumberOptions(t, conformance.Fixture{
-		Options: jsontext.Value(`{"style":""}`),
-	}))
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want %v", err, intlerr.ErrInvalidOption)
-	}
-	testcontract.AssertOptionError(t, err, "numberformat", intlerr.InvalidOption, "style", "", "en")
-	testcontract.AssertOptionExpected(t, err, `one of "decimal", "percent", "currency", "unit"`)
-}
-
 func conformanceNumberPart(part Part) conformance.Part {
 	return conformance.Part{Type: string(part.Type), Value: part.Value}
 }
@@ -105,11 +92,11 @@ func conformanceNumberError(t testing.TB, code string) error {
 }
 
 type conformanceNumberRange struct {
-	Start Value
-	End   Value
+	Start pubdecimal.Value
+	End   pubdecimal.Value
 }
 
-func conformanceNumberRangeInput(t *testing.T, fixture conformance.Fixture) conformanceNumberRange {
+func conformanceNumberRangeInput(t testing.TB, fixture conformance.Fixture) conformanceNumberRange {
 	t.Helper()
 
 	var input struct {
@@ -125,19 +112,19 @@ func conformanceNumberRangeInput(t *testing.T, fixture conformance.Fixture) conf
 	}
 }
 
-func conformanceNumberInput(t testing.TB, raw jsontext.Value) Value {
+func conformanceNumberInput(t testing.TB, raw jsontext.Value) pubdecimal.Value {
 	t.Helper()
 
 	raw = bytes.TrimSpace(raw)
 	if bytes.Equal(raw, []byte("null")) {
-		return Float(math.NaN())
+		return pubdecimal.Float(math.NaN())
 	}
 	if len(raw) > 0 && raw[0] == '"' {
 		var value string
 		if err := json.Unmarshal(raw, &value); err != nil {
 			t.Fatal(err)
 		}
-		input, err := ParseValue(value)
+		input, err := pubdecimal.Parse(value)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,34 +134,34 @@ func conformanceNumberInput(t testing.TB, raw jsontext.Value) Value {
 	if err := json.Unmarshal(raw, &value); err != nil {
 		t.Fatalf("number input %s: %v", raw, err)
 	}
-	return Float(value)
+	return pubdecimal.Float(value)
 }
 
-func conformanceNumberOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformanceNumberOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
 	var options struct {
-		Style                    *string        `json:"style"`
-		Currency                 *string        `json:"currency"`
-		CurrencyDisplay          *string        `json:"currencyDisplay"`
-		CurrencySign             *string        `json:"currencySign"`
-		Unit                     *string        `json:"unit"`
-		UnitDisplay              *string        `json:"unitDisplay"`
-		MinimumIntegerDigits     *int           `json:"minimumIntegerDigits"`
-		MinimumFractionDigits    *int           `json:"minimumFractionDigits"`
-		MaximumFractionDigits    *int           `json:"maximumFractionDigits"`
-		MinimumSignificantDigits *int           `json:"minimumSignificantDigits"`
-		MaximumSignificantDigits *int           `json:"maximumSignificantDigits"`
-		RoundingIncrement        *int           `json:"roundingIncrement"`
-		RoundingPriority         *string        `json:"roundingPriority"`
-		RoundingMode             *string        `json:"roundingMode"`
-		TrailingZeroDisplay      *string        `json:"trailingZeroDisplay"`
-		Notation                 *string        `json:"notation"`
-		CompactDisplay           *string        `json:"compactDisplay"`
-		UseGrouping              jsontext.Value `json:"useGrouping"`
-		SignDisplay              *string        `json:"signDisplay"`
-		LocaleMatcher            *string        `json:"localeMatcher"`
-		NumberingSystem          *string        `json:"numberingSystem"`
+		Style                    Style               `json:"style"`
+		Currency                 string              `json:"currency"`
+		CurrencyDisplay          CurrencyDisplay     `json:"currencyDisplay"`
+		CurrencySign             CurrencySign        `json:"currencySign"`
+		Unit                     string              `json:"unit"`
+		UnitDisplay              UnitDisplay         `json:"unitDisplay"`
+		MinimumIntegerDigits     int                 `json:"minimumIntegerDigits"`
+		MinimumFractionDigits    *int                `json:"minimumFractionDigits"`
+		MaximumFractionDigits    *int                `json:"maximumFractionDigits"`
+		MinimumSignificantDigits int                 `json:"minimumSignificantDigits"`
+		MaximumSignificantDigits int                 `json:"maximumSignificantDigits"`
+		RoundingIncrement        int                 `json:"roundingIncrement"`
+		RoundingPriority         RoundingPriority    `json:"roundingPriority"`
+		RoundingMode             RoundingMode        `json:"roundingMode"`
+		TrailingZeroDisplay      TrailingZeroDisplay `json:"trailingZeroDisplay"`
+		Notation                 Notation            `json:"notation"`
+		CompactDisplay           CompactDisplay      `json:"compactDisplay"`
+		UseGrouping              jsontext.Value      `json:"useGrouping"`
+		SignDisplay              SignDisplay         `json:"signDisplay"`
+		LocaleMatcher            intl.LocaleMatcher  `json:"localeMatcher"`
+		NumberingSystem          string              `json:"numberingSystem"`
 	}
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)
@@ -204,16 +191,16 @@ func conformanceNumberOptions(t *testing.T, fixture conformance.Fixture) Options
 	}
 }
 
-func conformanceUseGroupingOption(t *testing.T, raw jsontext.Value) *string {
+func conformanceUseGroupingOption(t testing.TB, raw jsontext.Value) UseGrouping {
 	t.Helper()
 
 	switch raw.Kind() {
 	case jsontext.KindInvalid:
-		return nil
+		return ""
 	case jsontext.KindTrue:
-		return stringPtr(UseGroupingAlways)
+		return UseGroupingAlways
 	case jsontext.KindFalse, jsontext.KindNull:
-		return stringPtr(UseGroupingFalse)
+		return UseGroupingFalse
 	case jsontext.KindString:
 		var value string
 		if err := json.Unmarshal(raw, &value); err != nil {
@@ -222,13 +209,13 @@ func conformanceUseGroupingOption(t *testing.T, raw jsontext.Value) *string {
 		switch value {
 		case "true", "false":
 			// Legacy strings select the notation's default grouping.
-			return nil
+			return ""
 		case "":
-			return stringPtr(UseGroupingFalse)
+			return UseGroupingFalse
 		}
-		return &value
+		return UseGrouping(value)
 	default:
 		t.Fatalf("useGrouping option must be a string, boolean or null, got %s", raw)
-		return nil
+		return ""
 	}
 }

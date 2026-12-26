@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
 
-	"github.com/agentable/go-intl/tools/conformance"
+	"github.com/agentable/go-intl/internal/conformance"
 )
 
 var exitProcess = os.Exit
@@ -27,20 +26,14 @@ func mainExit(args []string, stdout, stderr io.Writer) int {
 func run(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("check-conformance", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	skipListPath := fs.String("skip-list", "", "root .skip-list.json path")
 	coverage := fs.Bool("coverage", false, "print conformance coverage health")
 	nodeWitness := fs.Bool("node-witness", false, "validate required Node witness coverage")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	roots := fs.Args()
-	if err := conformance.ValidateFixtureRoots(roots, time.Now()); err != nil {
+	if err := conformance.ValidateFixtureRoots(roots); err != nil {
 		return err
-	}
-	if *skipListPath != "" {
-		if err := conformance.ValidateSkipList(*skipListPath, roots); err != nil {
-			return err
-		}
 	}
 	if *nodeWitness {
 		if err := conformance.ValidateNodeWitnessCoverage(roots); err != nil {
@@ -48,7 +41,7 @@ func run(args []string, stdout io.Writer) error {
 		}
 	}
 	if *coverage {
-		report, err := conformance.CoverageReport(roots, *skipListPath)
+		report, err := conformance.CoverageReport(roots)
 		if err != nil {
 			return err
 		}

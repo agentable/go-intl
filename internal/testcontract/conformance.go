@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/tools/conformance"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 )
 
 // AssertSupportedLocalesOfFixture verifies the shared supportedLocalesOf
@@ -52,29 +52,23 @@ func AssertErrorCode(t testing.TB, operation string, err error, code string, wan
 }
 
 // IntlErrorCode maps supported conformance fixture errorCode spellings to the
-// package sentinel they expect while call sites keep their allowed-code boundary.
+// root sentinel they expect while call sites keep their allowed-code boundary.
 func IntlErrorCode(t testing.TB, owner, code string, allowed ...string) error {
 	t.Helper()
 
-	if len(allowed) > 0 && !errorCodeAllowed(code, allowed) {
+	if len(allowed) > 0 && !slices.Contains(allowed, code) {
 		t.Fatalf("unsupported %s errorCode %q", owner, code)
 		return nil
 	}
 	switch code {
-	case "invalid_option", "invalidOption", "invalid-option":
-		return intlerr.ErrInvalidOption
-	case "unsupported_option", "unsupportedOption", "unsupported-option":
-		return intlerr.ErrUnsupportedOption
-	case "invalid_value", "invalidValue", "invalid-value":
-		return intlerr.ErrInvalidValue
-	case "invalid_code", "invalidCode", "invalid-code":
-		return intlerr.ErrInvalidCode
+	case "invalid_option":
+		return intl.ErrInvalidOption
+	case "unsupported_option":
+		return intl.ErrUnsupportedOption
+	case "invalid_value":
+		return intl.ErrInvalidValue
 	default:
 		t.Fatalf("unsupported %s errorCode %q", owner, code)
 		return nil
 	}
-}
-
-func errorCodeAllowed(code string, allowed []string) bool {
-	return slices.Contains(allowed, code)
 }

@@ -160,25 +160,31 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 		region = parts[index]
 		index++
 	}
-	// A dialect row may consume the script and/or region. A standard name
-	// deliberately starts from the bare language and composes every component.
-	if dialect && script != "" && region != "" {
-		if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script+"-"+region); found {
-			base = value
-			script = ""
-			region = ""
-		}
-	}
-	if dialect && script != "" {
-		if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script); found {
-			base = value
-			script = ""
-		}
-	}
-	if dialect && region != "" {
-		if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+region); found {
-			base = value
-			region = ""
+	// A dialect row may consume the script and/or region without skipping over
+	// an unconsumed script subtag (e.g. sr-Cyrl-ME must not match sr-ME).
+	// A standard name deliberately starts from the bare language and composes
+	// every component.
+	if dialect {
+		switch {
+		case script != "" && region != "":
+			if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script+"-"+region); found {
+				base = value
+				script = ""
+				region = ""
+			} else if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script); found {
+				base = value
+				script = ""
+			}
+		case script != "":
+			if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script); found {
+				base = value
+				script = ""
+			}
+		case region != "":
+			if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+region); found {
+				base = value
+				region = ""
+			}
 		}
 	}
 	var compBuf [6]string
@@ -214,13 +220,22 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 	if len(components) == 0 {
 		return base, true
 	}
-	joined := components[0]
-	localeSeparator := rec.localeSeparator
-	if localeSeparator == "" {
-		localeSeparator = defaultLocaleSeparator
-	}
-	for _, part := range components[1:] {
-		joined = pattern.FormatIndexed(localeSeparator, joined, part)
+	var joined string
+	if len(components) == 1 {
+		joined = components[0]
+	} else {
+		localeSeparator := rec.localeSeparator
+		if localeSeparator == "" {
+			localeSeparator = defaultLocaleSeparator
+		}
+		var sepBuf [128]byte
+		var curBuf [128]byte
+		cur := append(curBuf[:0], components[0]...)
+		for _, part := range components[1:] {
+			next := pattern.AppendIndexed(sepBuf[:0], localeSeparator, string(cur), part)
+			cur = append(cur[:0], next...)
+		}
+		joined = string(cur)
 	}
 	return applyLocalePattern(rec.localePattern, base, joined), true
 }

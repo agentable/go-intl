@@ -1,7 +1,6 @@
 // Package locale implements the ECMA-402 Intl.Locale constructor.
 //
-//	calendar := "gregory"
-//	loc, _ := locale.New("en-US", locale.Options{Calendar: &calendar})
+//	loc, _ := locale.New("en-US", locale.Options{Calendar: "gregory"})
 //	tag := loc.String()
 //	_ = tag
 //

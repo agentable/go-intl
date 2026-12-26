@@ -8,12 +8,32 @@ import (
 	"sync/atomic"
 )
 
+// Span references a slice of an embedded payload string without generating
+// package init() code. Populate Data, Start, and End in a package-level var
+// literal so the linker resolves &_payload statically.
+type Span struct {
+	Data  *string
+	Start int
+	End   int
+}
+
+// NewSpan wraps a string as a Span for tests and non-embedded callers.
+func NewSpan(s string) Span {
+	return Span{Data: &s, Start: 0, End: len(s)}
+}
+
+// Get returns the substring referenced by this Span.
+func (s Span) Get() string {
+	if s.Data == nil {
+		return ""
+	}
+	return (*s.Data)[s.Start:s.End]
+}
+
 // Reader walks a generated blob string by byte index.
 //
 // It is a value type: copy it freely to snapshot a cursor. The advancing methods
-// use a pointer receiver so the cursor moves in place inside a decode loop. The
-// underlying data is an immutable const string, so copies share it safely with
-// no aliasing hazard.
+// use a pointer receiver so the cursor moves in place inside a decode loop.
 type Reader struct {
 	data string
 	pos  int
@@ -24,9 +44,7 @@ func NewReader(blob string) Reader {
 	return Reader{data: blob}
 }
 
-// Done reports whether the cursor has reached the end of the blob. A decode loop
-// driven by a leading record count does not need this, but it is the natural
-// terminator for streams whose length is implied by the blob itself.
+// Done reports whether the cursor has reached the end of the blob.
 func (r *Reader) Done() bool {
 	return r.pos >= len(r.data)
 }
@@ -36,12 +54,14 @@ func (r *Reader) Pos() int {
 	return r.pos
 }
 
+// Byte reads a single byte and advances the cursor.
+func (r *Reader) Byte() byte {
+	b := r.data[r.pos]
+	r.pos++
+	return b
+}
+
 // Uvarint reads one unsigned LEB128 varint and advances the cursor past it.
-//
-// Encoding: 7 bits per byte, little-endian, with the high bit set on every byte
-// except the last. This is the same wire form as encoding/binary's Uvarint, but
-// inlined over a string cursor to stay zero-allocation and to read straight from
-// the const _data without a []byte view.
 func (r *Reader) Uvarint() uint64 {
 	var x uint64
 	var shift uint
@@ -56,22 +76,14 @@ func (r *Reader) Uvarint() uint64 {
 	}
 }
 
-// Zigzag reads one zigzag-encoded signed LEB128 varint and advances the cursor
-// past it. Zigzag maps signed values to unsigned so that small-magnitude
-// negatives stay small on the wire: n is encoded as (n<<1)^(n>>63), and decoded
-// here as (u>>1)^-(u&1). The timezone domain requires it: metazone period
-// boundaries are int64 instants whose open ends are the int64 min/max sentinels,
-// the first signed stream in the generated payload.
+// Zigzag reads one zigzag-encoded signed LEB128 varint and advances the cursor.
 func (r *Reader) Zigzag() int64 {
 	u := r.Uvarint()
 	return int64(u>>1) ^ -int64(u&1)
 }
 
 // DeltaReader decodes a monotonically non-decreasing stream of uint64 values
-// layered on Uvarint. The generator writes each value as its gap from the
-// previous one (the first gap is measured from zero), so the on-wire numbers
-// stay small for sorted keys. DeltaReader holds the running previous value; the
-// caller holds nothing, which keeps the call site minimal.
+// layered on Uvarint.
 type DeltaReader struct {
 	r    *Reader
 	prev uint64
@@ -88,144 +100,13 @@ func (d *DeltaReader) Next() uint64 {
 	return d.prev
 }
 
-// Next32 is Next for streams whose keys the generator packed into 32 bits. It
-// returns the low 32 bits of the reconstructed value. Per the package trust
-// contract the high bits are always zero for such a stream, so the mask is an
-// exact, lossless narrowing that keeps the value in uint32 without a conversion
-// the toolchain must treat as a possible overflow.
+// Next32 is Next for streams whose keys are packed into 32 bits.
 func (d *DeltaReader) Next32() uint32 {
 	return uint32(d.Next() & 0xFFFFFFFF)
 }
 
-// StringRef reads a (uvarint offset, uvarint length) pair from the cursor and
-// resolves it against data, returning a zero-copy substring. data is the caller's
-// own domain-private _data table; codec never holds it.
-//
-// An offset or length past the end of data is a generator defect and trips Go's
-// bounds check, which is the intended and only runtime assertion.
-func (r *Reader) StringRef(data string) string {
-	off := r.Uvarint()
-	length := r.Uvarint()
-	return data[off : off+length]
-}
-
-// StringRefSlice reads a count-prefixed sequence of string references from the
-// cursor and resolves each reference against data.
-func (r *Reader) StringRefSlice(data string) []string {
-	count := r.Uvarint()
-	out := make([]string, count)
-	for i := range out {
-		out[i] = r.StringRef(data)
-	}
-	return out
-}
-
-// StringRefMap reads a count-prefixed map whose keys and values are string
-// references resolved against data. A zero count returns nil because generated
-// optional map fields use nil as their absent value.
-func (r *Reader) StringRefMap(data string) map[string]string {
-	count := r.Uvarint()
-	if count == 0 {
-		return nil
-	}
-	out := make(map[string]string, count)
-	for range count {
-		key := r.StringRef(data)
-		out[key] = r.StringRef(data)
-	}
-	return out
-}
-
-// StringRefKeyMap reads a count-prefixed map whose keys are string references
-// resolved against data and whose values are decoded by decode.
-func StringRefKeyMap[V any](r *Reader, data string, decode func(*Reader) V) map[string]V {
-	count := r.Uvarint()
-	if count == 0 {
-		return nil
-	}
-	out := make(map[string]V, count)
-	for range count {
-		key := r.StringRef(data)
-		out[key] = decode(r)
-	}
-	return out
-}
-
-// CountedSlice reads a count-prefixed sequence whose values are decoded by
-// decode. A zero count returns an empty non-nil slice, matching Go's natural
-// make([]T, 0) behavior for generated present-but-empty sequences.
-func CountedSlice[V any](r *Reader, decode func(*Reader) V) []V {
-	count := r.Uvarint()
-	out := make([]V, count)
-	for i := range out {
-		out[i] = decode(r)
-	}
-	return out
-}
-
-// Uint16DeltaMap reads a count-prefixed map whose uint16 keys are delta-coded in
-// ascending order and whose values are decoded by decode.
-func Uint16DeltaMap[K ~uint16, V any](r *Reader, decode func(*Reader) V) map[K]V {
-	count := r.Uvarint()
-	out := make(map[K]V, count)
-	keys := Delta(r)
-	for range count {
-		key := K(keys.Next())
-		out[key] = decode(r)
-	}
-	return out
-}
-
-// Uint32DeltaSlice reads a count-prefixed sequence whose uint32 keys are
-// delta-coded in ascending order and whose values are decoded by decode.
-func Uint32DeltaSlice[V any](r *Reader, decode func(uint32, *Reader) V) []V {
-	count := r.Uvarint()
-	out := make([]V, count)
-	keys := Delta(r)
-	for i := range out {
-		out[i] = decode(keys.Next32(), r)
-	}
-	return out
-}
-
-// StringRefSlice decodes a whole generated blob that contains only a
-// count-prefixed sequence of string references.
-func StringRefSlice(blob, data string) []string {
-	r := NewReader(blob)
-	return r.StringRefSlice(data)
-}
-
-// LazyStrings decodes a StringRefSlice blob on first access and returns a
-// defensive clone on each Get. It replaces the per-domain
-// (sync.Once, []string, loader, clone-accessor) quadruple with one owner.
-type LazyStrings struct {
-	once  sync.Once
-	blob  string
-	data  string
-	value []string
-}
-
-// NewLazyStrings returns a LazyStrings that decodes blob against the shared data
-// pool the first time Get is called.
-func NewLazyStrings(blob, data string) *LazyStrings {
-	return &LazyStrings{blob: blob, data: data}
-}
-
-// Get returns a clone of the decoded strings, decoding once on first use.
-func (l *LazyStrings) Get() []string {
-	l.once.Do(func() { l.value = StringRefSlice(l.blob, l.data) })
-	return slices.Clone(l.value)
-}
-
-// Byte reads a single byte and advances the cursor.
-func (r *Reader) Byte() byte {
-	b := r.data[r.pos]
-	r.pos++
-	return b
-}
-
 // InlineString reads a length-prefixed UTF-8 string stored directly in the
-// cursor's blob without referencing a separate _data string table.
+// cursor's blob.
 func (r *Reader) InlineString() string {
 	length := int(r.Uvarint()) // #nosec G115 -- trusted generated length bounded by blob size.
 	start := r.pos
@@ -302,23 +183,57 @@ func IndexedKeyMap[V any](r *Reader, keys []string, decode func(*Reader) V) map[
 	return out
 }
 
-// LazyInlineStrings decodes an inline-string slice blob on first access without
-// touching a domain's compressed _data pool.
+// CountedSlice reads a count-prefixed sequence whose values are decoded by decode.
+func CountedSlice[V any](r *Reader, decode func(*Reader) V) []V {
+	count := r.Uvarint()
+	out := make([]V, count)
+	for i := range out {
+		out[i] = decode(r)
+	}
+	return out
+}
+
+// Uint16DeltaMap reads a count-prefixed map whose uint16 keys are delta-coded in
+// ascending order and whose values are decoded by decode.
+func Uint16DeltaMap[K ~uint16, V any](r *Reader, decode func(*Reader) V) map[K]V {
+	count := r.Uvarint()
+	out := make(map[K]V, count)
+	keys := Delta(r)
+	for range count {
+		key := K(keys.Next())
+		out[key] = decode(r)
+	}
+	return out
+}
+
+// Uint32DeltaSlice reads a count-prefixed sequence whose uint32 keys are
+// delta-coded in ascending order and whose values are decoded by decode.
+func Uint32DeltaSlice[V any](r *Reader, decode func(uint32, *Reader) V) []V {
+	count := r.Uvarint()
+	out := make([]V, count)
+	keys := Delta(r)
+	for i := range out {
+		out[i] = decode(keys.Next32(), r)
+	}
+	return out
+}
+
+// LazyInlineStrings decodes an inline-string slice span on first access.
 type LazyInlineStrings struct {
+	Span  Span
 	once  sync.Once
-	blob  string
 	value []string
 }
 
-// NewLazyInlineStrings returns a LazyInlineStrings for an inline-string blob.
-func NewLazyInlineStrings(blob string) *LazyInlineStrings {
-	return &LazyInlineStrings{blob: blob}
+// NewLazyInlineStrings returns a LazyInlineStrings for an inline-string span.
+func NewLazyInlineStrings(span Span) *LazyInlineStrings {
+	return &LazyInlineStrings{Span: span}
 }
 
 // Get returns a defensive clone of the decoded strings.
 func (l *LazyInlineStrings) Get() []string {
 	l.once.Do(func() {
-		r := NewReader(l.blob)
+		r := NewReader(l.Span.Get())
 		l.value = r.InlineStringSlice()
 	})
 	return slices.Clone(l.value)
@@ -339,39 +254,36 @@ type localeSlot[T any] struct {
 type LazyLocaleTable[K ~uint16, T any] struct {
 	indexOnce   sync.Once
 	indexLoaded atomic.Bool
-	indexBlob   string
-	getData     func() string
-	getPool     func() string
-	decode      func(r *Reader, pool string) T
+	indexSpan   Span
+	dataSpan    Span
 	getChunk    func(int) string
-	decodeChunk func(r *Reader) T
+	decode      func(r *Reader) T
 	slots       []*localeSlot[T]
 }
 
-// NewLazyLocaleTable constructs a per-locale lazy table backed by a single data
-// blob and shared string pool.
-func NewLazyLocaleTable[K ~uint16, T any](indexBlob string, getData, getPool func() string, decode func(r *Reader, pool string) T) *LazyLocaleTable[K, T] {
+// NewLazySpanLocaleTable constructs a per-locale lazy table backed by a single
+// uncompressed inline-string payload span (for small domains without flate).
+func NewLazySpanLocaleTable[K ~uint16, T any](indexSpan, dataSpan Span, decode func(r *Reader) T) *LazyLocaleTable[K, T] {
 	return &LazyLocaleTable[K, T]{
-		indexBlob: indexBlob,
-		getData:   getData,
-		getPool:   getPool,
+		indexSpan: indexSpan,
+		dataSpan:  dataSpan,
 		decode:    decode,
 	}
 }
 
 // NewLazyChunkedLocaleTable constructs a per-locale lazy table backed by
 // self-contained inline-string compressed chunks.
-func NewLazyChunkedLocaleTable[K ~uint16, T any](indexBlob string, getChunk func(int) string, decode func(r *Reader) T) *LazyLocaleTable[K, T] {
+func NewLazyChunkedLocaleTable[K ~uint16, T any](indexSpan Span, getChunk func(int) string, decode func(r *Reader) T) *LazyLocaleTable[K, T] {
 	return &LazyLocaleTable[K, T]{
-		indexBlob:   indexBlob,
-		getChunk:    getChunk,
-		decodeChunk: decode,
+		indexSpan: indexSpan,
+		getChunk:  getChunk,
+		decode:    decode,
 	}
 }
 
 func (t *LazyLocaleTable[K, T]) loadIndex() {
 	defer t.indexLoaded.Store(true)
-	r := NewReader(t.indexBlob)
+	r := NewReader(t.indexSpan.Get())
 	count := r.Uvarint()
 	if count == 0 {
 		return
@@ -431,16 +343,14 @@ func (t *LazyLocaleTable[K, T]) Get(loc K) (T, bool) {
 		return zero, false
 	}
 	slot.once.Do(func() {
+		var data string
 		if t.getChunk != nil {
-			data := t.getChunk(int(slot.chunk))
-			r := NewReader(data[slot.off : slot.off+slot.len])
-			slot.value = t.decodeChunk(&r)
+			data = t.getChunk(int(slot.chunk))
 		} else {
-			data := t.getData()
-			pool := t.getPool()
-			r := NewReader(data[slot.off : slot.off+slot.len])
-			slot.value = t.decode(&r, pool)
+			data = t.dataSpan.Get()
 		}
+		r := NewReader(data[slot.off : slot.off+slot.len])
+		slot.value = t.decode(&r)
 		slot.loaded.Store(true)
 	})
 	return slot.value, true
@@ -494,53 +404,35 @@ func (t *LazyLocaleTable[K, T]) Keys() []K {
 type LazyTagTable[T any] struct {
 	indexOnce   sync.Once
 	indexLoaded atomic.Bool
-	indexBlob   string
-	getData     func() string
-	getPool     func() string
-	decode      func(r *Reader, pool string) T
+	indexSpan   Span
 	getChunk    func(int) string
-	decodeChunk func(r *Reader) T
+	decode      func(r *Reader) T
 	slots       map[string]*localeSlot[T]
-}
-
-// NewLazyTagTable constructs a per-tag lazy table backed by a single data blob
-// and shared string pool.
-func NewLazyTagTable[T any](indexBlob string, getData, getPool func() string, decode func(r *Reader, pool string) T) *LazyTagTable[T] {
-	return &LazyTagTable[T]{
-		indexBlob: indexBlob,
-		getData:   getData,
-		getPool:   getPool,
-		decode:    decode,
-	}
 }
 
 // NewLazyChunkedTagTable constructs a per-tag lazy table backed by
 // self-contained inline-string compressed chunks.
-func NewLazyChunkedTagTable[T any](indexBlob string, getChunk func(int) string, decode func(r *Reader) T) *LazyTagTable[T] {
+func NewLazyChunkedTagTable[T any](indexSpan Span, getChunk func(int) string, decode func(r *Reader) T) *LazyTagTable[T] {
 	return &LazyTagTable[T]{
-		indexBlob:   indexBlob,
-		getChunk:    getChunk,
-		decodeChunk: decode,
+		indexSpan: indexSpan,
+		getChunk:  getChunk,
+		decode:    decode,
 	}
 }
 
 func (t *LazyTagTable[T]) loadIndex() {
 	defer t.indexLoaded.Store(true)
-	r := NewReader(t.indexBlob)
+	r := NewReader(t.indexSpan.Get())
 	count := r.Uvarint()
 	slots := make(map[string]*localeSlot[T], count)
 	type span struct {
 		chunk    uint16
 		off, len uint32
 	}
-	chunked := t.getChunk != nil
 	shared := make(map[span]*localeSlot[T], count)
 	for range count {
 		tag := r.InlineString()
-		var chunk uint16
-		if chunked {
-			chunk = uint16(r.Uvarint() & 0xFFFF)
-		}
+		chunk := uint16(r.Uvarint() & 0xFFFF)
 		off := uint32(r.Uvarint() & 0xFFFFFFFF)
 		length := uint32(r.Uvarint() & 0xFFFFFFFF)
 		sp := span{chunk: chunk, off: off, len: length}
@@ -563,16 +455,9 @@ func (t *LazyTagTable[T]) Get(tag string) (T, bool) {
 		return zero, false
 	}
 	slot.once.Do(func() {
-		if t.getChunk != nil {
-			data := t.getChunk(int(slot.chunk))
-			r := NewReader(data[slot.off : slot.off+slot.len])
-			slot.value = t.decodeChunk(&r)
-		} else {
-			data := t.getData()
-			pool := t.getPool()
-			r := NewReader(data[slot.off : slot.off+slot.len])
-			slot.value = t.decode(&r, pool)
-		}
+		data := t.getChunk(int(slot.chunk))
+		r := NewReader(data[slot.off : slot.off+slot.len])
+		slot.value = t.decode(&r)
 		slot.loaded.Store(true)
 	})
 	return slot.value, true

@@ -25,9 +25,9 @@ func TestLookupMatcher(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := LookupMatcher(tc.requested, tc.supported, tc.def)
+			got := NewMatcher(tc.supported, nil).Match(tc.requested, tc.def, AlgorithmLookup)
 			if got.Locale != tc.locale || got.Extension != tc.extension {
-				t.Fatalf("LookupMatcher() = %#v, want locale %q extension %q", got, tc.locale, tc.extension)
+				t.Fatalf("Match(Lookup) = %#v, want locale %q extension %q", got, tc.locale, tc.extension)
 			}
 		})
 	}
@@ -36,14 +36,14 @@ func TestLookupMatcher(t *testing.T) {
 func TestLookupMatcherUsesDerivedAvailableLocale(t *testing.T) {
 	t.Parallel()
 
-	supported := []string{"zh-Hant-HK"}
-	if got := BestAvailableLocale(supported, "zh-HK"); got != "zh-HK" {
-		t.Fatalf("BestAvailableLocale() = %q, want zh-HK", got)
+	m := NewMatcher([]string{"zh-Hant-HK"}, nil)
+	if got := m.bestAvailableLocale("zh-HK"); got != "zh-HK" {
+		t.Fatalf("bestAvailableLocale() = %q, want zh-HK", got)
 	}
 
-	got := LookupMatcher([]string{"zh-HK-u-nu-hanidec"}, supported, "en")
+	got := m.Match([]string{"zh-HK-u-nu-hanidec"}, "en", AlgorithmLookup)
 	if got.Locale != "zh-HK" || got.DataLocale != "zh-Hant-HK" || got.Extension != "-u-nu-hanidec" {
-		t.Fatalf("LookupMatcher() = %#v, want locale zh-HK data zh-Hant-HK extension -u-nu-hanidec", got)
+		t.Fatalf("Match(Lookup) = %#v, want locale zh-HK data zh-Hant-HK extension -u-nu-hanidec", got)
 	}
 }
 

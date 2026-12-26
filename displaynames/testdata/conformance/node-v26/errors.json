@@ -7,6 +7,6 @@
       "type": "bad"
     },
     "input": "en",
-    "errorCode": "invalidOption"
+    "errorCode": "invalid_option"
   }
 ]

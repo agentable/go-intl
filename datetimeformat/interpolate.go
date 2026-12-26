@@ -4,31 +4,32 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/agentable/go-intl/internal/ecma402"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/pattern"
 )
 
-func compileDateTimeProgram(text string) ecma402.Pattern {
-	patternParts, err := ecma402.PartitionPattern(text)
+func compileDateTimeProgram(text string) pattern.Pattern {
+	patternParts, err := pattern.Partition(text)
 	if err != nil {
-		return ecma402.Pattern{{Type: ecma402.PatternPartLiteral, Value: normalizePatternLiteral(text)}}
+		return pattern.Pattern{{Type: pattern.Literal, Value: normalizePatternLiteral(text)}}
 	}
 	for i := range patternParts {
-		if patternParts[i].Type == ecma402.PatternPartLiteral {
+		if patternParts[i].Type == pattern.Literal {
 			patternParts[i].Value = normalizeConnectorLiteral(patternParts[i].Value)
 		}
 	}
 	return patternParts
 }
 
-func interpolateParts(pattern ecma402.Pattern, dateParts, timeParts []Part) []Part {
-	parts := make([]Part, 0, len(dateParts)+len(timeParts)+len(pattern))
-	for _, part := range pattern {
+func interpolateParts(pat pattern.Pattern, dateParts, timeParts []Part) []Part {
+	parts := make([]Part, 0, len(dateParts)+len(timeParts)+len(pat))
+	for _, part := range pat {
 		switch part.Type {
-		case ecma402.PatternPartPlaceholder0:
+		case "0":
 			parts = append(parts, timeParts...)
-		case ecma402.PatternPartPlaceholder1:
+		case "1":
 			parts = append(parts, dateParts...)
-		case ecma402.PatternPartLiteral:
+		case pattern.Literal:
 			parts = appendLiteralPart(parts, part.Value)
 		default:
 			parts = appendLiteralPart(parts, "{"+part.Type+"}")
@@ -37,35 +38,35 @@ func interpolateParts(pattern ecma402.Pattern, dateParts, timeParts []Part) []Pa
 	return parts
 }
 
-func interpolateRangeParts(pattern ecma402.Pattern, dateParts, timeParts []RangePart) []RangePart {
-	parts := make([]RangePart, 0, len(dateParts)+len(timeParts)+len(pattern))
-	for _, part := range pattern {
+func interpolateRangeParts(pat pattern.Pattern, dateParts, timeParts []RangePart) []RangePart {
+	parts := make([]RangePart, 0, len(dateParts)+len(timeParts)+len(pat))
+	for _, part := range pat {
 		switch part.Type {
-		case ecma402.PatternPartPlaceholder0:
+		case "0":
 			parts = append(parts, timeParts...)
-		case ecma402.PatternPartPlaceholder1:
+		case "1":
 			parts = append(parts, dateParts...)
-		case ecma402.PatternPartLiteral:
-			parts = appendRangeLiteralPart(parts, part.Value, SourceShared)
+		case pattern.Literal:
+			parts = appendRangeLiteralPart(parts, part.Value, intl.Shared)
 		default:
-			parts = appendRangeLiteralPart(parts, "{"+part.Type+"}", SourceShared)
+			parts = appendRangeLiteralPart(parts, "{"+part.Type+"}", intl.Shared)
 		}
 	}
 	return parts
 }
 
-func normalizeConnectorLiteral(pattern string) string {
+func normalizeConnectorLiteral(pat string) string {
 	var literal strings.Builder
-	for pattern != "" {
-		if pattern[0] == '\'' {
-			value, rest := consumeQuotedPatternLiteral(pattern)
+	for pat != "" {
+		if pat[0] == '\'' {
+			value, rest := consumeQuotedPatternLiteral(pat)
 			literal.WriteString(value)
-			pattern = rest
+			pat = rest
 			continue
 		}
-		_, size := utf8.DecodeRuneInString(pattern)
-		literal.WriteString(pattern[:size])
-		pattern = pattern[size:]
+		_, size := utf8.DecodeRuneInString(pat)
+		literal.WriteString(pat[:size])
+		pat = pat[size:]
 	}
 	return normalizePatternLiteral(literal.String())
 }

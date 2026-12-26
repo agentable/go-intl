@@ -3,7 +3,7 @@ package testcontract
 import (
 	"testing"
 
-	"github.com/agentable/go-intl/tools/conformance"
+	"github.com/agentable/go-intl/internal/conformance"
 )
 
 type partFixture struct {

@@ -5,15 +5,13 @@ import (
 	"encoding/json/v2"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/internal/intltest"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestNumberResolvedGroupingFromJSON(t *testing.T) {
 	t.Parallel()
-	locales := intltest.LocaleList(t, "en-US")
 	for _, tc := range []struct {
 		options, standard, compact, text, compactText string
 	}{
@@ -32,34 +30,33 @@ func TestNumberResolvedGroupingFromJSON(t *testing.T) {
 			t.Parallel()
 			opts := conformanceNumberOptions(t, conformance.Fixture{Options: jsontext.Value(tc.options)})
 			for _, mode := range []struct {
-				notation, want, text string
-				input                int64
+				notation Notation
+				want     string
+				text     string
+				input    int64
 			}{
-				{"standard", tc.standard, tc.text, 1000},
-				{"compact", tc.compact, tc.compactText, 1e16},
+				{StandardNotation, tc.standard, tc.text, 1000},
+				{CompactNotation, tc.compact, tc.compactText, 1e16},
 			} {
-				opts.Notation = &mode.notation
-				f, err := New(locales, opts)
+				opts.Notation = mode.notation
+				f, err := New("en-US", opts)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if got, err := json.Marshal(f.ResolvedOptions().UseGrouping); err != nil || string(got) != mode.want {
 					t.Errorf("%s useGrouping = %s, %v, want %s", mode.notation, got, err, mode.want)
 				}
-				if got := f.Format(Int(mode.input)); got != mode.text {
-					t.Errorf("%s Format(%d) = %q, want %q", mode.notation, mode.input, got, mode.text)
+				if got := f.FormatInt(mode.input); got != mode.text {
+					t.Errorf("%s FormatInt(%d) = %q, want %q", mode.notation, mode.input, got, mode.text)
 				}
 			}
 		})
 	}
-	_, err := New(locales, conformanceNumberOptions(t, conformance.Fixture{Options: jsontext.Value(`{"useGrouping":"sometimes"}`)}))
-	testcontract.AssertOptionError(t, err, "numberformat", intlerr.InvalidOption, "useGrouping", "sometimes", "en-US")
+	_, err := New("en-US", conformanceNumberOptions(t, conformance.Fixture{Options: jsontext.Value(`{"useGrouping":"sometimes"}`)}))
+	testcontract.AssertOptionError(t, err, "numberformat", intl.InvalidOption, "useGrouping", "sometimes", "en-US")
 }
 
 func TestNumberResolvedSnapshots(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runNumberConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	defaults := `{"locale":"en","numberingSystem":"latn","style":"decimal","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":3,"useGrouping":"auto","notation":"standard","signDisplay":"auto","roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}`
@@ -99,7 +96,7 @@ func TestNumberResolvedSnapshots(t *testing.T) {
 				Options: jsontext.Value(tc.options), Input: jsontext.Value(`{}`),
 				ExpectedResolved: want,
 			}
-			testcontract.AssertFixtureRunner(t, "numberformat", "TestNumberResolvedSnapshots", f, tc.failure)
+			testcontract.AssertFixture(t, "numberformat", f, runNumberConformanceFixture, tc.failure)
 		})
 	}
 }

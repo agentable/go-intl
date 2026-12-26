@@ -222,16 +222,17 @@ func timeZoneFormatsForLocale(loc Locale) timeZoneFormatRefs {
 func GMTOffsetName(loc Locale, offsetMs int64, form TimeZoneName, numberingSystem string) string {
 	formats := timeZoneFormats(loc)
 	long := form == TimeZoneNameLongOffset || form == TimeZoneNameLong || form == TimeZoneNameLongGeneric
+	allowZeroFormat := !long && form != TimeZoneNameShortOffset
 	var offsetBuf [32]byte
-	offset, empty := appendOffsetPattern(offsetBuf[:0], formats.hourFormat, offsetMs, long, numberingSystem)
-	if empty && !long {
+	offset, empty := appendOffsetPattern(offsetBuf[:0], formats.hourFormat, offsetMs, long, allowZeroFormat, numberingSystem)
+	if empty {
 		return formats.gmtZeroFormat
 	}
 	var out [48]byte
 	return string(appendPlaceholder(out[:0], formats.gmtFormat, offset))
 }
 
-func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long bool, numberingSystem string) ([]byte, bool) {
+func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long, allowZeroFormat bool, numberingSystem string) ([]byte, bool) {
 	positive, negative, ok := strings.Cut(hourFormat, ";")
 	if !ok {
 		positive, negative = rootPositiveHourFormat, rootNegativeHourFormat
@@ -246,7 +247,7 @@ func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long boo
 	minutes := int(totalSeconds / 60 % 60)
 	seconds := int(totalSeconds % 60)
 	if seconds == 0 && !long {
-		if hours == 0 && minutes == 0 {
+		if hours == 0 && minutes == 0 && allowZeroFormat {
 			return dst, true
 		}
 		if minutes == 0 {
@@ -317,14 +318,23 @@ func appendPlaceholder(dst []byte, format string, value []byte) []byte {
 }
 
 func removeMinuteField(pattern string) string {
-	i := strings.IndexByte(pattern, 'H')
-	if i < 0 {
+	hStart := strings.IndexByte(pattern, 'H')
+	if hStart < 0 {
 		return pattern
 	}
-	for i < len(pattern) && pattern[i] == 'H' {
-		i++
+	hEnd := hStart
+	for hEnd < len(pattern) && pattern[hEnd] == 'H' {
+		hEnd++
 	}
-	return pattern[:i]
+	mRel := strings.IndexByte(pattern[hEnd:], 'm')
+	if mRel < 0 {
+		return pattern[:hEnd]
+	}
+	mEnd := hEnd + mRel
+	for mEnd < len(pattern) && pattern[mEnd] == 'm' {
+		mEnd++
+	}
+	return pattern[:hEnd] + pattern[mEnd:]
 }
 
 func displayKey(zone string) string {

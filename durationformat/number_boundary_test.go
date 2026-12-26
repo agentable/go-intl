@@ -5,29 +5,29 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestDurationFormatPreservesIntegralNumberBoundaries(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := New("en", Options{Style: DigitalStyle})
 	if err != nil {
 		t.Fatalf("New(en, digital) error = %v", err)
 	}
 
 	tests := []struct {
 		name        string
-		nanoseconds float64
+		nanoseconds int64
 		want        string
 	}{
-		{name: "2^53-1", nanoseconds: float64(1<<53 - 1), want: "0:00:9007199.254740991"},
-		{name: "2^53", nanoseconds: float64(1 << 53), want: "0:00:9007199.254740992"},
-		{name: "2^53+2", nanoseconds: float64(1<<53) + 2, want: "0:00:9007199.254740994"},
-		{name: "above int64", nanoseconds: float64(1e20), want: "0:00:100000000000"},
+		{name: "2^53-1", nanoseconds: (1 << 53) - 1, want: "0:00:9007199.254740991"},
+		{name: "2^53", nanoseconds: 1 << 53, want: "0:00:9007199.254740992"},
+		{name: "2^53+2", nanoseconds: (1 << 53) + 2, want: "0:00:9007199.254740994"},
+		{name: "MaxInt64", nanoseconds: math.MaxInt64, want: "0:00:9223372036.854775807"},
+		{name: "MinInt64", nanoseconds: math.MinInt64, want: "-0:00:9223372036.854775808"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,82 +35,56 @@ func TestDurationFormatPreservesIntegralNumberBoundaries(t *testing.T) {
 
 			got, err := format.Format(Duration{Nanoseconds: tc.nanoseconds})
 			if err != nil {
-				t.Fatalf("Format(nanoseconds=%g) error = %v", tc.nanoseconds, err)
+				t.Fatalf("Format(nanoseconds=%d) error = %v", tc.nanoseconds, err)
 			}
 			if got != tc.want {
-				t.Fatalf("Format(nanoseconds=%g) = %q, want %q", tc.nanoseconds, got, tc.want)
+				t.Fatalf("Format(nanoseconds=%d) = %q, want %q", tc.nanoseconds, got, tc.want)
 			}
 			parts, err := format.FormatToParts(Duration{Nanoseconds: tc.nanoseconds})
 			if err != nil {
-				t.Fatalf("FormatToParts(nanoseconds=%g) error = %v", tc.nanoseconds, err)
+				t.Fatalf("FormatToParts(nanoseconds=%d) error = %v", tc.nanoseconds, err)
 			}
 			if joined := durationPartsText(parts); joined != got {
-				t.Fatalf("joined FormatToParts(nanoseconds=%g) = %q, want Format() %q", tc.nanoseconds, joined, got)
+				t.Fatalf("joined FormatToParts(nanoseconds=%d) = %q, want Format() %q", tc.nanoseconds, joined, got)
 			}
 		})
 	}
 }
 
-func TestDurationFormatRejectsNonIntegralNumbers(t *testing.T) {
+func TestDurationFormatFromStd(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{Style: DigitalStyle})
 	if err != nil {
-		t.Fatalf("New(en) error = %v", err)
+		t.Fatal(err)
 	}
-
-	tests := []struct {
-		name  string
-		value float64
-		text  string
+	for _, tc := range []struct {
+		name string
+		d    time.Duration
+		want string
 	}{
-		{name: "NaN", value: math.NaN(), text: "NaN"},
-		{name: "positive infinity", value: math.Inf(1), text: "Infinity"},
-		{name: "negative infinity", value: math.Inf(-1), text: "-Infinity"},
-		{name: "fraction", value: 1.5, text: "1.5"},
-	}
-	for _, tc := range tests {
+		{"zero", 0, "0:00:00"},
+		{"positive", 2*time.Hour + 3*time.Minute + 4*time.Second + 5*time.Millisecond + 6*time.Microsecond + 7*time.Nanosecond, "2:03:04.005006007"},
+		{"negative", -(1*time.Hour + 30*time.Minute + 500*time.Millisecond), "-1:30:00.5"},
+		{"min int64", time.Duration(math.MinInt64), "-2562047:47:16.854775808"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-
-			duration := Duration{Nanoseconds: tc.value}
-			_, err := format.Format(duration)
-			if err == nil {
-				t.Fatalf("Format(nanoseconds=%s) error = nil, want invalid value", tc.text)
+			got, err := format.Format(FromStd(tc.d))
+			if err != nil {
+				t.Fatalf("Format(FromStd(%v)) error = %v", tc.d, err)
 			}
-			assertDurationInvalidValue(t, err, "nanoseconds", tc.text, "en", expectedDurationIntegerValue)
-
-			_, err = format.FormatToParts(duration)
-			if err == nil {
-				t.Fatalf("FormatToParts(nanoseconds=%s) error = nil, want invalid value", tc.text)
+			if got != tc.want {
+				t.Fatalf("Format(FromStd(%v)) = %q, want %q", tc.d, got, tc.want)
 			}
-			assertDurationInvalidValue(t, err, "nanoseconds", tc.text, "en", expectedDurationIntegerValue)
 		})
-	}
-}
-
-func TestDurationFormatNormalizesNegativeZero(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
-	if err != nil {
-		t.Fatalf("New(en, digital) error = %v", err)
-	}
-
-	negativeZero := math.Copysign(0, -1)
-	got, err := format.Format(Duration{Nanoseconds: negativeZero})
-	if err != nil {
-		t.Fatalf("Format(nanoseconds=-0) error = %v", err)
-	}
-	if want := "0:00:00"; got != want {
-		t.Fatalf("Format(nanoseconds=-0) = %q, want %q", got, want)
 	}
 }
 
 func TestDurationFormatSubsecondMathValueWitnesses(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := New("en-US", Options{Style: DigitalStyle})
 	if err != nil {
 		t.Fatalf("New(en-US, digital) error = %v", err)
 	}
@@ -160,12 +134,12 @@ func TestDurationFormatSubsecondMathValueWitnesses(t *testing.T) {
 func TestDurationFormatRejectsNormalizedSecondsLimit(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := New("en", Options{Style: DigitalStyle})
 	if err != nil {
 		t.Fatalf("New(en, digital) error = %v", err)
 	}
 
-	_, err = format.Format(Duration{Seconds: float64(1 << 53), Nanoseconds: 712})
+	_, err = format.Format(Duration{Seconds: 1 << 53, Nanoseconds: 712})
 	if err == nil {
 		t.Fatal("Format(seconds=2^53) error = nil, want invalid value")
 	}
@@ -184,7 +158,7 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 	}{
 		{
 			name:     "wide negative year",
-			options:  Options{Style: stringPtr(LongStyle)},
+			options:  Options{Style: LongStyle},
 			duration: Duration{Years: -4_294_967_295},
 			want:     "-4,294,967,295 years",
 			wantPart: []Part{{Type: PartMinusSign, Value: "-", Unit: Year}, {Type: PartInteger, Value: "4", Unit: Year}, {Type: PartGroup, Value: ",", Unit: Year}, {Type: PartInteger, Value: "294", Unit: Year}, {Type: PartGroup, Value: ",", Unit: Year}, {Type: PartInteger, Value: "967", Unit: Year}, {Type: PartGroup, Value: ",", Unit: Year}, {Type: PartInteger, Value: "295", Unit: Year}, {Type: PartLiteral, Value: " ", Unit: Year}, {Type: PartUnit, Value: "years", Unit: Year}},
@@ -192,8 +166,8 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 		{
 			name: "fractional seconds include nanoseconds",
 			options: Options{
-				Style:        stringPtr(NarrowStyle),
-				Milliseconds: stringPtr(NumericUnitStyle),
+				Style:        NarrowStyle,
+				Milliseconds: NumericUnitStyle,
 			},
 			duration: Duration{Seconds: -1, Nanoseconds: -2},
 			want:     "-1.000000002s",
@@ -202,9 +176,9 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 		{
 			name: "numeric seconds retain one sign",
 			options: Options{
-				Hours:   stringPtr(NumericUnitStyle),
-				Minutes: stringPtr(TwoDigitUnitStyle),
-				Seconds: stringPtr(TwoDigitUnitStyle),
+				Hours:   NumericUnitStyle,
+				Minutes: TwoDigitUnitStyle,
+				Seconds: TwoDigitUnitStyle,
 			},
 			duration: Duration{Minutes: -2, Seconds: -3},
 			want:     "-0:02:03",
@@ -215,7 +189,7 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, tc.options)
+			format, err := New("en-US", tc.options)
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
 			}
@@ -239,18 +213,19 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 
 func TestDurationFormatNanosecondsAtInt64Boundary(t *testing.T) {
 	t.Parallel()
-	f, err := New(intltest.LocaleList(t, "en-US"), Options{})
+	f, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const magnitude = "9,223,372,036,854,775,808 ns"
+	const minMag = "9,223,372,036,854,775,808 ns"
+	const maxMag = "9,223,372,036,854,775,807 ns"
 	for _, tc := range []struct {
 		duration Duration
 		want     string
 	}{
-		{Duration{Nanoseconds: 1 << 63}, magnitude},
-		{Duration{Nanoseconds: -1 << 63}, "-" + magnitude},
-		{Duration{Seconds: -1, Nanoseconds: -1 << 63}, "-1 sec, " + magnitude},
+		{Duration{Nanoseconds: math.MaxInt64}, maxMag},
+		{Duration{Nanoseconds: math.MinInt64}, "-" + minMag},
+		{Duration{Seconds: -1, Nanoseconds: math.MinInt64}, "-1 sec, " + minMag},
 	} {
 		if got, err := f.Format(tc.duration); err != nil || got != tc.want {
 			t.Errorf("Format(%+v) = %q, %v, want %q", tc.duration, got, err, tc.want)
@@ -265,7 +240,7 @@ func TestDurationFormatNanosecondsAtInt64Boundary(t *testing.T) {
 func TestDurationFormatRejectsEveryUnitBeyondItsPublicLimit(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := New("en", Options{})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
 	}
@@ -283,7 +258,7 @@ func TestDurationFormatRejectsEveryUnitBeyondItsPublicLimit(t *testing.T) {
 			t.Parallel()
 
 			got, err := format.Format(tc.duration)
-			if got != "" || !errors.Is(err, intlerr.ErrInvalidValue) {
+			if got != "" || !errors.Is(err, intl.ErrInvalidValue) {
 				t.Fatalf("Format() = %q, error %v, want empty output and ErrInvalidValue", got, err)
 			}
 			assertDurationInvalidValue(t, err, tc.name, tc.value, "en", "an absolute value less than 2^32")

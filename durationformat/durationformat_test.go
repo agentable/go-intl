@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
@@ -19,17 +19,17 @@ import (
 func assertDurationInvalidValue(t testing.TB, err error, name, value, loc, expected string) {
 	t.Helper()
 
-	if !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("error = %v, want intlerr.ErrInvalidValue", err)
+	if !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("error = %v, want intl.ErrInvalidValue", err)
 	}
-	testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "durationformat", name, value, loc)
+	testcontract.AssertIntlError(t, err, intl.InvalidValue, "durationformat", name, value, loc)
 	testcontract.AssertErrorExpected(t, err, expected)
 }
 
 func TestDurationFormatResolvedOptionsDefault(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
 	}
@@ -68,27 +68,27 @@ func TestDurationFormatResolvedOptionsDefault(t *testing.T) {
 func TestDurationFormatResolvedOptionsPreservesUnitOverrides(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Years:               stringPtr(LongUnitStyle),
-		YearsDisplay:        stringPtr(AlwaysDisplay),
-		Months:              stringPtr(NarrowUnitStyle),
-		MonthsDisplay:       stringPtr(AutoDisplay),
-		Weeks:               stringPtr(ShortUnitStyle),
-		WeeksDisplay:        stringPtr(AlwaysDisplay),
-		Days:                stringPtr(LongUnitStyle),
-		DaysDisplay:         stringPtr(AutoDisplay),
-		Hours:               stringPtr(NarrowUnitStyle),
-		HoursDisplay:        stringPtr(AlwaysDisplay),
-		Minutes:             stringPtr(LongUnitStyle),
-		MinutesDisplay:      stringPtr(AutoDisplay),
-		Seconds:             stringPtr(ShortUnitStyle),
-		SecondsDisplay:      stringPtr(AlwaysDisplay),
-		Milliseconds:        stringPtr(NarrowUnitStyle),
-		MillisecondsDisplay: stringPtr(AutoDisplay),
-		Microseconds:        stringPtr(LongUnitStyle),
-		MicrosecondsDisplay: stringPtr(AlwaysDisplay),
-		Nanoseconds:         stringPtr(ShortUnitStyle),
-		NanosecondsDisplay:  stringPtr(AutoDisplay),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{
+		Years:               LongUnitStyle,
+		YearsDisplay:        AlwaysDisplay,
+		Months:              NarrowUnitStyle,
+		MonthsDisplay:       AutoDisplay,
+		Weeks:               ShortUnitStyle,
+		WeeksDisplay:        AlwaysDisplay,
+		Days:                LongUnitStyle,
+		DaysDisplay:         AutoDisplay,
+		Hours:               NarrowUnitStyle,
+		HoursDisplay:        AlwaysDisplay,
+		Minutes:             LongUnitStyle,
+		MinutesDisplay:      AutoDisplay,
+		Seconds:             ShortUnitStyle,
+		SecondsDisplay:      AlwaysDisplay,
+		Milliseconds:        NarrowUnitStyle,
+		MillisecondsDisplay: AutoDisplay,
+		Microseconds:        LongUnitStyle,
+		MicrosecondsDisplay: AlwaysDisplay,
+		Nanoseconds:         ShortUnitStyle,
+		NanosecondsDisplay:  AutoDisplay,
 	})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
@@ -127,34 +127,24 @@ func TestSupportedLocalesOf(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "en-US"), intltest.Locale(t, "hi"), intltest.Locale(t, "zh-Hans-CN")}
-	got, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(LookupLocaleMatcher)})
+	got, err := SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
 	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{"en-US", "hi", "zh-Hans-CN"})
 
-	for _, matcher := range []string{"bad", ""} {
-		t.Run(matcher, func(t *testing.T) {
-			t.Parallel()
-			_, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(matcher)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intlerr.ErrInvalidOption", err)
-			}
-			testcontract.AssertOptionError(t, err, "durationformat", intlerr.InvalidOption, "localeMatcher", matcher, "en-US")
-			testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
-		})
+	_, err = SupportedLocalesOf(requested, intl.LocaleMatcher("bad"))
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intl.ErrInvalidOption", err)
 	}
-
-	_, err = SupportedLocalesOf(requested, Options{Style: stringPtr("bad")})
-	if err != nil {
-		t.Fatalf("SupportedLocalesOf(invalid formatting option) error = %v, want nil", err)
-	}
+	testcontract.AssertOptionError(t, err, "durationformat", intl.InvalidOption, "localeMatcher", "bad", "en-US")
+	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }
 
 func TestDurationFormatFormatDefaultShort(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
 	}
@@ -184,13 +174,13 @@ func TestDurationFormatFormatEmptyDuration(t *testing.T) {
 		opts Options
 	}{
 		{"default", Options{}},
-		{"fractional seconds", Options{Seconds: stringPtr(LongUnitStyle), SecondsDisplay: stringPtr(AutoDisplay), Milliseconds: stringPtr(NumericUnitStyle)}},
-		{"fractional milliseconds", Options{Milliseconds: stringPtr(LongUnitStyle), MillisecondsDisplay: stringPtr(AutoDisplay), Microseconds: stringPtr(NumericUnitStyle)}},
-		{"fractional microseconds", Options{Microseconds: stringPtr(LongUnitStyle), MicrosecondsDisplay: stringPtr(AutoDisplay), Nanoseconds: stringPtr(NumericUnitStyle)}},
+		{"fractional seconds", Options{Seconds: LongUnitStyle, SecondsDisplay: AutoDisplay, Milliseconds: NumericUnitStyle}},
+		{"fractional milliseconds", Options{Milliseconds: LongUnitStyle, MillisecondsDisplay: AutoDisplay, Microseconds: NumericUnitStyle}},
+		{"fractional microseconds", Options{Microseconds: LongUnitStyle, MicrosecondsDisplay: AutoDisplay, Nanoseconds: NumericUnitStyle}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			format, err := New(intltest.LocaleList(t, "en"), tc.opts)
+			format, err := NewForLocales(intltest.LocaleList(t, "en"), tc.opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -225,7 +215,7 @@ func TestDurationFormatFormatEmptyDuration(t *testing.T) {
 
 func TestDurationFormatDigitalZero(t *testing.T) {
 	t.Parallel()
-	f, err := New(intltest.LocaleList(t, "en"), Options{Style: new("digital")})
+	f, err := NewForLocales(intltest.LocaleList(t, "en"), Options{Style: Style("digital")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,9 +237,9 @@ func TestDurationFormatFractionalDisplayBeforeRounding(t *testing.T) {
 		positive Duration
 		negative Duration
 	}{
-		{Second, Options{Seconds: stringPtr(LongUnitStyle), Milliseconds: stringPtr(NumericUnitStyle)}, Duration{Milliseconds: 1}, Duration{Milliseconds: -1}},
-		{Millisecond, Options{Milliseconds: stringPtr(LongUnitStyle), Microseconds: stringPtr(NumericUnitStyle)}, Duration{Microseconds: 1}, Duration{Microseconds: -1}},
-		{Microsecond, Options{Microseconds: stringPtr(LongUnitStyle), Nanoseconds: stringPtr(NumericUnitStyle)}, Duration{Nanoseconds: 1}, Duration{Nanoseconds: -1}},
+		{Second, Options{Seconds: LongUnitStyle, Milliseconds: NumericUnitStyle}, Duration{Milliseconds: 1}, Duration{Milliseconds: -1}},
+		{Millisecond, Options{Milliseconds: LongUnitStyle, Microseconds: NumericUnitStyle}, Duration{Microseconds: 1}, Duration{Microseconds: -1}},
+		{Microsecond, Options{Microseconds: LongUnitStyle, Nanoseconds: NumericUnitStyle}, Duration{Nanoseconds: 1}, Duration{Nanoseconds: -1}},
 	} {
 		t.Run(string(parent.unit), func(t *testing.T) {
 			t.Parallel()
@@ -272,7 +262,7 @@ func TestDurationFormatFractionalDisplayBeforeRounding(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					opts := parent.opts
-					opts.Style = stringPtr(LongStyle)
+					opts.Style = LongStyle
 					opts.FractionalDigits = tc.digits
 					display := AutoDisplay
 					if tc.always {
@@ -280,15 +270,15 @@ func TestDurationFormatFractionalDisplayBeforeRounding(t *testing.T) {
 					}
 					switch parent.unit {
 					case Second:
-						opts.SecondsDisplay = stringPtr(display)
+						opts.SecondsDisplay = display
 					case Millisecond:
-						opts.MillisecondsDisplay = stringPtr(display)
+						opts.MillisecondsDisplay = display
 					case Microsecond:
-						opts.MicrosecondsDisplay = stringPtr(display)
+						opts.MicrosecondsDisplay = display
 					default:
 						t.Fatalf("unexpected fractional parent unit %q", parent.unit)
 					}
-					format, err := New(intltest.LocaleList(t, "en"), opts)
+					format, err := NewForLocales(intltest.LocaleList(t, "en"), opts)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -327,9 +317,9 @@ func TestDurationFormatFractionalDisplayBeforeRounding(t *testing.T) {
 func TestDurationFormatFormatDigital(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{Style: DigitalStyle})
 	if err != nil {
-		t.Fatalf("New(en, digital) error = %v", err)
+		t.Fatalf("NewForLocales(en, digital) error = %v", err)
 	}
 
 	got, err := format.Format(Duration{Years: 1})
@@ -345,9 +335,9 @@ func TestDurationFormatFormatDigital(t *testing.T) {
 func TestDurationFormatFormatToPartsDigital(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{Style: DigitalStyle})
 	if err != nil {
-		t.Fatalf("New(en, digital) error = %v", err)
+		t.Fatalf("NewForLocales(en, digital) error = %v", err)
 	}
 
 	got, err := format.FormatToParts(Duration{Hours: 1, Minutes: 2, Seconds: 3})
@@ -369,7 +359,7 @@ func TestDurationFormatFormatToPartsDigital(t *testing.T) {
 func TestDurationFormatDigitalSignAfterTextUnit(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(intltest.LocaleList(t, "ar-EG"), Options{Style: new("digital"), NumberingSystem: new("arab")})
+	format, err := NewForLocales(intltest.LocaleList(t, "ar-EG"), Options{Style: Style("digital"), NumberingSystem: "arab"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,12 +391,12 @@ func TestDurationFormatDigitalSignAfterTextUnit(t *testing.T) {
 func TestDurationFormatUsesNumberingSystemForEmbeddedNumberFormat(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		NumberingSystem: stringPtr("arab"),
-		Style:           stringPtr(DigitalStyle),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{
+		NumberingSystem: "arab",
+		Style:           DigitalStyle,
 	})
 	if err != nil {
-		t.Fatalf("New(en, arab digital) error = %v", err)
+		t.Fatalf("NewForLocales(en, arab digital) error = %v", err)
 	}
 	if got := format.ResolvedOptions().NumberingSystem; got != "arab" {
 		t.Fatalf("ResolvedOptions().NumberingSystem = %q, want %q", got, "arab")
@@ -425,7 +415,7 @@ func TestDurationFormatUsesNumberingSystemForEmbeddedNumberFormat(t *testing.T) 
 func TestDurationFormatRejectsInvalidDurationValues(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
 	}
@@ -478,12 +468,12 @@ func TestDurationFormatRejectsInvalidDurationValues(t *testing.T) {
 			t.Parallel()
 
 			if _, err := format.Format(tc.duration); err == nil {
-				t.Fatalf("Format(%s) error = nil, want intlerr.ErrInvalidValue", tc.name)
+				t.Fatalf("Format(%s) error = nil, want intl.ErrInvalidValue", tc.name)
 			} else {
 				assertDurationInvalidValue(t, err, tc.wantName, tc.wantValue, "en", tc.wantExpected)
 			}
 			if _, err := format.FormatToParts(tc.duration); err == nil {
-				t.Fatalf("FormatToParts(%s) error = nil, want intlerr.ErrInvalidValue", tc.name)
+				t.Fatalf("FormatToParts(%s) error = nil, want intl.ErrInvalidValue", tc.name)
 			} else {
 				assertDurationInvalidValue(t, err, tc.wantName, tc.wantValue, "en", tc.wantExpected)
 			}
@@ -504,9 +494,9 @@ func TestDurationFormatRejectsInvalidFractionalDigits(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{intltest.Locale(t, "en")}, Options{FractionalDigits: new(tc.digits)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(fractionalDigits=%d) error = %v, want intlerr.ErrInvalidOption", tc.digits, err)
+			_, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{FractionalDigits: new(tc.digits)})
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(fractionalDigits=%d) error = %v, want intl.ErrInvalidOption", tc.digits, err)
 			}
 		})
 	}
@@ -515,7 +505,7 @@ func TestDurationFormatRejectsInvalidFractionalDigits(t *testing.T) {
 func TestDurationFormatFractionalDigitsExplicitZero(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(intltest.LocaleList(t, "en"), Options{FractionalDigits: new(0)})
+	format, err := NewForLocales(intltest.LocaleList(t, "en"), Options{FractionalDigits: new(0)})
 	if err != nil {
 		t.Fatalf("New(fractionalDigits=0) error = %v, want nil", err)
 	}
@@ -536,55 +526,40 @@ func TestDurationFormatRejectsInvalidOptions(t *testing.T) {
 		wantValue    string
 		wantExpected string
 	}{
-		{name: "locale matcher", opts: Options{LocaleMatcher: stringPtr("bad")}, wantName: "localeMatcher", wantValue: "bad"},
-		{name: "locale matcher empty", opts: Options{LocaleMatcher: stringPtr("")}, wantName: "localeMatcher", wantValue: ""},
-		{name: "style", opts: Options{Style: stringPtr("bad")}, wantName: "style", wantValue: "bad"},
-		{name: "style empty", opts: Options{Style: stringPtr("")}, wantName: "style", wantValue: ""},
-		{name: "numbering system", opts: Options{NumberingSystem: stringPtr("bad!")}, wantName: "numberingSystem", wantValue: "bad!"},
-		{name: "numbering system empty", opts: Options{NumberingSystem: stringPtr("")}, wantName: "numberingSystem", wantValue: ""},
+		{name: "locale matcher", opts: Options{LocaleMatcher: "bad"}, wantName: "localeMatcher", wantValue: "bad"},
+		{name: "style", opts: Options{Style: "bad"}, wantName: "style", wantValue: "bad"},
+		{name: "numbering system", opts: Options{NumberingSystem: "bad!"}, wantName: "numberingSystem", wantValue: "bad!"},
 		{
 			name:         "date unit numeric style",
-			opts:         Options{Years: stringPtr(NumericUnitStyle)},
+			opts:         Options{Years: NumericUnitStyle},
 			wantName:     "years",
 			wantValue:    "numeric",
 			wantExpected: `one of "long", "short", "narrow"`,
 		},
 		{
-			name:      "date unit empty style",
-			opts:      Options{Years: stringPtr("")},
-			wantName:  "years",
-			wantValue: "",
-		},
-		{
 			name:         "unit display",
-			opts:         Options{HoursDisplay: stringPtr("sometimes")},
+			opts:         Options{HoursDisplay: "sometimes"},
 			wantName:     "hoursDisplay",
 			wantValue:    "sometimes",
 			wantExpected: `one of "auto", "always"`,
 		},
 		{
-			name:      "unit display empty",
-			opts:      Options{HoursDisplay: stringPtr("")},
-			wantName:  "hoursDisplay",
-			wantValue: "",
-		},
-		{
 			name:         "fractional unit always display",
-			opts:         Options{Milliseconds: stringPtr(NumericUnitStyle), MillisecondsDisplay: stringPtr(AlwaysDisplay)},
+			opts:         Options{Milliseconds: NumericUnitStyle, MillisecondsDisplay: AlwaysDisplay},
 			wantName:     "millisecondsDisplay",
 			wantValue:    "always",
 			wantExpected: "auto display when formatting subsecond units as a fractional part",
 		},
 		{
 			name:         "fractional chain broken",
-			opts:         Options{Milliseconds: stringPtr(NumericUnitStyle), Microseconds: stringPtr(ShortUnitStyle)},
+			opts:         Options{Milliseconds: NumericUnitStyle, Microseconds: ShortUnitStyle},
 			wantName:     "microseconds",
 			wantValue:    "short",
 			wantExpected: "fractional style while continuing a subsecond fractional chain",
 		},
 		{
 			name:         "numeric chain broken",
-			opts:         Options{Hours: stringPtr(NumericUnitStyle), Minutes: stringPtr(LongUnitStyle)},
+			opts:         Options{Hours: NumericUnitStyle, Minutes: LongUnitStyle},
 			wantName:     "minutes",
 			wantValue:    "long",
 			wantExpected: "numeric, 2-digit, or fractional style while continuing a digital time chain",
@@ -594,11 +569,11 @@ func TestDurationFormatRejectsInvalidOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(en, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(%s) error = %v, want intlerr.ErrInvalidOption", tc.name, err)
+			_, err := NewForLocales(en, tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(%s) error = %v, want intl.ErrInvalidOption", tc.name, err)
 			}
-			testcontract.AssertOptionError(t, err, "durationformat", intlerr.InvalidOption, tc.wantName, tc.wantValue, "en")
+			testcontract.AssertOptionError(t, err, "durationformat", intl.InvalidOption, tc.wantName, tc.wantValue, "en")
 			if tc.wantExpected != "" {
 				testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 			}
@@ -609,9 +584,9 @@ func TestDurationFormatRejectsInvalidOptions(t *testing.T) {
 func TestDurationFormatSubsecondRollupIsExact(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Style:        stringPtr(NarrowStyle),
-		Milliseconds: stringPtr(NumericUnitStyle),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{
+		Style:        NarrowStyle,
+		Milliseconds: NumericUnitStyle,
 	})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
@@ -630,9 +605,9 @@ func TestDurationFormatSubsecondRollupIsExact(t *testing.T) {
 func TestDurationFormatDigitalNegativeSignAppearsOnce(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{Style: DigitalStyle})
 	if err != nil {
-		t.Fatalf("New(en, digital) error = %v", err)
+		t.Fatalf("NewForLocales(en, digital) error = %v", err)
 	}
 	got, err := format.Format(Duration{Hours: -1, Minutes: -2, Seconds: -3})
 	if err != nil {
@@ -646,9 +621,9 @@ func TestDurationFormatDigitalNegativeSignAppearsOnce(t *testing.T) {
 func TestDurationFormatDigitalNegativeZeroLeadingUnit(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{Style: DigitalStyle})
 	if err != nil {
-		t.Fatalf("New(en, digital) error = %v", err)
+		t.Fatalf("NewForLocales(en, digital) error = %v", err)
 	}
 	got, err := format.Format(Duration{Minutes: -1})
 	if err != nil {
@@ -662,9 +637,9 @@ func TestDurationFormatDigitalNegativeZeroLeadingUnit(t *testing.T) {
 func TestDurationFormatDigitalFormatsSubsecondOnly(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{Style: stringPtr(DigitalStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{Style: DigitalStyle})
 	if err != nil {
-		t.Fatalf("New(en, digital) error = %v", err)
+		t.Fatalf("NewForLocales(en, digital) error = %v", err)
 	}
 	got, err := format.Format(Duration{Milliseconds: 473})
 	if err != nil {
@@ -678,9 +653,9 @@ func TestDurationFormatDigitalFormatsSubsecondOnly(t *testing.T) {
 func TestDurationFormatSubsecondRollupCarriesToParentUnit(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Style:        stringPtr(NarrowStyle),
-		Milliseconds: stringPtr(NumericUnitStyle),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{
+		Style:        NarrowStyle,
+		Milliseconds: NumericUnitStyle,
 	})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
@@ -699,9 +674,9 @@ func TestDurationFormatSubsecondRollupCarriesToParentUnit(t *testing.T) {
 func TestDurationFormatSubsecondRollupFromMicrosecondsToMilliseconds(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Style:        stringPtr(NarrowStyle),
-		Microseconds: stringPtr(NumericUnitStyle),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{
+		Style:        NarrowStyle,
+		Microseconds: NumericUnitStyle,
 	})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
@@ -724,9 +699,9 @@ func TestDurationFormatSubsecondRollupFromMicrosecondsToMilliseconds(t *testing.
 func TestDurationFormatSubsecondRollupToParts(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Style:        stringPtr(NarrowStyle),
-		Milliseconds: stringPtr(NumericUnitStyle),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{
+		Style:        NarrowStyle,
+		Milliseconds: NumericUnitStyle,
 	})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
@@ -755,7 +730,7 @@ func TestDurationFormatSubsecondRollupToParts(t *testing.T) {
 func TestDurationFormatFormatToParts(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
 	}
@@ -781,14 +756,12 @@ func TestDurationFormatFormatToParts(t *testing.T) {
 func TestDurationFormatListFormatPartsFlattensGroups(t *testing.T) {
 	t.Parallel()
 
-	listType := string(listformat.Unit)
-	listStyle := string(listformat.LongStyle)
-	formatter, err := listformat.New(locale.List{intltest.Locale(t, "en")}, listformat.Options{
-		Type:  &listType,
-		Style: &listStyle,
+	formatter, err := listformat.New("en", listformat.Options{
+		Type:  listformat.Unit,
+		Style: listformat.LongStyle,
 	})
 	if err != nil {
-		t.Fatalf("listformat.New(en, unit long) error = %v", err)
+		t.Fatalf("listformat.NewForLocales(en, unit long) error = %v", err)
 	}
 
 	got := durationListFormatParts(formatter, [][]Part{
@@ -854,27 +827,27 @@ func TestDurationFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 		},
 		{
 			name:     "digital",
-			options:  Options{Style: stringPtr(DigitalStyle)},
+			options:  Options{Style: DigitalStyle},
 			duration: Duration{Hours: 1, Minutes: 2, Seconds: 3},
 		},
 		{
 			name:     "negative digital",
-			options:  Options{Style: stringPtr(DigitalStyle)},
+			options:  Options{Style: DigitalStyle},
 			duration: Duration{Hours: -1, Minutes: -2, Seconds: -3},
 		},
 		{
 			name: "fractional subsecond",
 			options: Options{
-				Style:        stringPtr(NarrowStyle),
-				Milliseconds: stringPtr(NumericUnitStyle),
+				Style:        NarrowStyle,
+				Milliseconds: NumericUnitStyle,
 			},
 			duration: Duration{Seconds: 1, Milliseconds: 473},
 		},
 		{
 			name: "explicit fractional digits",
 			options: Options{
-				Style:            stringPtr(NarrowStyle),
-				Milliseconds:     stringPtr(NumericUnitStyle),
+				Style:            NarrowStyle,
+				Milliseconds:     NumericUnitStyle,
 				FractionalDigits: new(2),
 			},
 			duration: Duration{Seconds: 1, Milliseconds: 230},
@@ -884,7 +857,7 @@ func TestDurationFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en")}, tc.options)
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, tc.options)
 			if err != nil {
 				t.Fatalf("New(en) error = %v", err)
 			}
@@ -907,13 +880,13 @@ func TestDurationFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 func TestDurationFormatRejectsMixedSigns(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en) error = %v", err)
 	}
 	duration := Duration{Hours: 1, Minutes: -1}
 	if _, err := format.Format(duration); err == nil {
-		t.Fatal("Format(mixed signs) error = nil, want intlerr.ErrInvalidValue")
+		t.Fatal("Format(mixed signs) error = nil, want intl.ErrInvalidValue")
 	} else {
 		assertDurationInvalidValue(t, err, "duration", "mixed signs", "en", expectedDurationMixedSigns)
 	}
@@ -927,9 +900,9 @@ func TestDurationFormatRejectsMixedSigns(t *testing.T) {
 func TestDurationFormatRejectsInvalidFractionalDigitsAboveMax(t *testing.T) {
 	t.Parallel()
 
-	_, err := New(locale.List{intltest.Locale(t, "en")}, Options{FractionalDigits: new(10)})
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New(fractionalDigits=10) error = %v, want intlerr.ErrInvalidOption", err)
+	_, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, Options{FractionalDigits: new(10)})
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("New(fractionalDigits=10) error = %v, want intl.ErrInvalidOption", err)
 	}
 }
 
@@ -948,22 +921,22 @@ func TestDurationFormatConstructorOptionOrder(t *testing.T) {
 		opts          Options
 		option, value string
 	}{
-		{"matcher before numbering", Options{LocaleMatcher: new("bad"), NumberingSystem: new("bad!"), Style: new("bad")}, "localeMatcher", "bad"},
-		{"numbering before style", Options{NumberingSystem: new("bad!"), Style: new("bad")}, "numberingSystem", "bad!"},
-		{"style before units", Options{Style: new("bad"), Years: new("bad")}, "style", "bad"},
-		{"unit style before display", Options{Years: new("bad"), YearsDisplay: new("bad")}, "years", "bad"},
-		{"earlier unit before later", Options{YearsDisplay: new("bad"), Months: new("bad")}, "yearsDisplay", "bad"},
-		{"unit before fraction", Options{Years: new("bad"), FractionalDigits: new(10)}, "years", "bad"},
-		{"last display before fraction", Options{NanosecondsDisplay: new("bad"), FractionalDigits: new(10)}, "nanosecondsDisplay", "bad"},
-		{"chain before fraction", Options{Hours: new("numeric"), Minutes: new("long"), FractionalDigits: new(10)}, "minutes", "long"},
+		{"matcher before numbering", Options{LocaleMatcher: intl.LocaleMatcher("bad"), NumberingSystem: "bad!", Style: Style("bad")}, "localeMatcher", "bad"},
+		{"numbering before style", Options{NumberingSystem: "bad!", Style: Style("bad")}, "numberingSystem", "bad!"},
+		{"style before units", Options{Style: Style("bad"), Years: UnitStyle("bad")}, "style", "bad"},
+		{"unit style before display", Options{Years: UnitStyle("bad"), YearsDisplay: Display("bad")}, "years", "bad"},
+		{"earlier unit before later", Options{YearsDisplay: Display("bad"), Months: UnitStyle("bad")}, "yearsDisplay", "bad"},
+		{"unit before fraction", Options{Years: UnitStyle("bad"), FractionalDigits: new(10)}, "years", "bad"},
+		{"last display before fraction", Options{NanosecondsDisplay: Display("bad"), FractionalDigits: new(10)}, "nanosecondsDisplay", "bad"},
+		{"chain before fraction", Options{Hours: UnitStyle("numeric"), Minutes: UnitStyle("long"), FractionalDigits: new(10)}, "minutes", "long"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := New(locale.List{intltest.Locale(t, "en")}, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
+			_, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
 				t.Fatalf("error = %v, want ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "durationformat", intlerr.InvalidOption, tc.option, tc.value, "en")
+			testcontract.AssertOptionError(t, err, "durationformat", intl.InvalidOption, tc.option, tc.value, "en")
 		})
 	}
 }

@@ -8,22 +8,25 @@ import (
 	"github.com/agentable/go-intl/internal/localeid"
 )
 
+// Options configures optional overrides when constructing a [Locale] via [New].
+// Zero-value string fields leave the base tag unchanged; set Numeric to
+// new(true) or new(false) to override the Unicode kn extension.
 type Options struct {
-	Language        *string
-	Script          *string
-	Region          *string
-	Variants        *string
-	Calendar        *string
-	Collation       *string
-	HourCycle       *string
-	CaseFirst       *string
+	Language        string
+	Script          string
+	Region          string
+	Variants        string
+	Calendar        string
+	Collation       string
+	HourCycle       string
+	CaseFirst       string
 	Numeric         *bool
-	NumberingSystem *string
-	FirstDayOfWeek  *string
+	NumberingSystem string
+	FirstDayOfWeek  string
 }
 
 func applyLanguageOptions(loc *Locale, opts Options) error {
-	if opts.Language == nil && opts.Script == nil && opts.Region == nil && opts.Variants == nil {
+	if opts.Language == "" && opts.Script == "" && opts.Region == "" && opts.Variants == "" {
 		return nil
 	}
 	lang, script, region := localeid.Parts(loc.tag)
@@ -37,12 +40,12 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 		return err
 	}
 	variants := localeid.VariantSubtags(loc.tag)
-	if opts.Variants != nil {
+	if opts.Variants != "" {
 		variants = nil
-		for value := range strings.SplitSeq(*opts.Variants, "-") {
+		for value := range strings.SplitSeq(opts.Variants, "-") {
 			canonical, ok := localeid.CanonicalUnicodeVariantSubtag(value)
 			if !ok || slices.Contains(variants, canonical) {
-				return invalidLocaleOptionExpected("variants", *opts.Variants, "one or more distinct Unicode variant subtags", nil)
+				return invalidLocaleOptionExpected("variants", opts.Variants, "one or more distinct Unicode variant subtags", nil)
 			}
 			variants = append(variants, canonical)
 		}
@@ -56,48 +59,39 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 }
 
 func applyOptions(loc *Locale, opts Options) error {
-	if opts.Calendar != nil {
-		if err := applyUnicodeTypeOption(loc, "ca", "calendar", *opts.Calendar); err != nil {
+	if opts.Calendar != "" {
+		if err := applyUnicodeTypeOption(loc, "ca", "calendar", opts.Calendar); err != nil {
 			return err
 		}
 	}
-	if opts.Collation != nil {
-		if err := applyUnicodeTypeOption(loc, "co", "collation", *opts.Collation); err != nil {
+	if opts.Collation != "" {
+		if err := applyUnicodeTypeOption(loc, "co", "collation", opts.Collation); err != nil {
 			return err
 		}
 	}
-	if opts.FirstDayOfWeek != nil {
-		if *opts.FirstDayOfWeek == "" {
-			return invalidLocaleOptionExpected("firstDayOfWeek", "", localeFirstDayExpected, nil)
-		}
-		value, err := normalizeFirstDayOfWeek(*opts.FirstDayOfWeek)
+	if opts.FirstDayOfWeek != "" {
+		value, err := normalizeFirstDayOfWeek(opts.FirstDayOfWeek)
 		if err != nil {
-			return invalidLocaleOptionExpected("firstDayOfWeek", *opts.FirstDayOfWeek, localeFirstDayExpected, err)
+			return invalidLocaleOptionExpected("firstDayOfWeek", opts.FirstDayOfWeek, localeFirstDayExpected, err)
 		}
 		loc.ext.setKeyword("fw", value)
 	}
-	if opts.HourCycle != nil {
-		if *opts.HourCycle == "" {
-			return invalidLocaleOptionExpected("hourCycle", "", localeHourCycleExpected, nil)
-		}
-		value, err := normalizeHourCycle(*opts.HourCycle)
+	if opts.HourCycle != "" {
+		value, err := normalizeHourCycle(opts.HourCycle)
 		if err != nil {
-			return invalidLocaleOptionExpected("hourCycle", *opts.HourCycle, localeHourCycleExpected, err)
+			return invalidLocaleOptionExpected("hourCycle", opts.HourCycle, localeHourCycleExpected, err)
 		}
 		loc.ext.setKeyword("hc", value)
 	}
-	if opts.CaseFirst != nil {
-		if *opts.CaseFirst == "" {
-			return invalidLocaleOptionExpected("caseFirst", "", localeCaseFirstExpected, nil)
-		}
-		value, err := normalizeCaseFirst(*opts.CaseFirst)
+	if opts.CaseFirst != "" {
+		value, err := normalizeCaseFirst(opts.CaseFirst)
 		if err != nil {
-			return invalidLocaleOptionExpected("caseFirst", *opts.CaseFirst, localeCaseFirstExpected, err)
+			return invalidLocaleOptionExpected("caseFirst", opts.CaseFirst, localeCaseFirstExpected, err)
 		}
 		loc.ext.setKeyword("kf", value)
 	}
-	if opts.NumberingSystem != nil {
-		if err := applyUnicodeTypeOption(loc, "nu", "numberingSystem", *opts.NumberingSystem); err != nil {
+	if opts.NumberingSystem != "" {
+		if err := applyUnicodeTypeOption(loc, "nu", "numberingSystem", opts.NumberingSystem); err != nil {
 			return err
 		}
 	}
@@ -112,9 +106,6 @@ func applyOptions(loc *Locale, opts Options) error {
 }
 
 func applyUnicodeTypeOption(loc *Locale, key, name, raw string) error {
-	if raw == "" {
-		return invalidLocaleOptionExpected(name, raw, localeUnicodeTypeExpected, nil)
-	}
 	value, err := normalizeUnicodeType(key, raw)
 	if err != nil {
 		return invalidLocaleOptionExpected(name, raw, localeUnicodeTypeExpected, err)
@@ -123,13 +114,13 @@ func applyUnicodeTypeOption(loc *Locale, key, name, raw string) error {
 	return nil
 }
 
-func applySubtagOption(dst *string, value *string, name, expected string, canonicalize func(string) (string, bool)) error {
-	if value == nil {
+func applySubtagOption(dst *string, value, name, expected string, canonicalize func(string) (string, bool)) error {
+	if value == "" {
 		return nil
 	}
-	canonical, ok := canonicalize(*value)
+	canonical, ok := canonicalize(value)
 	if !ok {
-		return invalidLocaleOptionExpected(name, *value, expected, nil)
+		return invalidLocaleOptionExpected(name, value, expected, nil)
 	}
 	*dst = canonical
 	return nil

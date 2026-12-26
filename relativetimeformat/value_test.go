@@ -6,31 +6,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
+	intl "github.com/agentable/go-intl"
 )
 
 func TestRelativeTimeValuesUseECMAScriptNumberSemantics(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAlways)})
+	format, err := New("en-US", Options{Numeric: NumericAlways})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 
 	tests := []struct {
 		name  string
-		value Value
+		value float64
 		want  string
 	}{
-		{name: "largest safe integer", value: Int(9007199254740991), want: "in 9,007,199,254,740,991 days"},
-		{name: "two to the fifty third", value: Int(9007199254740992), want: "in 9,007,199,254,740,992 days"},
-		{name: "integer rounds through Number", value: Int(9007199254740993), want: "in 9,007,199,254,740,992 days"},
-		{name: "maximum uint64 rounds through Number", value: Uint(math.MaxUint64), want: "in 18,446,744,073,709,552,000 days"},
-		{name: "negative zero", value: Float(math.Copysign(0, -1)), want: "0 days ago"},
-		{name: "positive zero", value: Float(0), want: "in 0 days"},
-		{name: "fraction", value: Float(1.5), want: "in 1.5 days"},
+		{name: "largest safe integer", value: 9007199254740991, want: "in 9,007,199,254,740,991 days"},
+		{name: "two to the fifty third", value: 9007199254740992, want: "in 9,007,199,254,740,992 days"},
+		{name: "maximum uint64 rounds through float64", value: float64(uint64(math.MaxUint64)), want: "in 18,446,744,073,709,552,000 days"},
+		{name: "negative zero", value: math.Copysign(0, -1), want: "0 days ago"},
+		{name: "positive zero", value: 0, want: "in 0 days"},
+		{name: "fraction", value: 1.5, want: "in 1.5 days"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,14 +58,14 @@ func TestRelativeTimeValuesUseECMAScriptNumberSemantics(t *testing.T) {
 func TestRelativeTimeValuesRejectNonFiniteNumbers(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		_, err := format.Format(Float(value), Day)
-		if !errors.Is(err, intlerr.ErrInvalidValue) {
-			t.Fatalf("Format(Float(%v)) error = %v, want ErrInvalidValue", value, err)
+		_, err := format.Format(value, Day)
+		if !errors.Is(err, intl.ErrInvalidValue) {
+			t.Fatalf("Format(%v) error = %v, want ErrInvalidValue", value, err)
 		}
 	}
 }

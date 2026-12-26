@@ -1,28 +1,29 @@
 package datetimeformat
 
-import (
-	"time"
+import "time"
 
-	"github.com/agentable/go-intl/internal/ecma402"
-)
+// normalizeInstant strips any monotonic clock reading and truncates
+// sub-millisecond nanoseconds toward zero (matching ECMA-402 millisecond precision)
+// while accepting the full Go time.Time range without error.
+func normalizeInstant(t time.Time) time.Time {
+	return normalizeInstantInLocation(t, time.UTC)
+}
 
-const maxEpochSeconds int64 = 8_640_000_000_000
-
-// normalizeInstant applies the ECMA-262 TimeClip boundary before truncating
-// toward whole milliseconds. UnixNano cannot represent the full Date domain.
-func normalizeInstant(t time.Time, name string) (time.Time, error) {
+func normalizeInstantInLocation(t time.Time, loc *time.Location) time.Time {
 	t = t.Round(0)
-	seconds := t.Unix()
 	nanos := t.Nanosecond()
-	if seconds > maxEpochSeconds || seconds < -maxEpochSeconds ||
-		(seconds == maxEpochSeconds && nanos != 0) {
-		return time.Time{}, ecma402.InvalidValueErrorExpected("DateTimeFormat", name, t.String(), "", "an instant within ±8,640,000,000,000,000 epoch milliseconds", nil)
+	rem := nanos % 1_000_000
+	if rem != 0 {
+		seconds := t.Unix()
+		if seconds < 0 {
+			// Truncate toward zero for pre-epoch timestamps.
+			t = time.Unix(seconds, int64(nanos-rem)+1_000_000)
+		} else {
+			t = time.Unix(seconds, int64(nanos-rem))
+		}
 	}
-	// Unix uses floor division for negative instants; reconstruct a truncation
-	// toward zero without losing the nanosecond remainder at the negative bound.
-	millis := seconds*1000 + int64(nanos)/1_000_000
-	if seconds < 0 && nanos%1_000_000 != 0 {
-		millis++
+	if loc != nil {
+		return t.In(loc)
 	}
-	return time.UnixMilli(millis).UTC(), nil
+	return t.UTC()
 }

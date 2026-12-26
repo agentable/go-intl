@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
@@ -17,7 +18,7 @@ func TestUnifiedConformanceFixtures(t *testing.T) {
 	conformance.RunFixtures(t, ".", runDateTimeConformanceFixture)
 }
 
-func runDateTimeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runDateTimeConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	hasSingle := fixture.Expected != nil || fixture.ExpectedParts != nil
@@ -28,8 +29,8 @@ func runDateTimeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 
 	loc := intltest.Locale(t, fixture.Locale)
-	format, err := New(locale.List{loc}, conformanceDateTimeOptions(t, fixture))
-	if testcontract.AssertErrorCode(t, "New()", err, fixture.ErrorCode, func(code string) error {
+	format, err := NewForLocales(locale.List{loc}, conformanceDateTimeOptions(t, fixture))
+	if testcontract.AssertErrorCode(t, "NewForLocales()", err, fixture.ErrorCode, func(code string) error {
 		return conformanceDateTimeError(t, code)
 	}) {
 		return
@@ -43,11 +44,11 @@ func runDateTimeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	if fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil {
 		start, end := conformanceDateTimeRangeInput(t, fixture)
 		if fixture.ExpectedRange != nil {
-			got := mustDateFormatRange(t, format, start, end)
+			got := format.FormatRange(start, end)
 			testcontract.AssertExpectedRange(t, "FormatRange", got, fixture.ExpectedRange)
 		}
 		if fixture.ExpectedRangeParts != nil {
-			parts := mustDateFormatRangeToParts(t, format, start, end)
+			parts := format.FormatRangeToParts(start, end)
 			testcontract.AssertRangeParts(t, "FormatRangeToParts", parts, fixture.ExpectedRangeParts, conformanceDateTimeRangePart)
 		}
 		return
@@ -57,17 +58,17 @@ func runDateTimeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 	input := conformanceDateTimeInput(t, fixture)
 	if fixture.Expected != nil {
-		if got := mustDateFormat(t, format, input); got != *fixture.Expected {
+		if got := format.Format(input); got != *fixture.Expected {
 			t.Fatalf("Format(%v) = %q, want %q", input, got, *fixture.Expected)
 		}
 	}
 	if fixture.ExpectedParts != nil {
-		parts := mustDateFormatToParts(t, format, input)
+		parts := format.FormatToParts(input)
 		testcontract.AssertParts(t, "FormatToParts", parts, fixture.ExpectedParts, conformanceDateTimePart)
 	}
 }
 
-func conformanceDateTimeError(t *testing.T, code string) error {
+func conformanceDateTimeError(t testing.TB, code string) error {
 	t.Helper()
 
 	return testcontract.IntlErrorCode(t, "datetimeformat", code, "invalid_option", "unsupported_option")
@@ -81,30 +82,30 @@ func conformanceDateTimeRangePart(part RangePart) conformance.RangePart {
 	return conformance.RangePart{Type: string(part.Type), Value: part.Value, Source: string(part.Source)}
 }
 
-func conformanceDateTimeOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformanceDateTimeOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
 	var options struct {
-		Calendar               *string `json:"calendar"`
-		NumberingSystem        *string `json:"numberingSystem"`
-		LocaleMatcher          *string `json:"localeMatcher"`
-		FormatMatcher          *string `json:"formatMatcher"`
-		TimeZone               *string `json:"timeZone"`
-		TimeZoneName           *string `json:"timeZoneName"`
-		Weekday                *string `json:"weekday"`
-		Era                    *string `json:"era"`
-		Year                   *string `json:"year"`
-		Month                  *string `json:"month"`
-		Day                    *string `json:"day"`
-		DayPeriod              *string `json:"dayPeriod"`
-		Hour                   *string `json:"hour"`
-		Minute                 *string `json:"minute"`
-		Second                 *string `json:"second"`
-		HourCycle              *string `json:"hourCycle"`
-		Hour12                 *bool   `json:"hour12"`
-		DateStyle              *string `json:"dateStyle"`
-		TimeStyle              *string `json:"timeStyle"`
-		FractionalSecondDigits *int    `json:"fractionalSecondDigits"`
+		Calendar               string             `json:"calendar"`
+		NumberingSystem        string             `json:"numberingSystem"`
+		LocaleMatcher          intl.LocaleMatcher `json:"localeMatcher"`
+		FormatMatcher          FormatMatcher      `json:"formatMatcher"`
+		TimeZone               string             `json:"timeZone"`
+		TimeZoneName           TimeZoneName       `json:"timeZoneName"`
+		Weekday                FieldStyle         `json:"weekday"`
+		Era                    FieldStyle         `json:"era"`
+		Year                   NumericStyle       `json:"year"`
+		Month                  MonthStyle         `json:"month"`
+		Day                    NumericStyle       `json:"day"`
+		DayPeriod              FieldStyle         `json:"dayPeriod"`
+		Hour                   NumericStyle       `json:"hour"`
+		Minute                 NumericStyle       `json:"minute"`
+		Second                 NumericStyle       `json:"second"`
+		HourCycle              HourCycle          `json:"hourCycle"`
+		Hour12                 *bool              `json:"hour12"`
+		DateStyle              Style              `json:"dateStyle"`
+		TimeStyle              Style              `json:"timeStyle"`
+		FractionalSecondDigits int                `json:"fractionalSecondDigits"`
 	}
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)
@@ -133,7 +134,7 @@ func conformanceDateTimeOptions(t *testing.T, fixture conformance.Fixture) Optio
 	}
 }
 
-func conformanceDateTimeInput(t *testing.T, fixture conformance.Fixture) time.Time {
+func conformanceDateTimeInput(t testing.TB, fixture conformance.Fixture) time.Time {
 	t.Helper()
 
 	var input string
@@ -143,7 +144,7 @@ func conformanceDateTimeInput(t *testing.T, fixture conformance.Fixture) time.Ti
 	return parseConformanceTime(t, input)
 }
 
-func conformanceDateTimeRangeInput(t *testing.T, fixture conformance.Fixture) (time.Time, time.Time) {
+func conformanceDateTimeRangeInput(t testing.TB, fixture conformance.Fixture) (time.Time, time.Time) {
 	t.Helper()
 
 	var input struct {
@@ -156,7 +157,7 @@ func conformanceDateTimeRangeInput(t *testing.T, fixture conformance.Fixture) (t
 	return parseConformanceTime(t, input.Start), parseConformanceTime(t, input.End)
 }
 
-func parseConformanceTime(t *testing.T, value string) time.Time {
+func parseConformanceTime(t testing.TB, value string) time.Time {
 	t.Helper()
 
 	parsed, err := time.Parse(time.RFC3339, value)

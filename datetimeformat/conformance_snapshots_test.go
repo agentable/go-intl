@@ -5,14 +5,11 @@ import (
 	"encoding/json/v2"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/testcontract"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestDateTimeResolvedSnapshots(t *testing.T) {
-	if testcontract.FixtureRunnerChild(t, runDateTimeConformanceFixture) {
-		return
-	}
 	t.Parallel()
 
 	defaults := `{"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h12","hour12":true,"hour":"numeric"}`
@@ -63,7 +60,7 @@ func TestDateTimeResolvedSnapshots(t *testing.T) {
 				Options: encodedOptions, Input: jsontext.Value(`"2020-01-01T01:00:00Z"`),
 				ExpectedResolved: want,
 			}
-			testcontract.AssertFixtureRunner(t, "datetimeformat", "TestDateTimeResolvedSnapshots", f, tc.failure)
+			testcontract.AssertFixture(t, "datetimeformat", f, runDateTimeConformanceFixture, tc.failure)
 		})
 	}
 }

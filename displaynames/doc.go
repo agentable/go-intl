@@ -1,7 +1,6 @@
 // Package displaynames implements the ECMA-402 Intl.DisplayNames constructor.
 //
-//	locales, _ := locale.ParseList("en-US")
-//	names, _ := displaynames.New(locales, displaynames.Options{Type: gointl.String(displaynames.Language)})
+//	names, _ := displaynames.New("en-US", displaynames.Language, displaynames.Options{})
 //	name, ok, _ := names.Of("fr")
 //	_, _ = name, ok
 //

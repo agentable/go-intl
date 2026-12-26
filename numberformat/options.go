@@ -1,91 +1,101 @@
 package numberformat
 
 import (
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
+	"github.com/agentable/go-intl/internal/unitid"
 )
 
 const numberFormatOwner = "numberformat"
 
+// Options configures a [NumberFormat]. Zero values select ECMA-402 defaults.
+// Only MinimumFractionDigits and MaximumFractionDigits are pointers so an
+// explicit 0 is distinct from omitted.
 type Options struct {
-	Style                    *string
-	Currency                 *string
-	CurrencyDisplay          *string
-	CurrencySign             *string
-	Unit                     *string
-	UnitDisplay              *string
-	MinimumIntegerDigits     *int
+	Style                    Style
+	Currency                 string
+	CurrencyDisplay          CurrencyDisplay
+	CurrencySign             CurrencySign
+	Unit                     string
+	UnitDisplay              UnitDisplay
+	MinimumIntegerDigits     int
 	MinimumFractionDigits    *int
 	MaximumFractionDigits    *int
-	MinimumSignificantDigits *int
-	MaximumSignificantDigits *int
-	RoundingIncrement        *int
-	RoundingPriority         *string
-	RoundingMode             *string
-	TrailingZeroDisplay      *string
-	Notation                 *string
-	CompactDisplay           *string
-	UseGrouping              *string
-	SignDisplay              *string
-	LocaleMatcher            *string
-	NumberingSystem          *string
-}
-
-// IsWellFormedCurrencyCode reports whether currency is three ASCII letters.
-// It accepts lowercase and unknown codes. Use it to validate a supplied code
-// before observing subsequent options in a JavaScript embedding.
-func IsWellFormedCurrencyCode(currency string) bool {
-	return ecma402.IsWellFormedCurrencyCode(currency)
-}
-
-// IsWellFormedUnitIdentifier reports whether unit is a sanctioned simple
-// unit or a compound of two sanctioned units separated by "-per-".
-func IsWellFormedUnitIdentifier(unit string) bool {
-	return ecma402.IsWellFormedUnitIdentifier(unit)
+	MinimumSignificantDigits int
+	MaximumSignificantDigits int
+	RoundingIncrement        int
+	RoundingPriority         RoundingPriority
+	RoundingMode             RoundingMode
+	TrailingZeroDisplay      TrailingZeroDisplay
+	Notation                 Notation
+	CompactDisplay           CompactDisplay
+	UseGrouping              UseGrouping
+	SignDisplay              SignDisplay
+	LocaleMatcher            intl.LocaleMatcher
+	NumberingSystem          string
 }
 
 type config struct {
-	style              string
-	currency           string
-	hasCurrency        bool
-	currencyDisplay    string
-	currencySign       string
-	unit               string
-	hasUnit            bool
-	unitDisplay        string
-	digits             ecma402nf.DigitOptionConfig
-	notation           string
-	compactDisplay     string
-	useGrouping        string
-	signDisplay        string
-	localeMatcher      string
-	hasLocaleMatcher   bool
-	numberingSystem    string
-	hasNumberingSystem bool
+	style           Style
+	currency        string
+	currencyDisplay CurrencyDisplay
+	currencySign    CurrencySign
+	unit            string
+	unitDisplay     UnitDisplay
+	digits          ecma402nf.DigitOptionConfig
+	notation        Notation
+	compactDisplay  CompactDisplay
+	useGrouping     UseGrouping
+	signDisplay     SignDisplay
+	localeMatcher   intl.LocaleMatcher
+	numberingSystem string
 }
 
-func defaultConfig() config {
-	return config{
-		style:           string(DecimalStyle),
-		currencyDisplay: string(CurrencyDisplaySymbol),
-		currencySign:    string(StandardCurrencySign),
-		unitDisplay:     string(ShortUnitDisplay),
+func configFromOptions(opts Options) config {
+	cfg := config{
+		style:           opts.Style,
+		currency:        opts.Currency,
+		currencyDisplay: opts.CurrencyDisplay,
+		currencySign:    opts.CurrencySign,
+		unit:            opts.Unit,
+		unitDisplay:     opts.UnitDisplay,
 		digits:          ecma402nf.DefaultDigitOptionConfig(),
-		notation:        string(StandardNotation),
-		compactDisplay:  string(ShortCompactDisplay),
-		useGrouping:     string(UseGroupingAuto),
-		signDisplay:     string(AutoSignDisplay),
-		localeMatcher:   string(BestFitLocaleMatcher),
+		notation:        opts.Notation,
+		compactDisplay:  opts.CompactDisplay,
+		useGrouping:     opts.UseGrouping,
+		signDisplay:     opts.SignDisplay,
+		localeMatcher:   opts.LocaleMatcher,
+		numberingSystem: opts.NumberingSystem,
 	}
-}
-
-func applyOptions(cfg *config, opts Options) {
-	ecma402.ApplyOption(&cfg.style, opts.Style)
-	ecma402.ApplyOptionInput(&cfg.currency, &cfg.hasCurrency, opts.Currency)
-	ecma402.ApplyOption(&cfg.currencyDisplay, opts.CurrencyDisplay)
-	ecma402.ApplyOption(&cfg.currencySign, opts.CurrencySign)
-	ecma402.ApplyOptionInput(&cfg.unit, &cfg.hasUnit, opts.Unit)
-	ecma402.ApplyOption(&cfg.unitDisplay, opts.UnitDisplay)
+	if cfg.style == "" {
+		cfg.style = DecimalStyle
+	}
+	if cfg.currencyDisplay == "" {
+		cfg.currencyDisplay = CurrencyDisplaySymbol
+	}
+	if cfg.currencySign == "" {
+		cfg.currencySign = StandardCurrencySign
+	}
+	if cfg.unitDisplay == "" {
+		cfg.unitDisplay = ShortUnitDisplay
+	}
+	if cfg.notation == "" {
+		cfg.notation = StandardNotation
+	}
+	if cfg.compactDisplay == "" {
+		cfg.compactDisplay = ShortCompactDisplay
+	}
+	if cfg.useGrouping == "" {
+		if cfg.notation == CompactNotation {
+			cfg.useGrouping = UseGroupingMin2
+		} else {
+			cfg.useGrouping = UseGroupingAuto
+		}
+	}
+	if cfg.signDisplay == "" {
+		cfg.signDisplay = AutoSignDisplay
+	}
 	cfg.digits.ApplyOverrides(ecma402nf.DigitOptionOverrides{
 		MinimumIntegerDigits:     opts.MinimumIntegerDigits,
 		MinimumFractionDigits:    opts.MinimumFractionDigits,
@@ -93,23 +103,14 @@ func applyOptions(cfg *config, opts Options) {
 		MinimumSignificantDigits: opts.MinimumSignificantDigits,
 		MaximumSignificantDigits: opts.MaximumSignificantDigits,
 		RoundingIncrement:        opts.RoundingIncrement,
-		RoundingPriority:         opts.RoundingPriority,
-		RoundingMode:             opts.RoundingMode,
-		TrailingZeroDisplay:      opts.TrailingZeroDisplay,
+		RoundingPriority:         string(opts.RoundingPriority),
+		RoundingMode:             string(opts.RoundingMode),
+		TrailingZeroDisplay:      string(opts.TrailingZeroDisplay),
 	})
-	ecma402.ApplyOption(&cfg.notation, opts.Notation)
-	ecma402.ApplyOption(&cfg.compactDisplay, opts.CompactDisplay)
-	ecma402.ApplyOption(&cfg.useGrouping, opts.UseGrouping)
-	ecma402.ApplyOption(&cfg.signDisplay, opts.SignDisplay)
-	ecma402.ApplyOptionInput(&cfg.localeMatcher, &cfg.hasLocaleMatcher, opts.LocaleMatcher)
-	ecma402.ApplyOptionInput(&cfg.numberingSystem, &cfg.hasNumberingSystem, opts.NumberingSystem)
+	return cfg
 }
 
 var (
-	numberLocaleMatcherValues = [...]string{
-		string(LookupLocaleMatcher),
-		string(BestFitLocaleMatcher),
-	}
 	numberStyleValues = [...]string{
 		string(DecimalStyle),
 		string(PercentStyle),
@@ -157,47 +158,47 @@ var (
 )
 
 func (c config) validateBeforeDigits(locName string) error {
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "localeMatcher", c.localeMatcher, c.hasLocaleMatcher, numberLocaleMatcherValues[:]); err != nil {
+	if err := ecma402.ValidateLocaleMatcher(numberFormatOwner, locName, c.localeMatcher); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateUnicodeTypeOptionInput(numberFormatOwner, "numberingSystem", c.numberingSystem, locName, c.hasNumberingSystem); err != nil {
+	if err := ecma402.ValidateUnicodeTypeOption(numberFormatOwner, "numberingSystem", c.numberingSystem, locName); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "style", c.style, true, numberStyleValues[:]); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "style", string(c.style), true, numberStyleValues[:]); err != nil {
 		return err
 	}
-	if c.hasCurrency && !IsWellFormedCurrencyCode(c.currency) {
+	if c.currency != "" && !ecma402.IsWellFormedCurrencyCode(c.currency) {
 		return ecma402.InvalidCurrencyCodeOptionError(numberFormatOwner, "currency", c.currency, locName)
 	}
-	if c.style == string(CurrencyStyle) && !c.hasCurrency {
+	if c.style == CurrencyStyle && c.currency == "" {
 		return missingStyleOptionError("currency", `a currency code when style is "currency"`, locName)
 	}
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencyDisplay", c.currencyDisplay, true, numberCurrencyDisplayValues[:]); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencyDisplay", string(c.currencyDisplay), true, numberCurrencyDisplayValues[:]); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencySign", c.currencySign, true, numberCurrencySignValues[:]); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "currencySign", string(c.currencySign), true, numberCurrencySignValues[:]); err != nil {
 		return err
 	}
-	if c.hasUnit && !IsWellFormedUnitIdentifier(c.unit) {
+	if c.unit != "" && !unitid.IsWellFormedUnitIdentifier(c.unit) {
 		return ecma402.InvalidUnitIdentifierOptionError(numberFormatOwner, "unit", c.unit, locName)
 	}
-	if c.style == string(UnitStyle) && !c.hasUnit {
+	if c.style == UnitStyle && c.unit == "" {
 		return missingStyleOptionError("unit", `a sanctioned unit identifier when style is "unit"`, locName)
 	}
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "unitDisplay", c.unitDisplay, true, numberUnitDisplayValues[:]); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "unitDisplay", string(c.unitDisplay), true, numberUnitDisplayValues[:]); err != nil {
 		return err
 	}
-	return ecma402.ValidateStringOption(numberFormatOwner, locName, "notation", c.notation, true, numberNotationValues[:])
+	return ecma402.ValidateStringOption(numberFormatOwner, locName, "notation", string(c.notation), true, numberNotationValues[:])
 }
 
 func (c config) validateAfterDigits(locName string) error {
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "compactDisplay", c.compactDisplay, true, numberCompactDisplayValues[:]); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "compactDisplay", string(c.compactDisplay), true, numberCompactDisplayValues[:]); err != nil {
 		return err
 	}
-	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "useGrouping", c.useGrouping, true, numberUseGroupingValues[:]); err != nil {
+	if err := ecma402.ValidateStringOption(numberFormatOwner, locName, "useGrouping", string(c.useGrouping), true, numberUseGroupingValues[:]); err != nil {
 		return err
 	}
-	return ecma402.ValidateStringOption(numberFormatOwner, locName, "signDisplay", c.signDisplay, true, numberSignDisplayValues[:])
+	return ecma402.ValidateStringOption(numberFormatOwner, locName, "signDisplay", string(c.signDisplay), true, numberSignDisplayValues[:])
 }
 
 func missingStyleOptionError(name, expected, loc string) error {

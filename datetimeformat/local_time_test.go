@@ -46,3 +46,39 @@ func TestGregoryTimeInLocationFreezesConvertedFields(t *testing.T) {
 		t.Fatalf("gregoryTimeInLocation() fields = %#v, want converted UTC+02 Gregorian fields", local)
 	}
 }
+
+func TestGregoryLocalTimeMatchesStdlibAcrossErasAndZones(t *testing.T) {
+	t.Parallel()
+
+	zones := []*time.Location{
+		time.UTC,
+		time.FixedZone("UTC-07", -7*3600),
+		time.FixedZone("UTC+05:30", 5*3600+30*60),
+	}
+	dates := []time.Time{
+		time.Date(-10000, time.January, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(-1, time.December, 31, 23, 59, 59, 123_000_000, time.UTC),
+		time.Date(0, time.February, 29, 12, 0, 0, 0, time.UTC),
+		time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(1900, time.February, 28, 23, 59, 59, 0, time.UTC),
+		time.Date(1969, time.December, 31, 23, 59, 59, 999_000_000, time.UTC),
+		time.Date(1970, time.January, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2000, time.February, 29, 15, 4, 5, 0, time.UTC),
+		time.Date(2024, time.March, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC),
+	}
+	for _, z := range zones {
+		for _, base := range dates {
+			in := base.In(z)
+			got := gregoryLocalTime(in)
+			wy, wm, wd := in.Date()
+			wh, wmin, ws := in.Clock()
+			if got.Year != wy || got.Month != wm || got.Day != wd ||
+				got.Hour != wh || got.Minute != wmin || got.Second != ws ||
+				got.Weekday != in.Weekday() || got.Nanosecond != in.Nanosecond() {
+				t.Fatalf("gregoryLocalTime(%v) = %+v, want %d-%02d-%02d %02d:%02d:%02d (%v)",
+					in, got, wy, wm, wd, wh, wmin, ws, in.Weekday())
+			}
+		}
+	}
+}

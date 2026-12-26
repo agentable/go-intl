@@ -54,10 +54,10 @@ func RenderRuntime(outDir string, input RuntimeInput) error {
 	for _, file := range files {
 		path := filepath.Join(outDir, file.name)
 		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0o777); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return fmt.Errorf("mkdir %s: %w", dir, err)
 		}
-		if err := os.WriteFile(path, file.src, 0o666); err != nil {
+		if err := os.WriteFile(path, file.src, 0o600); err != nil {
 			return fmt.Errorf("write %s: %w", file.name, err)
 		}
 	}
@@ -100,7 +100,7 @@ func renderRuntimeFiles(input RuntimeInput) ([]generatedFile, error) {
 func renderLeafCLDRFiles(input RuntimeInput) ([]generatedFile, error) {
 	files := make([]generatedFile, 0, 2+len(localeKernelLeaves))
 
-	localeData, err := encodeLocaleKernel(input, NewStringTable())
+	localeData, err := encodeLocaleKernel(input)
 	if err != nil {
 		return nil, renderCLDRFileError(localeDataFile, err)
 	}

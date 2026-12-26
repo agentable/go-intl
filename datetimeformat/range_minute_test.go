@@ -3,9 +3,6 @@ package datetimeformat
 import (
 	"testing"
 	"time"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
 )
 
 // TestFormatRangeNumericMinute pins C3: AdjustFieldTypes must not rewrite
@@ -16,10 +13,10 @@ import (
 func TestFormatRangeNumericMinute(t *testing.T) {
 	t.Parallel()
 
-	f, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{
-		Hour:     stringPtr(NumericFieldStyle),
-		Minute:   stringPtr(NumericFieldStyle),
-		TimeZone: stringPtr("UTC"),
+	f, err := New("en-US", Options{
+		Hour:     NumericFieldStyle,
+		Minute:   NumericFieldStyle,
+		TimeZone: "UTC",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +24,7 @@ func TestFormatRangeNumericMinute(t *testing.T) {
 	start := time.Date(2026, 1, 1, 9, 5, 0, 0, time.UTC)
 	end := time.Date(2026, 1, 1, 9, 7, 0, 0, time.UTC)
 
-	got := mustDateFormatRange(t, f, start, end)
+	got := f.FormatRange(start, end)
 	const want = "9:05\u2009\u2013\u20099:07 AM"
 	if got != want {
 		t.Errorf("FormatRange = %q, want %q", got, want)

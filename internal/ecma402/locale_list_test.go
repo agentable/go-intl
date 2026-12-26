@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
@@ -86,7 +87,7 @@ func TestSupportedLocalesCanonicalizesBeforeFiltering(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "fr-ca"), intltest.Locale(t, "en-US"), intltest.Locale(t, "fr-CA"), intltest.Locale(t, "xh")}
-	got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: localematcher.NewMatcher([]string{"en-US", "fr"}, nil), Requested: requested, LocaleMatcher: new("lookup")})
+	got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: localematcher.NewMatcher([]string{"en-US", "fr"}, nil), Requested: requested, LocaleMatcher: intl.Lookup})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,12 +106,11 @@ func TestSupportedLocalesOfAppliesLocaleMatcherOption(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "en-US"), intltest.Locale(t, "fr-CA")}
-	matcher := "lookup"
 	got, err := SupportedLocalesOf(SupportedLocalesOptions{
 		Owner:         "testformat",
 		Matcher:       localematcher.NewMatcher([]string{"en", "fr"}, nil),
 		Requested:     requested,
-		LocaleMatcher: &matcher,
+		LocaleMatcher: intl.Lookup,
 	})
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf(lookup) error = %v", err)
@@ -137,37 +137,23 @@ func TestSupportedLocalesOfAppliesLocaleMatcherOption(t *testing.T) {
 		t.Fatalf("SupportedLocalesOf(omitted matcher) length = %d, want %d: %v", len(got), len(want), got)
 	}
 
-	matcher = "fast"
 	got, err = SupportedLocalesOf(SupportedLocalesOptions{
 		Owner:         "testformat",
 		Matcher:       localematcher.NewMatcher([]string{"en"}, nil),
 		Requested:     requested,
-		LocaleMatcher: &matcher,
+		LocaleMatcher: intl.LocaleMatcher("fast"),
 	})
 	if got != nil {
 		t.Fatalf("SupportedLocalesOf(invalid matcher) = %v, want nil", got)
 	}
-	if !errors.Is(err, ErrInvalidOption) {
+	if !errors.Is(err, intl.ErrInvalidOption) {
 		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want ErrInvalidOption", err)
 	}
-	optErr, ok := errors.AsType[*OptionError](err)
+	optErr, ok := errors.AsType[*intl.Error](err)
 	if !ok {
-		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %T, want OptionError", err)
+		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %T, want *intl.Error", err)
 	}
 	if optErr.Owner != "testformat" || optErr.Name != "localeMatcher" || optErr.Value != "fast" || optErr.Locale != "en-US" || optErr.Expected != `one of "lookup", "best fit"` {
-		t.Fatalf(`OptionError = %+v, want testformat localeMatcher fast en-US expected one of "lookup", "best fit"`, optErr)
-	}
-	matcher = ""
-	got, err = SupportedLocalesOf(SupportedLocalesOptions{
-		Owner:         "testformat",
-		Matcher:       localematcher.NewMatcher([]string{"en"}, nil),
-		Requested:     requested,
-		LocaleMatcher: &matcher,
-	})
-	if got != nil {
-		t.Fatalf("SupportedLocalesOf(empty matcher) = %v, want nil", got)
-	}
-	if !errors.Is(err, ErrInvalidOption) {
-		t.Fatalf("SupportedLocalesOf(empty matcher) error = %v, want ErrInvalidOption", err)
+		t.Fatalf(`intl.Error = %+v, want testformat localeMatcher fast en-US expected one of "lookup", "best fit"`, optErr)
 	}
 }

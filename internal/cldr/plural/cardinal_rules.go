@@ -7,214 +7,62 @@ import pluralop "github.com/agentable/go-intl/internal/plural"
 
 func CardinalRule(loc string) (func(pluralop.OperandsRecord) pluralop.Category, bool) {
 	switch loc {
-	case "af":
+	case "af", "az", "bg", "el", "eu", "hu", "ka", "kk", "ky", "ml", "mn", "mr", "nb", "ne", "sq", "ta", "te", "tr", "tr-TR", "uz":
 		return cardinalAf, true
-	case "am":
+	case "am", "bn", "bn-IN", "fa", "gu", "hi", "hi-IN", "kn":
 		return cardinalAm, true
-	case "ar":
+	case "ar", "ar-EG", "ar-SA":
 		return cardinalAr, true
-	case "ar-EG":
-		return cardinalArEG, true
-	case "ar-SA":
-		return cardinalArSA, true
-	case "az":
-		return cardinalAz, true
 	case "be":
 		return cardinalBe, true
-	case "bg":
-		return cardinalBg, true
-	case "bn":
-		return cardinalBn, true
-	case "bn-IN":
-		return cardinalBnIN, true
-	case "ca":
+	case "ca", "it", "it-IT", "pt-PT":
 		return cardinalCa, true
-	case "cs":
+	case "cs", "sk":
 		return cardinalCs, true
 	case "cy":
 		return cardinalCy, true
 	case "da":
 		return cardinalDa, true
-	case "de":
+	case "de", "de-AT", "de-DE", "en", "en-AU", "en-CA", "en-GB", "en-US", "et", "fi", "gl", "nl", "nl-NL", "sv", "sw", "ur":
 		return cardinalDe, true
-	case "de-AT":
-		return cardinalDeAT, true
-	case "de-DE":
-		return cardinalDeDE, true
-	case "el":
-		return cardinalEl, true
-	case "en":
-		return cardinalEn, true
-	case "en-AU":
-		return cardinalEnAU, true
-	case "en-CA":
-		return cardinalEnCA, true
-	case "en-GB":
-		return cardinalEnGB, true
-	case "en-US":
-		return cardinalEnUS, true
-	case "es":
+	case "es", "es-419", "es-ES", "es-MX":
 		return cardinalEs, true
-	case "es-419":
-		return cardinalEs419, true
-	case "es-ES":
-		return cardinalEsES, true
-	case "es-MX":
-		return cardinalEsMX, true
-	case "et":
-		return cardinalEt, true
-	case "eu":
-		return cardinalEu, true
-	case "fa":
-		return cardinalFa, true
-	case "fi":
-		return cardinalFi, true
 	case "fil":
 		return cardinalFil, true
-	case "fr":
+	case "fr", "fr-CA", "fr-FR":
 		return cardinalFr, true
-	case "fr-CA":
-		return cardinalFrCA, true
-	case "fr-FR":
-		return cardinalFrFR, true
 	case "ga":
 		return cardinalGa, true
-	case "gl":
-		return cardinalGl, true
-	case "gu":
-		return cardinalGu, true
 	case "he":
 		return cardinalHe, true
-	case "hi":
-		return cardinalHi, true
-	case "hi-IN":
-		return cardinalHiIN, true
-	case "hr":
+	case "hr", "sr":
 		return cardinalHr, true
-	case "hu":
-		return cardinalHu, true
 	case "hy":
 		return cardinalHy, true
-	case "id":
-		return cardinalId, true
-	case "id-ID":
-		return cardinalIdID, true
+	case "id", "id-ID", "ja", "ja-JP", "km", "ko", "ko-KR", "lo", "ms", "my", "th", "th-TH", "vi", "vi-VN", "zh", "zh-Hans", "zh-Hans-CN", "zh-Hant", "zh-Hant-HK", "zh-Hant-TW":
+		return cardinalOther, true
 	case "is":
 		return cardinalIs, true
-	case "it":
-		return cardinalIt, true
-	case "it-IT":
-		return cardinalItIT, true
-	case "ja":
-		return cardinalJa, true
-	case "ja-JP":
-		return cardinalJaJP, true
-	case "ka":
-		return cardinalKa, true
-	case "kk":
-		return cardinalKk, true
-	case "km":
-		return cardinalKm, true
-	case "kn":
-		return cardinalKn, true
-	case "ko":
-		return cardinalKo, true
-	case "ko-KR":
-		return cardinalKoKR, true
-	case "ky":
-		return cardinalKy, true
-	case "lo":
-		return cardinalLo, true
 	case "lt":
 		return cardinalLt, true
 	case "lv":
 		return cardinalLv, true
 	case "mk":
 		return cardinalMk, true
-	case "ml":
-		return cardinalMl, true
-	case "mn":
-		return cardinalMn, true
-	case "mr":
-		return cardinalMr, true
-	case "ms":
-		return cardinalMs, true
-	case "my":
-		return cardinalMy, true
-	case "nb":
-		return cardinalNb, true
-	case "ne":
-		return cardinalNe, true
-	case "nl":
-		return cardinalNl, true
-	case "nl-NL":
-		return cardinalNlNL, true
 	case "pa":
 		return cardinalPa, true
-	case "pl":
+	case "pl", "pl-PL":
 		return cardinalPl, true
-	case "pl-PL":
-		return cardinalPlPL, true
-	case "pt":
+	case "pt", "pt-BR":
 		return cardinalPt, true
-	case "pt-BR":
-		return cardinalPtBR, true
-	case "pt-PT":
-		return cardinalPtPT, true
 	case "ro":
 		return cardinalRo, true
-	case "ru":
+	case "ru", "ru-RU", "uk":
 		return cardinalRu, true
-	case "ru-RU":
-		return cardinalRuRU, true
 	case "si":
 		return cardinalSi, true
-	case "sk":
-		return cardinalSk, true
 	case "sl":
 		return cardinalSl, true
-	case "sq":
-		return cardinalSq, true
-	case "sr":
-		return cardinalSr, true
-	case "sv":
-		return cardinalSv, true
-	case "sw":
-		return cardinalSw, true
-	case "ta":
-		return cardinalTa, true
-	case "te":
-		return cardinalTe, true
-	case "th":
-		return cardinalTh, true
-	case "th-TH":
-		return cardinalThTH, true
-	case "tr":
-		return cardinalTr, true
-	case "tr-TR":
-		return cardinalTrTR, true
-	case "uk":
-		return cardinalUk, true
-	case "ur":
-		return cardinalUr, true
-	case "uz":
-		return cardinalUz, true
-	case "vi":
-		return cardinalVi, true
-	case "vi-VN":
-		return cardinalViVN, true
-	case "zh":
-		return cardinalZh, true
-	case "zh-Hans":
-		return cardinalZhHans, true
-	case "zh-Hans-CN":
-		return cardinalZhHansCN, true
-	case "zh-Hant":
-		return cardinalZhHant, true
-	case "zh-Hant-HK":
-		return cardinalZhHantHK, true
-	case "zh-Hant-TW":
-		return cardinalZhHantTW, true
 	}
 	return nil, false
 }
@@ -252,51 +100,6 @@ func cardinalAr(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalArEG(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(0) {
-		return pluralop.Zero
-	}
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	if o.N.Equal(2) {
-		return pluralop.Two
-	}
-	if o.W == 0 && o.N.Mod(100).Between(3, 10) {
-		return pluralop.Few
-	}
-	if o.W == 0 && o.N.Mod(100).Between(11, 99) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalArSA(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(0) {
-		return pluralop.Zero
-	}
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	if o.N.Equal(2) {
-		return pluralop.Two
-	}
-	if o.W == 0 && o.N.Mod(100).Between(3, 10) {
-		return pluralop.Few
-	}
-	if o.W == 0 && o.N.Mod(100).Between(11, 99) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalAz(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
 func cardinalBe(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Mod(10).Equal(1) && o.N.Mod(100).NotEqual(11) {
 		return pluralop.One
@@ -306,27 +109,6 @@ func cardinalBe(o pluralop.OperandsRecord) pluralop.Category {
 	}
 	if (o.N.Mod(10).Equal(0)) || (o.W == 0 && o.N.Mod(10).Between(5, 9)) || (o.W == 0 && o.N.Mod(100).Between(11, 14)) {
 		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalBg(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalBn(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalBnIN(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
 	}
 	return pluralop.Other
 }
@@ -387,126 +169,12 @@ func cardinalDe(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalDeAT(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalDeDE(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEl(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEn(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEnAU(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEnCA(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEnGB(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEnUS(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
 func cardinalEs(o pluralop.OperandsRecord) pluralop.Category {
 	if o.N.Equal(1) {
 		return pluralop.One
 	}
 	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
 		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalEs419(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalEsES(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalEsMX(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalEt(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalEu(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalFa(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalFi(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
 	}
 	return pluralop.Other
 }
@@ -519,26 +187,6 @@ func cardinalFil(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func cardinalFr(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(0) || o.I.Equal(1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalFrCA(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(0) || o.I.Equal(1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalFrFR(o pluralop.OperandsRecord) pluralop.Category {
 	if o.I.Equal(0) || o.I.Equal(1) {
 		return pluralop.One
 	}
@@ -564,40 +212,12 @@ func cardinalGa(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalGl(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalGu(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
 func cardinalHe(o pluralop.OperandsRecord) pluralop.Category {
 	if (o.I.Equal(1) && o.V == 0) || (o.I.Equal(0) && o.V != 0) {
 		return pluralop.One
 	}
 	if o.I.Equal(2) && o.V == 0 {
 		return pluralop.Two
-	}
-	return pluralop.Other
-}
-
-func cardinalHi(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalHiIN(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
 	}
 	return pluralop.Other
 }
@@ -612,13 +232,6 @@ func cardinalHr(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalHu(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
 func cardinalHy(o pluralop.OperandsRecord) pluralop.Category {
 	if o.I.Equal(0) || o.I.Equal(1) {
 		return pluralop.One
@@ -626,11 +239,7 @@ func cardinalHy(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalId(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalIdID(o pluralop.OperandsRecord) pluralop.Category {
+func cardinalOther(pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
@@ -638,78 +247,6 @@ func cardinalIs(o pluralop.OperandsRecord) pluralop.Category {
 	if (o.T.Equal(0) && o.I.Mod(10).Equal(1) && o.I.Mod(100).NotEqual(11)) || (o.T.Mod(10).Equal(1) && o.T.Mod(100).NotEqual(11)) {
 		return pluralop.One
 	}
-	return pluralop.Other
-}
-
-func cardinalIt(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalItIT(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalJa(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalJaJP(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalKa(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalKk(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalKm(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalKn(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.I.Equal(0)) || (o.N.Equal(1)) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalKo(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalKoKR(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalKy(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalLo(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
@@ -743,63 +280,6 @@ func cardinalMk(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalMl(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalMn(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalMr(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalMs(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalMy(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalNb(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalNe(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalNl(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalNlNL(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
 func cardinalPa(o pluralop.OperandsRecord) pluralop.Category {
 	if o.W == 0 && o.N.Between(0, 1) {
 		return pluralop.One
@@ -820,41 +300,8 @@ func cardinalPl(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalPlPL(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	if o.V == 0 && o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14) {
-		return pluralop.Few
-	}
-	if (o.V == 0 && o.I.NotEqual(1) && o.I.Mod(10).Between(0, 1)) || (o.V == 0 && o.I.Mod(10).Between(5, 9)) || (o.V == 0 && o.I.Mod(100).Between(12, 14)) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
 func cardinalPt(o pluralop.OperandsRecord) pluralop.Category {
 	if o.I.Between(0, 1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalPtBR(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Between(0, 1) {
-		return pluralop.One
-	}
-	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalPtPT(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
 		return pluralop.One
 	}
 	if (o.E == 0 && o.I.NotEqual(0) && o.I.Mod(1000000).Equal(0) && o.V == 0) || (o.E < 0 || o.E > 5) {
@@ -886,35 +333,9 @@ func cardinalRu(o pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }
 
-func cardinalRuRU(o pluralop.OperandsRecord) pluralop.Category {
-	if o.V == 0 && o.I.Mod(10).Equal(1) && o.I.Mod(100).NotEqual(11) {
-		return pluralop.One
-	}
-	if o.V == 0 && o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14) {
-		return pluralop.Few
-	}
-	if (o.V == 0 && o.I.Mod(10).Equal(0)) || (o.V == 0 && o.I.Mod(10).Between(5, 9)) || (o.V == 0 && o.I.Mod(100).Between(11, 14)) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
 func cardinalSi(o pluralop.OperandsRecord) pluralop.Category {
 	if (o.N.Equal(0) || o.N.Equal(1)) || (o.I.Equal(0) && o.F.Equal(1)) {
 		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalSk(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	if o.I.Between(2, 4) && o.V == 0 {
-		return pluralop.Few
-	}
-	if o.V != 0 {
-		return pluralop.Many
 	}
 	return pluralop.Other
 }
@@ -929,135 +350,5 @@ func cardinalSl(o pluralop.OperandsRecord) pluralop.Category {
 	if (o.V == 0 && o.I.Mod(100).Between(3, 4)) || (o.V != 0) {
 		return pluralop.Few
 	}
-	return pluralop.Other
-}
-
-func cardinalSq(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalSr(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.V == 0 && o.I.Mod(10).Equal(1) && o.I.Mod(100).NotEqual(11)) || (o.F.Mod(10).Equal(1) && o.F.Mod(100).NotEqual(11)) {
-		return pluralop.One
-	}
-	if (o.V == 0 && o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14)) || (o.F.Mod(10).Between(2, 4) && o.F.Mod(100).OutsideRange(12, 14)) {
-		return pluralop.Few
-	}
-	return pluralop.Other
-}
-
-func cardinalSv(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalSw(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalTa(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalTe(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalTh(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalThTH(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalTr(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalTrTR(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalUk(o pluralop.OperandsRecord) pluralop.Category {
-	if o.V == 0 && o.I.Mod(10).Equal(1) && o.I.Mod(100).NotEqual(11) {
-		return pluralop.One
-	}
-	if o.V == 0 && o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14) {
-		return pluralop.Few
-	}
-	if (o.V == 0 && o.I.Mod(10).Equal(0)) || (o.V == 0 && o.I.Mod(10).Between(5, 9)) || (o.V == 0 && o.I.Mod(100).Between(11, 14)) {
-		return pluralop.Many
-	}
-	return pluralop.Other
-}
-
-func cardinalUr(o pluralop.OperandsRecord) pluralop.Category {
-	if o.I.Equal(1) && o.V == 0 {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalUz(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
-		return pluralop.One
-	}
-	return pluralop.Other
-}
-
-func cardinalVi(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalViVN(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalZh(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalZhHans(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalZhHansCN(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalZhHant(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalZhHantHK(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalZhHantTW(o pluralop.OperandsRecord) pluralop.Category {
-	return pluralop.Other
-}
-
-func cardinalOther(pluralop.OperandsRecord) pluralop.Category {
 	return pluralop.Other
 }

@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -132,7 +133,7 @@ func readArchive(data []byte) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	wanted := map[string]bool{"version": true, "zone.tab": true, "backzone": true, "LICENSE": true}
 	for _, name := range sourceFiles {
 		wanted[name] = true
@@ -141,7 +142,7 @@ func readArchive(data []byte) (map[string]string, error) {
 	r := tar.NewReader(gz)
 	for {
 		header, err := r.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
@@ -363,7 +364,7 @@ func resolveLink(identifier string, links map[string]string, zones map[string]st
 	current := identifier
 	for {
 		if seen[current] {
-			return "", fmt.Errorf("Link cycle resolving %q at %q", identifier, current)
+			return "", fmt.Errorf("link cycle resolving %q at %q", identifier, current)
 		}
 		seen[current] = true
 		if _, ok := zones[current]; ok {
@@ -371,7 +372,7 @@ func resolveLink(identifier string, links map[string]string, zones map[string]st
 		}
 		next, ok := links[current]
 		if !ok {
-			return "", fmt.Errorf("Link %q resolves to unknown identifier %q", identifier, current)
+			return "", fmt.Errorf("link %q resolves to unknown identifier %q", identifier, current)
 		}
 		current = next
 	}

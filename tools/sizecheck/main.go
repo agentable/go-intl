@@ -264,13 +264,13 @@ func main() {
 }`,
 		},
 		{
-			name: "root-facade",
+			name: "root-intl",
 			source: `package main
 
 import intl "github.com/agentable/go-intl"
 
 func main() {
-	_ = intl.SupportedCalendars()
+	_ = intl.ErrInvalidOption
 }`,
 		},
 		directFormatterCase("numberformat", "numberformat"),
@@ -279,7 +279,16 @@ func main() {
 		directFormatterCase("listformat", "listformat"),
 		directFormatterCase("relativetimeformat", "relativetimeformat"),
 		directFormatterCase("durationformat", "durationformat"),
-		directFormatterCase("displaynames", "displaynames"),
+		{
+			name: "displaynames",
+			source: `package main
+
+import "github.com/agentable/go-intl/displaynames"
+
+func main() {
+	_, _ = displaynames.New("en", displaynames.Language, displaynames.Options{})
+}`,
+		},
 		{
 			name: "all-formatters",
 			source: `package main
@@ -295,13 +304,13 @@ import (
 )
 
 func main() {
-	_, _ = numberformat.New(nil, numberformat.Options{})
-	_, _ = datetimeformat.New(nil, datetimeformat.Options{})
-	_, _ = pluralrules.New(nil, pluralrules.Options{})
-	_, _ = listformat.New(nil, listformat.Options{})
-	_, _ = relativetimeformat.New(nil, relativetimeformat.Options{})
-	_, _ = durationformat.New(nil, durationformat.Options{})
-	_, _ = displaynames.New(nil, displaynames.Options{})
+	_, _ = numberformat.New("en", numberformat.Options{})
+	_, _ = datetimeformat.New("en", datetimeformat.Options{})
+	_, _ = pluralrules.New("en", pluralrules.Options{})
+	_, _ = listformat.New("en", listformat.Options{})
+	_, _ = relativetimeformat.New("en", relativetimeformat.Options{})
+	_, _ = durationformat.New("en", durationformat.Options{})
+	_, _ = displaynames.New("en", displaynames.Language, displaynames.Options{})
 }`,
 		},
 	}
@@ -315,7 +324,7 @@ func directFormatterCase(name, pkg string) binaryCase {
 import "github.com/agentable/go-intl/%s"
 
 func main() {
-	_, _ = %s.New(nil, %s.Options{})
+	_, _ = %s.New("en", %s.Options{})
 }`, pkg, pkg, pkg),
 	}
 }

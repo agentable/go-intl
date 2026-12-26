@@ -13,7 +13,7 @@ var currencyPluralOrder = [...]string{"zero", "one", "two", "few", "many", "othe
 // encodeCurrencies stores localized names in chunked inline-string flate blocks
 // with parent-identical delta stripping and field presence masks, eliminating
 // the monolithic _data pool.
-func encodeCurrencies(input RuntimeInput, _ *StringTable) (payloadOutput, error) {
+func encodeCurrencies(input RuntimeInput) (payloadOutput, error) {
 	data := input.Currencies
 	localeIndex := localeIndexMap(input.Locales)
 
@@ -71,7 +71,7 @@ func encodeCurrencies(input RuntimeInput, _ *StringTable) (payloadOutput, error)
 		return payloadOutput{}, err
 	}
 
-	return renderPayloadFiles("currency", nil, false,
+	return renderPayloadFiles("currency",
 		payloadBlob{name: "_currencyFractionBlob", bytes: fractions.bytes()},
 		payloadBlob{name: "_currencyNamesIndexBlob", bytes: namesIndex},
 		payloadBlob{name: "_currencyNamesBlob", bytes: namesData, chunked: true},

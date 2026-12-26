@@ -1,12 +1,12 @@
 # Locale identity
 
-Use `locale.Parse` for one Unicode locale identifier, `ParseList` for ordered preferences, and `New` to override fields with typed options. Identity survives independently of installed formatting data. A grammatical but unfamiliar language, variant, calendar, or keyword remains representable.
+Use `locale.Parse` for one Unicode locale identifier, `ParseList` for ordered preferences, `Canonicalize` for deduplicated canonical order, and `New` to override fields with typed value `Options`. Identity survives independently of installed formatting data. A grammatical but unfamiliar language, variant, calendar, or keyword remains representable.
 
 ## Parse before canonicalizing
 
 Validate the original spelling before applying aliases. Reject malformed subtags, underscores, duplicate variants (including those in transformed-language components), and duplicate extension singletons. Apply the Unicode locale identifier grammar. Preserve canonical variants, transformed, Unicode and other extensions and private use. Normalize casing, order and key-specific aliases. A value valid for one key does not become an alias for another. Bare Unicode keys represent present empty types. Thus `en-u-kn` carries true numeric collation and a missing key does not.
 
-`New` applies explicit language, script, region and keyword overrides to a parsed identity. A nil pointer preserves the existing value. An explicitly empty string must pass the option's validation and cannot silently select omission. Preserve unrelated extension and private-use state. Locale constructor options and raw tag grammar have distinct coercion rules, including first-day-of-week values.
+`New` applies explicit language, script, region and keyword overrides to a parsed identity. Empty option strings preserve the existing value (pointer overrides such as `Numeric` distinguish explicit `false` from omission). Preserve unrelated extension and private-use state. Locale constructor options and raw tag grammar have distinct coercion rules, including first-day-of-week values.
 
 ## Identity and projections
 

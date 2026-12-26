@@ -31,9 +31,9 @@ func TestBestFitMatcher(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := BestFitMatcherWithMaximizer(tc.requested, tc.supported, tc.def, cldrlocale.Maximize)
+			got := NewMatcher(tc.supported, cldrlocale.Maximize).Match(tc.requested, tc.def, AlgorithmBestFit)
 			if got.Locale != tc.locale || got.Extension != tc.extension {
-				t.Fatalf("BestFitMatcher() = %#v, want locale %q extension %q", got, tc.locale, tc.extension)
+				t.Fatalf("Match(BestFit) = %#v, want locale %q extension %q", got, tc.locale, tc.extension)
 			}
 		})
 	}
@@ -50,11 +50,11 @@ func TestBestFitMatcherUsesMaximizedFallbackCandidates(t *testing.T) {
 			return tag
 		}
 	}
-	got := BestFitMatcherWithMaximizer([]string{"zh-TW"}, []string{"zh-Hant", "en"}, "en", maximizer)
+	got := NewMatcher([]string{"zh-Hant", "en"}, maximizer).Match([]string{"zh-TW"}, "en", AlgorithmBestFit)
 	if got.Locale != "zh-TW" || got.DataLocale != "zh-Hant" {
-		t.Fatalf("BestFitMatcherWithMaximizer() = %#v, want locale zh-TW data zh-Hant", got)
+		t.Fatalf("Match(BestFit) = %#v, want locale zh-TW data zh-Hant", got)
 	}
 	if got.Distance != 0 {
-		t.Fatalf("BestFitMatcherWithMaximizer().Distance = %d, want exact maximized distance", got.Distance)
+		t.Fatalf("Match(BestFit).Distance = %d, want exact maximized distance", got.Distance)
 	}
 }

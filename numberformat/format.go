@@ -3,58 +3,107 @@ package numberformat
 import (
 	"strconv"
 
+	pubdecimal "github.com/agentable/go-intl/decimal"
 	cldrcurrency "github.com/agentable/go-intl/internal/cldr/currency"
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/decimal"
-	"github.com/agentable/go-intl/internal/ecma402"
 	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	"github.com/agentable/go-intl/internal/numbering"
 	pluralop "github.com/agentable/go-intl/internal/plural"
 )
 
-// Format formats a numeric value.
-func (f *NumberFormat) Format(v Value) string {
-	state := &f.formatState
-	if state.fastInt && (v.numeric.Kind == ecma402.NumericValueInt64 || v.numeric.Kind == ecma402.NumericValueUint64) {
-		return formatIntegerDirect(v.numeric, state)
-	}
-	if state.currency.hasSpacing() {
-		var scratch [16]Part
-		return partsText(formatDecimalToPartsAppend(scratch[:0], v.numeric.ToDecimal(), state))
-	}
-	return formatDecimalDirect(v.numeric.ToDecimal(), state)
+// FormatInt formats a signed 64-bit integer.
+func (f *NumberFormat) FormatInt(v int64) string {
+	var out [128]byte
+	return string(f.appendInt(out[:0], v))
 }
 
-// FormatToParts formats a numeric value into ECMA-402 parts.
-func (f *NumberFormat) FormatToParts(v Value) []Part {
-	return formatDecimalToPartsAppend(nil, v.numeric.ToDecimal(), &f.formatState)
+// FormatFloat formats a float64 (preserving -0, NaN, and ±Infinity).
+func (f *NumberFormat) FormatFloat(v float64) string {
+	var out [128]byte
+	return string(f.appendDecimal(out[:0], decimal.FromFloat64(v)))
+}
+
+// AppendFormat appends the formatted representation of v to dst.
+func (f *NumberFormat) AppendFormat(dst []byte, v pubdecimal.Value) []byte {
+	state := &f.formatState
+	if state.fastInt {
+		if n, ok := v.Int64(); ok {
+			return appendIntegerDirect(dst, n < 0, decimal.Int64Magnitude(n), state)
+		}
+		if u, ok := v.Uint64(); ok {
+			return appendIntegerDirect(dst, false, u, state)
+		}
+	}
+	return f.appendDecimal(dst, toInternalDecimal(v))
+}
+
+// Format formats an exact numeric value.
+func (f *NumberFormat) Format(v pubdecimal.Value) string {
+	var out [128]byte
+	return string(f.AppendFormat(out[:0], v))
+}
+
+// FormatToParts formats an exact numeric value into ECMA-402 parts.
+func (f *NumberFormat) FormatToParts(v pubdecimal.Value) []Part {
+	return formatDecimalToPartsAppend(nil, toInternalDecimal(v), &f.formatState)
+}
+
+func (f *NumberFormat) appendInt(dst []byte, v int64) []byte {
+	state := &f.formatState
+	if state.fastInt {
+		return appendIntegerDirect(dst, v < 0, decimal.Int64Magnitude(v), state)
+	}
+	return f.appendDecimal(dst, decimal.FromInt64(v))
+}
+
+func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
+	state := &f.formatState
+	if state.currency.hasSpacing() {
+		var scratch [16]Part
+		parts := formatDecimalToPartsAppend(scratch[:0], d, state)
+		for _, part := range parts {
+			dst = append(dst, part.Value...)
+		}
+		return dst
+	}
+	return appendDecimalDirect(dst, d, state)
+}
+
+func toInternalDecimal(v pubdecimal.Value) decimal.Decimal {
+	if n, ok := v.Int64(); ok {
+		return decimal.FromInt64(n)
+	}
+	if u, ok := v.Uint64(); ok {
+		return decimal.FromUint64(u)
+	}
+	var buf [64]byte
+	text, _ := v.AppendText(buf[:0])
+	d, err := decimal.ParseCanonical(text)
+	if err != nil {
+		return decimal.Zero
+	}
+	return d
 }
 
 type decimalFormatState struct {
-	dataLocale   string
-	resolved     ResolvedOptions
-	symbols      cldrnumber.NumberSymbols
-	digits       numbering.DigitMapper
-	grouping     digitGrouping
-	digitOptions ecma402nf.ResolvedDigitOptions
-	cardinalRule pluralRuleFunc
-	currencyLoc  cldrcurrency.Locale
-	currency     currencyPatternSet
-	unit         unitPatternSet
-	compact      compactPatternSet
-	percent      percentPatternSet
-	fastInt      bool
+	dataLocale      string
+	resolved        ResolvedOptions
+	symbols         cldrnumber.NumberSymbols
+	digits          numbering.DigitMapper
+	grouping        digitGrouping
+	digitOptions    ecma402nf.ResolvedDigitOptions
+	cardinalRule    pluralRuleFunc
+	currencyLoc     cldrcurrency.Locale
+	currency        *currencyPatternSet
+	unit            *unitPatternSet
+	compact         *compactPatternSet
+	percent         *percentPatternSet
+	hasFracResolved bool
+	fastInt         bool
 }
 
-func formatIntegerDirect(numeric ecma402.NumericValue, state *decimalFormatState) string {
-	var negative bool
-	var mag uint64
-	if numeric.Kind == ecma402.NumericValueInt64 {
-		negative = numeric.Int64 < 0
-		mag = ecma402.Int64Magnitude(numeric.Int64)
-	} else {
-		mag = numeric.Uint64
-	}
+func appendIntegerDirect(dst []byte, negative bool, mag uint64, state *decimalFormatState) []byte {
 	var digitBuf [32]byte
 	intDigits := strconv.AppendUint(digitBuf[:0], mag, 10)
 	if state.resolved.Style == PercentStyle && mag != 0 {
@@ -104,27 +153,25 @@ func formatIntegerDirect(numeric ecma402.NumericValue, state *decimalFormatState
 	}
 	var bodyBuf [96]byte
 	body := appendGroupedDigits(bodyBuf[:0], intDigits, nil, fracZeros, state.grouping, state.symbols, state.digits)
-	var out [128]byte
-	return string(appendStyleDirect(out[:0], sign, body, false, category, state))
+	return appendStyleDirect(dst, sign, body, false, category, state)
 }
 
-func formatDecimalDirect(d decimal.Decimal, state *decimalFormatState) string {
+func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatState) []byte {
 	resolved := state.resolved
 	symbols := state.symbols
-	var out [128]byte
 	if d.IsNaN() {
 		sign, hasSign := displaySign(resolved.SignDisplay, false, false, true)
 		if !hasSign {
 			sign = ""
 		}
-		return string(appendStyleDirect(out[:0], sign, []byte(symbols.NaN), false, pluralop.Other, state))
+		return appendStyleDirect(dst, sign, []byte(symbols.NaN), false, pluralop.Other, state)
 	}
 	if d.IsInf() {
 		sign, hasSign := displaySign(resolved.SignDisplay, d.Negative(), false, false)
 		if !hasSign {
 			sign = ""
 		}
-		return string(appendStyleDirect(out[:0], sign, []byte(symbols.Infinity), false, pluralop.Other, state))
+		return appendStyleDirect(dst, sign, []byte(symbols.Infinity), false, pluralop.Other, state)
 	}
 	if resolved.Style == PercentStyle {
 		d = decimal.Scale10(d, 2)
@@ -151,18 +198,22 @@ func formatDecimalDirect(d decimal.Decimal, state *decimalFormatState) string {
 	case CompactNotation:
 		var magnitude int
 		formatted, magnitude = ecma402nf.FormatCompactAppend(numBuf[:0], d, state.digitOptions, state.compact.exponentForMagnitude)
-		entry, _ := state.compact.patternForMagnitude(magnitude)
+		entry := state.compact.patternForMagnitude(magnitude)
 		unsigned := trimMinusBytes(formatted)
 		var cp compactAffixPattern
-		if entry.patterns[pluralop.Other].set {
-			cat := state.cardinalRule(pluralop.GetBytesOperands(unsigned, entry.exponent))
-			cp = entry.pattern(cat)
+		if entry != nil && entry.patterns[pluralop.Other].set {
+			if !d.Negative() && entry.exactOne.set && bytesEqualOne(unsigned) {
+				cp = entry.exactOne
+			} else {
+				cat := state.cardinalRule(pluralop.GetBytesOperands(unsigned, entry.exponent))
+				cp = entry.pattern(cat)
+			}
+			pluralExp = entry.exponent
 		}
 		s, hasSign := displaySign(resolved.SignDisplay, d.Negative(), bytesAreZero(unsigned), false)
 		if hasSign {
 			sign = s
 		}
-		pluralExp = entry.exponent
 		if cp.set {
 			body = append(bodyBuf[:0], cp.prefixText...)
 			if cp.hasNumber {
@@ -180,7 +231,7 @@ func formatDecimalDirect(d decimal.Decimal, state *decimalFormatState) string {
 		var ok bool
 		formatted, exp, ok = ecma402nf.FormatScientificAppend(numBuf[:0], d, state.digitOptions, resolved.Notation == EngineeringNotation)
 		if !ok {
-			return string(appendStyleDirect(out[:0], "", []byte(symbols.NaN), false, pluralop.Other, state))
+			return appendStyleDirect(dst, "", []byte(symbols.NaN), false, pluralop.Other, state)
 		}
 		unsigned := trimMinusBytes(formatted)
 		s, hasSign := displaySign(resolved.SignDisplay, d.Negative(), bytesAreZero(unsigned), false)
@@ -202,7 +253,7 @@ func formatDecimalDirect(d decimal.Decimal, state *decimalFormatState) string {
 	if styleUsesPluralCategory(resolved) {
 		category = state.cardinalRule(pluralop.GetShiftedBytesOperands(formatted, pluralExp))
 	}
-	return string(appendStyleDirect(out[:0], sign, body, hasCurrency, category, state))
+	return appendStyleDirect(dst, sign, body, hasCurrency, category, state)
 }
 
 func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool, category pluralop.Category, state *decimalFormatState) []byte {
@@ -215,15 +266,7 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 		dst = append(dst, signText...)
 		return append(dst, body...)
 	case PercentStyle:
-		var p numberAffixPattern
-		switch sign {
-		case PartMinusSign:
-			p = state.percent.negative
-		case PartPlusSign:
-			p = state.percent.positive
-		default:
-			p = state.percent.unsigned
-		}
+		p := state.percent.forSign(sign)
 		dst = append(dst, p.prefixText...)
 		dst = append(dst, body...)
 		return append(dst, p.suffixText...)
@@ -232,7 +275,7 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 			dst = append(dst, signText...)
 			return append(dst, body...)
 		}
-		if ecma402.ResolvedScalarValue(state.resolved.CurrencyDisplay) == CurrencyDisplayName {
+		if state.resolved.CurrencyDisplay == CurrencyDisplayName {
 			p := state.currency.name.pattern(category)
 			name := currencyDisplayValue(state.currencyLoc, state.resolved, category.String())
 			dst = append(dst, p.prefix...)
@@ -249,10 +292,7 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 			}
 			return append(dst, p.suffix...)
 		}
-		p, consumedSign := state.currency.pattern(sign == PartMinusSign)
-		if sign != "" && !consumedSign {
-			dst = append(dst, signText...)
-		}
+		p := state.currency.patterns.forSign(sign)
 		dst = append(dst, p.prefixText...)
 		dst = append(dst, body...)
 		return append(dst, p.suffixText...)
@@ -387,7 +427,7 @@ func applyStylePattern(parts []Part, operand stylePluralOperand, state *decimalF
 
 func styleUsesPluralCategory(resolved ResolvedOptions) bool {
 	return resolved.Style == UnitStyle ||
-		(resolved.Style == CurrencyStyle && ecma402.ResolvedScalarValue(resolved.CurrencyDisplay) == CurrencyDisplayName)
+		(resolved.Style == CurrencyStyle && resolved.CurrencyDisplay == CurrencyDisplayName)
 }
 
 func stylePluralCategory(operand stylePluralOperand, cardinalRule pluralRuleFunc) pluralop.Category {
@@ -401,7 +441,7 @@ func stylePluralCategory(operand stylePluralOperand, cardinalRule pluralRuleFunc
 func applyStylePatternForPlural(parts []Part, plural pluralop.Category, state *decimalFormatState) []Part {
 	resolved := state.resolved
 	style := resolved.Style
-	if style == PercentStyle {
+	if style == PercentStyle && state.percent != nil {
 		parts = state.percent.append(parts)
 	}
 	if style == CurrencyStyle {
@@ -502,12 +542,49 @@ func localizeParts(parts []Part, digits numbering.DigitMapper) []Part {
 	if digits.IsASCII() {
 		return parts
 	}
-	var scratch [64]byte
+	var buf [96]byte
+	var offsetsBuf [16][2]int
+	offsets := offsetsBuf[:0]
+	out := buf[:0]
+	n := 0
 	for i := range parts {
 		switch parts[i].Type {
 		case PartInteger, PartFraction, PartExponentInteger:
-			parts[i].Value = string(digits.AppendLocalized(scratch[:0], parts[i].Value))
-		case PartGroup, PartDecimal, PartCurrency, PartPercentSign, PartMinusSign, PartPlusSign, PartNaN, PartInfinity, PartUnit, PartLiteral, PartExponentSeparator, PartExponentMinusSign, PartCompact, PartApproximatelySign:
+			start := len(out)
+			out = digits.AppendLocalized(out, parts[i].Value)
+			if len(offsets) < cap(offsets) {
+				offsets = append(offsets, [2]int{start, len(out)})
+			}
+			n++
+		default:
+		}
+	}
+	if n == 0 {
+		return parts
+	}
+	backing := string(out)
+	if n == len(offsets) {
+		k := 0
+		for i := range parts {
+			switch parts[i].Type {
+			case PartInteger, PartFraction, PartExponentInteger:
+				parts[i].Value = backing[offsets[k][0]:offsets[k][1]]
+				k++
+			default:
+			}
+		}
+		return parts
+	}
+	pos := 0
+	for i := range parts {
+		switch parts[i].Type {
+		case PartInteger, PartFraction, PartExponentInteger:
+			start := pos
+			var tmp [64]byte
+			ln := len(digits.AppendLocalized(tmp[:0], parts[i].Value))
+			parts[i].Value = backing[start : start+ln]
+			pos += ln
+		default:
 		}
 	}
 	return parts

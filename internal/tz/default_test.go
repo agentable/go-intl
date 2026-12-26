@@ -92,7 +92,7 @@ func TestDefaultLocationRejectsInvalidNamedLocation(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"Mars/Phobos", "+24:00"} {
 		got, loc, err := defaultLocation(time.FixedZone(name, 1234))
-		if got != name || loc != nil || !errors.Is(err, ErrUnsupportedTimeZone) {
+		if got != name || loc != nil || !errors.Is(err, ErrInvalidTimeZone) {
 			t.Errorf("defaultLocation(%q) = %q, %v, %v", name, got, loc, err)
 		}
 	}
@@ -143,7 +143,7 @@ func TestDefaultOverrideRejectsUnsupportedTimeZone(t *testing.T) {
 	if restore != nil {
 		t.Fatal("OverrideDefaultForTest() restore is non-nil, want nil")
 	}
-	if !errors.Is(err, ErrUnsupportedTimeZone) {
-		t.Fatalf("OverrideDefaultForTest() error = %v, want ErrUnsupportedTimeZone", err)
+	if !errors.Is(err, ErrInvalidTimeZone) {
+		t.Fatalf("OverrideDefaultForTest() error = %v, want ErrInvalidTimeZone", err)
 	}
 }

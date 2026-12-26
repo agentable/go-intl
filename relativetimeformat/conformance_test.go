@@ -3,14 +3,13 @@ package relativetimeformat
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/tools/conformance"
 )
 
 func TestUnifiedConformanceFixtures(t *testing.T) {
@@ -19,7 +18,7 @@ func TestUnifiedConformanceFixtures(t *testing.T) {
 	conformance.RunFixtures(t, ".", runRelativeConformanceFixture)
 }
 
-func runRelativeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
+func runRelativeConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
 	if fixture.IsSupportedLocalesOf() {
@@ -33,9 +32,9 @@ func runRelativeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 		constructorError && fixture.ExpectedResolved != nil {
 		t.Fatalf("fixture %s: unsupported relativetimeformat observation", fixture.ID)
 	}
-	format, err := New(locale.List{intltest.Locale(t, fixture.Locale)}, conformanceRelativeOptions(t, fixture))
+	format, err := NewForLocales(locale.List{intltest.Locale(t, fixture.Locale)}, conformanceRelativeOptions(t, fixture))
 	if constructorError {
-		testcontract.AssertErrorCode(t, "New()", err, fixture.ErrorCode, func(code string) error {
+		testcontract.AssertErrorCode(t, "NewForLocales()", err, fixture.ErrorCode, func(code string) error {
 			return conformanceRelativeOptionError(t, code)
 		})
 		return
@@ -59,10 +58,10 @@ func runRelativeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 		operation := "Format()"
 		switch fixture.Feature {
 		case "", "format":
-			_, err = format.Format(Float(value), input.Unit)
+			_, err = format.Format(value, input.Unit)
 		case "formatToParts":
 			operation = "FormatToParts()"
-			_, err = format.FormatToParts(Float(value), input.Unit)
+			_, err = format.FormatToParts(value, input.Unit)
 		default:
 			t.Fatalf("unsupported relativetimeformat feature %q", fixture.Feature)
 		}
@@ -72,7 +71,7 @@ func runRelativeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 		return
 	}
 	if fixture.Expected != nil {
-		got, err := format.Format(Float(value), input.Unit)
+		got, err := format.Format(value, input.Unit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +80,7 @@ func runRelativeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 		}
 	}
 	if fixture.ExpectedParts != nil {
-		parts, err := format.FormatToParts(Float(value), input.Unit)
+		parts, err := format.FormatToParts(value, input.Unit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,24 +88,12 @@ func runRelativeConformanceFixture(t *testing.T, fixture conformance.Fixture) {
 	}
 }
 
-func TestConformanceRelativeOptionsPreserveExplicitEmptyString(t *testing.T) {
-	t.Parallel()
-
-	_, err := New(intltest.LocaleList(t, "en"), conformanceRelativeOptions(t, conformance.Fixture{
-		Options: jsontext.Value(`{"style":""}`),
-	}))
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New() error = %v, want %v", err, intlerr.ErrInvalidOption)
-	}
-	testcontract.AssertOptionError(t, err, "relativetimeformat", intlerr.InvalidOption, "style", "", "en")
-	testcontract.AssertOptionExpected(t, err, `one of "long", "short", "narrow"`)
-}
-
-func runSupportedLocalesFixture(t *testing.T, fixture conformance.Fixture) {
+func runSupportedLocalesFixture(t testing.TB, fixture conformance.Fixture) {
 	t.Helper()
 
+	opts := conformanceRelativeOptions(t, fixture)
 	testcontract.AssertSupportedLocalesOfFixture(t, fixture, intltest.LocaleListJSON, func(locales locale.List) (locale.List, error) {
-		return SupportedLocalesOf(locales, conformanceRelativeOptions(t, fixture))
+		return SupportedLocalesOf(locales, opts.LocaleMatcher)
 	}, func(code string) error {
 		return conformanceRelativeOptionError(t, code)
 	})
@@ -117,7 +104,7 @@ type relativeFixtureInput struct {
 	Unit  Unit           `json:"unit"`
 }
 
-func conformanceRelativeInput(t *testing.T, fixture conformance.Fixture) relativeFixtureInput {
+func conformanceRelativeInput(t testing.TB, fixture conformance.Fixture) relativeFixtureInput {
 	t.Helper()
 
 	var input relativeFixtureInput
@@ -130,14 +117,14 @@ func conformanceRelativeInput(t *testing.T, fixture conformance.Fixture) relativ
 	return input
 }
 
-func conformanceRelativeOptions(t *testing.T, fixture conformance.Fixture) Options {
+func conformanceRelativeOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
 	var options struct {
-		LocaleMatcher   *string `json:"localeMatcher"`
-		NumberingSystem *string `json:"numberingSystem"`
-		Style           *string `json:"style"`
-		Numeric         *string `json:"numeric"`
+		LocaleMatcher   intl.LocaleMatcher `json:"localeMatcher"`
+		NumberingSystem string             `json:"numberingSystem"`
+		Style           Style              `json:"style"`
+		Numeric         Numeric            `json:"numeric"`
 	}
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)

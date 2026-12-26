@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-	"github.com/agentable/go-intl/tools/conformance"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/conformance"
 )
 
 type testLocale string
@@ -48,18 +48,9 @@ func TestIntlErrorCode(t *testing.T) {
 		code string
 		want error
 	}{
-		{code: "invalid_option", want: intlerr.ErrInvalidOption},
-		{code: "invalidOption", want: intlerr.ErrInvalidOption},
-		{code: "invalid-option", want: intlerr.ErrInvalidOption},
-		{code: "unsupported_option", want: intlerr.ErrUnsupportedOption},
-		{code: "unsupportedOption", want: intlerr.ErrUnsupportedOption},
-		{code: "unsupported-option", want: intlerr.ErrUnsupportedOption},
-		{code: "invalid_value", want: intlerr.ErrInvalidValue},
-		{code: "invalidValue", want: intlerr.ErrInvalidValue},
-		{code: "invalid-value", want: intlerr.ErrInvalidValue},
-		{code: "invalid_code", want: intlerr.ErrInvalidCode},
-		{code: "invalidCode", want: intlerr.ErrInvalidCode},
-		{code: "invalid-code", want: intlerr.ErrInvalidCode},
+		{code: "invalid_option", want: intl.ErrInvalidOption},
+		{code: "unsupported_option", want: intl.ErrUnsupportedOption},
+		{code: "invalid_value", want: intl.ErrInvalidValue},
 	}
 	for _, tc := range tests {
 		t.Run(tc.code, func(t *testing.T) {

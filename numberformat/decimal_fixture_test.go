@@ -1,11 +1,15 @@
 package numberformat
 
-import "testing"
+import (
+	"testing"
 
-func mustDecimalValue(t testing.TB, input string) Value {
+	pubdecimal "github.com/agentable/go-intl/decimal"
+)
+
+func mustDecimalValue(t testing.TB, input string) pubdecimal.Value {
 	t.Helper()
 
-	value, err := ParseValue(input)
+	value, err := pubdecimal.Parse(input)
 	if err != nil {
 		t.Fatal(err)
 	}

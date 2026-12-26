@@ -10,34 +10,31 @@ import (
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	cldrunit "github.com/agentable/go-intl/internal/cldr/unit"
-	"github.com/agentable/go-intl/internal/ecma402"
 	pluralop "github.com/agentable/go-intl/internal/plural"
 )
 
-func applyCurrencyPatternForPlural(parts []Part, plural pluralop.Category, resolved ResolvedOptions, currencyLoc cldrcurrency.Locale, currency currencyPatternSet) []Part {
-	if containsPartType(parts, PartCurrency) {
+func applyCurrencyPatternForPlural(parts []Part, plural pluralop.Category, resolved ResolvedOptions, currencyLoc cldrcurrency.Locale, currency *currencyPatternSet) []Part {
+	if containsPartType(parts, PartCurrency) || currency == nil {
 		return parts
 	}
-	if ecma402.ResolvedScalarValue(resolved.CurrencyDisplay) == CurrencyDisplayName {
+	if resolved.CurrencyDisplay == CurrencyDisplayName {
 		name := currencyDisplayValue(currencyLoc, resolved, plural.String())
 		return currency.name.pattern(plural).append(parts, name)
 	}
 	sign, unsigned := splitLeadingSign(parts)
-	pattern, consumedSign := currency.pattern(sign.Type == PartMinusSign)
-	out := pattern.append(unsigned)
-	if sign.Type != "" && !consumedSign {
-		return prependBidiSymbol(sign, out)
-	}
-	return out
+	return currency.patterns.forSign(sign.Type).append(unsigned)
 }
 
-func applyUnitPatternForPlural(parts []Part, plural pluralop.Category, unit unitPatternSet) []Part {
+func applyUnitPatternForPlural(parts []Part, plural pluralop.Category, unit *unitPatternSet) []Part {
+	if unit == nil {
+		return parts
+	}
 	return unit.pattern(plural).append(parts)
 }
 
 func currencyDisplayValue(loc cldrcurrency.Locale, opts ResolvedOptions, plural string) string {
-	code := ecma402.ResolvedScalarValue(opts.Currency)
-	switch ecma402.ResolvedScalarValue(opts.CurrencyDisplay) {
+	code := opts.Currency
+	switch opts.CurrencyDisplay {
 	case CurrencyDisplayCode:
 		return code
 	case CurrencyDisplayName:
@@ -84,28 +81,62 @@ var numberPluralCategories = [...]pluralop.Category{
 	pluralop.Other,
 }
 
-type currencyPatternSet struct {
-	positive    numberAffixPattern
-	negative    numberAffixPattern
-	hasNegative bool
-	name        currencyNamePatternSet
-	spacing     cldrnumber.CurrencySpacing
+type signedAffixPatterns struct {
+	unsigned, negative, positive numberAffixPattern
 }
 
-func currencyPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions) currencyPatternSet {
-	if opts.Style != CurrencyStyle {
-		return currencyPatternSet{}
+func compileSignedAffixPatterns(pattern string, currency Part, symbols cldrnumber.NumberSymbols) signedAffixPatterns {
+	positive, negative, hasNegative := strings.Cut(pattern, ";")
+	if !hasNegative {
+		negative = "-" + positive
 	}
-	if ecma402.ResolvedScalarValue(opts.CurrencyDisplay) == CurrencyDisplayName {
+	plus := "+" + positive
+	if strings.Contains(negative, "-") {
+		plus = strings.ReplaceAll(negative, "-", "+")
+	}
+	return signedAffixPatterns{
+		unsigned: compileNumberAffixPattern(positive, currency, symbols),
+		negative: compileNumberAffixPattern(negative, currency, symbols),
+		positive: compileNumberAffixPattern(plus, currency, symbols),
+	}
+}
+
+func (p signedAffixPatterns) forSign(sign PartType) numberAffixPattern {
+	switch sign {
+	case PartMinusSign:
+		return p.negative
+	case PartPlusSign:
+		return p.positive
+	default:
+		return p.unsigned
+	}
+}
+
+func (p signedAffixPatterns) append(parts []Part) []Part {
+	sign, number := splitLeadingSign(parts)
+	return p.forSign(sign.Type).append(number)
+}
+
+type currencyPatternSet struct {
+	patterns signedAffixPatterns
+	name     currencyNamePatternSet
+	spacing  cldrnumber.CurrencySpacing
+}
+
+func currencyPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, opts ResolvedOptions, symbols cldrnumber.NumberSymbols) *currencyPatternSet {
+	if opts.Style != CurrencyStyle {
+		return nil
+	}
+	if opts.CurrencyDisplay == CurrencyDisplayName {
 		var patterns currencyNamePatternSet
 		for _, category := range numberPluralCategories {
 			patterns[category] = compileCurrencyNamePattern(loc.CurrencyNamePattern(opts.NumberingSystem, category.String()))
 		}
-		return currencyPatternSet{name: patterns}
+		return &currencyPatternSet{name: patterns}
 	}
-	pattern := loc.CurrencyPattern(opts.NumberingSystem, string(ecma402.ResolvedScalarValue(opts.CurrencySign)))
+	pattern := loc.CurrencyPattern(opts.NumberingSystem, string(opts.CurrencySign))
 	if opts.Notation == StandardNotation {
-		if override := cldrcurrency.FormatFor(currencyLoc, ecma402.ResolvedScalarValue(opts.Currency)); override != (cldrcurrency.Format{}) {
+		if override := cldrcurrency.FormatFor(currencyLoc, opts.Currency); override != (cldrcurrency.Format{}) {
 			// A currency-specific row replaces the complete style pattern,
 			// including accounting; absent patterns use the locale's latn standard.
 			pattern = loc.CurrencyPattern("latn", "standard")
@@ -114,10 +145,11 @@ func currencyPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, op
 			}
 		}
 	}
-	positive, negative, hasNegative := strings.Cut(pattern, ";")
 	affix := Part{Type: PartCurrency, Value: currencyDisplayValue(currencyLoc, opts, "other")}
-	set := currencyPatternSet{positive: compileNumberAffixPattern(positive, affix)}
-	set.spacing = loc.CurrencySpacing(opts.NumberingSystem)
+	set := &currencyPatternSet{
+		patterns: compileSignedAffixPatterns(pattern, affix, symbols),
+		spacing:  loc.CurrencySpacing(opts.NumberingSystem),
+	}
 	first, _ := utf8.DecodeRuneInString(affix.Value)
 	last, _ := utf8.DecodeLastRuneInString(affix.Value)
 	if unicode.IsSymbol(first) || unicode.Is(unicode.Z, first) {
@@ -126,20 +158,16 @@ func currencyPatterns(loc cldrnumber.Locale, currencyLoc cldrcurrency.Locale, op
 	if unicode.IsSymbol(last) || unicode.Is(unicode.Z, last) {
 		set.spacing.AfterCurrency = ""
 	}
-	if hasNegative {
-		set.negative = compileNumberAffixPattern(negative, affix)
-		set.hasNegative = true
-	}
 	return set
 }
 
-func (p currencyPatternSet) hasSpacing() bool {
-	return p.spacing.BeforeCurrency != "" || p.spacing.AfterCurrency != ""
+func (p *currencyPatternSet) hasSpacing() bool {
+	return p != nil && (p.spacing.BeforeCurrency != "" || p.spacing.AfterCurrency != "")
 }
 
 // applySpacing checks localized digits: hanidec characters do not match Nd.
 // Existing pattern literals and non-finite values retain their own boundaries.
-func (p currencyPatternSet) applySpacing(parts []Part) []Part {
+func (p *currencyPatternSet) applySpacing(parts []Part) []Part {
 	if !p.hasSpacing() {
 		return parts
 	}
@@ -171,13 +199,6 @@ func (p currencyPatternSet) applySpacing(parts []Part) []Part {
 		return append(out, parts[i+1:]...)
 	}
 	return parts
-}
-
-func (p currencyPatternSet) pattern(negative bool) (numberAffixPattern, bool) {
-	if negative && p.hasNegative {
-		return p.negative, true
-	}
-	return p.positive, false
 }
 
 type currencyNamePattern struct {
@@ -253,14 +274,17 @@ type numberAffixPattern struct {
 	suffixText string
 }
 
-func compileNumberAffixPattern(pattern string, affix Part) numberAffixPattern {
+func compileNumberAffixPattern(pattern string, currency Part, symbols cldrnumber.NumberSymbols) numberAffixPattern {
 	start, end := numberPatternBounds(pattern)
 	if start < 0 {
-		prefix := []Part{affix}
-		return numberAffixPattern{prefix: prefix, prefixText: affix.Value}
+		prefix := compileAffixLiteral(pattern, currency, symbols)
+		if len(prefix) == 0 && currency.Type == PartCurrency {
+			prefix = []Part{currency}
+		}
+		return numberAffixPattern{prefix: prefix, prefixText: partsText(prefix)}
 	}
-	prefix := compileCurrencyLiteralParts(pattern[:start], affix)
-	suffix := compileCurrencyLiteralParts(pattern[end:], affix)
+	prefix := compileAffixLiteral(pattern[:start], currency, symbols)
+	suffix := compileAffixLiteral(pattern[end:], currency, symbols)
 	return numberAffixPattern{
 		prefix:     prefix,
 		suffix:     suffix,
@@ -273,45 +297,76 @@ func (p numberAffixPattern) append(parts []Part) []Part {
 	return joinPatternParts(p.prefix, parts, p.suffix)
 }
 
-func compileCurrencyLiteralParts(s string, affix Part) []Part {
-	var parts []Part
-	for s != "" {
-		if rest, ok := strings.CutPrefix(s, "¤"); ok {
-			parts = append(parts, affix)
-			s = rest
-			continue
+func compileAffixLiteral(text string, currency Part, symbols cldrnumber.NumberSymbols) []Part {
+	var out []Part
+	var literal strings.Builder
+	flush := func() {
+		if literal.Len() == 0 {
+			return
 		}
-		idx := strings.Index(s, "¤")
-		if idx < 0 {
-			parts = append(parts, Part{Type: PartLiteral, Value: s})
-			break
+		if n := len(out); n > 0 && out[n-1].Type == PartLiteral {
+			out[n-1].Value += literal.String()
+		} else {
+			out = append(out, Part{Type: PartLiteral, Value: literal.String()})
 		}
-		if idx > 0 {
-			parts = append(parts, Part{Type: PartLiteral, Value: s[:idx]})
-			s = s[idx:]
+		literal.Reset()
+	}
+	appendMergedBidi := func(part Part) {
+		value := part.Value
+		coreWithSuffix := strings.TrimLeftFunc(value, isBidiSignMark)
+		core := strings.TrimRightFunc(coreWithSuffix, isBidiSignMark)
+		if lead := value[:len(value)-len(coreWithSuffix)]; lead != "" {
+			literal.WriteString(lead)
+		}
+		flush()
+		out = append(out, Part{Type: part.Type, Value: core})
+		if trail := coreWithSuffix[len(core):]; trail != "" {
+			literal.WriteString(trail)
 		}
 	}
-	return parts
+	for _, r := range text {
+		switch r {
+		case '¤':
+			if currency.Type == PartCurrency {
+				flush()
+				out = append(out, currency)
+				continue
+			}
+			literal.WriteRune(r)
+		case '%':
+			appendMergedBidi(Part{Type: PartPercentSign, Value: symbols.Percent})
+		case '-':
+			appendMergedBidi(Part{Type: PartMinusSign, Value: symbols.Minus})
+		case '+':
+			appendMergedBidi(Part{Type: PartPlusSign, Value: symbols.Plus})
+		default:
+			literal.WriteRune(r)
+		}
+	}
+	flush()
+	return out
 }
 
 type unitPatternSet [numberPluralCategoryCount]simpleUnitPattern
 
-func resolveUnitPatterns(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRule pluralRuleFunc, localeName string) (unitPatternSet, error) {
+func resolveUnitPatterns(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRule pluralRuleFunc, localeName string) (*unitPatternSet, error) {
 	if opts.Style != UnitStyle {
-		return unitPatternSet{}, nil
+		return nil, nil
 	}
-	unit := ecma402.ResolvedScalarValue(opts.Unit)
-	width := string(ecma402.ResolvedScalarValue(opts.UnitDisplay))
+	unit := opts.Unit
+	width := string(opts.UnitDisplay)
 	numerator, denominator, compound := strings.Cut(unit, "-per-")
 	if !compound {
-		return simpleUnitPatterns(loc, unit, width), nil
+		out := simpleUnitPatterns(loc, unit, width)
+		return &out, nil
 	}
 	if directPatterns, ok := generatedUnitPatterns(loc, unit, width); ok {
-		return compileCompoundUnitPatternSet(directPatterns), nil
+		out := compileCompoundUnitPatternSet(directPatterns)
+		return &out, nil
 	}
 	numeratorPatterns, ok := generatedUnitPatterns(loc, numerator, width)
 	if !ok {
-		return unitPatternSet{}, missingUnitPatternError(localeName, numerator, width)
+		return nil, missingUnitPatternError(localeName, numerator, width)
 	}
 
 	var out unitPatternSet
@@ -320,16 +375,16 @@ func resolveUnitPatterns(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRu
 			pattern := strings.Replace(perUnit, "{0}", numeratorPatterns[category], 1)
 			out[category] = compileCompoundUnitPattern(pattern)
 		}
-		return out, nil
+		return &out, nil
 	}
 
 	denominatorPatterns, ok := generatedUnitPatterns(loc, denominator, width)
 	if !ok {
-		return unitPatternSet{}, missingUnitPatternError(localeName, denominator, width)
+		return nil, missingUnitPatternError(localeName, denominator, width)
 	}
 	compoundPattern := cldrunit.CompoundUnitPattern(loc, width)
 	if compoundPattern == "" {
-		return unitPatternSet{}, fmt.Errorf("numberformat: compound unit pattern missing for locale %q and width %q", localeName, width)
+		return nil, fmt.Errorf("numberformat: compound unit pattern missing for locale %q and width %q", localeName, width)
 	}
 	denominatorPattern := denominatorPatterns[pluralCategory(cardinalRule, "1")]
 	denominatorText := strings.TrimSpace(strings.Replace(denominatorPattern, "{0}", "", 1))
@@ -338,7 +393,7 @@ func resolveUnitPatterns(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRu
 		pattern = strings.Replace(pattern, "{1}", denominatorText, 1)
 		out[category] = compileCompoundUnitPattern(pattern)
 	}
-	return out, nil
+	return &out, nil
 }
 
 func simpleUnitPatterns(loc cldrlocale.Locale, unit, width string) unitPatternSet {
@@ -393,7 +448,7 @@ func defaultUnitPattern(unit string) string {
 	return b.String()
 }
 
-func (p unitPatternSet) pattern(plural pluralop.Category) simpleUnitPattern {
+func (p *unitPatternSet) pattern(plural pluralop.Category) simpleUnitPattern {
 	if int(plural) < len(p) {
 		return p[plural]
 	}

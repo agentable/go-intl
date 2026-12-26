@@ -1,50 +1,33 @@
 package pluralrules
 
-import (
-	"testing"
-
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
-)
-
-func stringPtr[T ~string](v T) *string {
-	value := string(v)
-	return &value
-}
+import "testing"
 
 func TestOptionsPointerValuesCopiedDuringConstruction(t *testing.T) {
 	t.Parallel()
 
 	digits := 2
-	typ := string(Ordinal)
-	notation := string(CompactNotation)
-	compactDisplay := string(LongCompactDisplay)
-	roundingMode := string(TruncRoundingMode)
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Type:                  &typ,
+	rules, err := New("en", Options{
+		Type:                  Ordinal,
 		MinimumFractionDigits: &digits,
-		Notation:              &notation,
-		CompactDisplay:        &compactDisplay,
-		RoundingMode:          &roundingMode,
+		Notation:              CompactNotation,
+		CompactDisplay:        LongCompactDisplay,
+		RoundingMode:          TruncRoundingMode,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	typ = string(Cardinal)
 	digits = 0
-	notation = string(StandardNotation)
-	compactDisplay = string(ShortCompactDisplay)
-	roundingMode = string(HalfExpandRoundingMode)
 
 	resolved := rules.ResolvedOptions()
 	if resolved.Type != Ordinal ||
 		resolved.Notation != CompactNotation ||
-		resolved.CompactDisplay == nil ||
-		*resolved.CompactDisplay != LongCompactDisplay ||
-		resolved.RoundingMode != TruncRoundingMode {
-		t.Fatalf("ResolvedOptions() = %#v, want copied string option values", resolved)
+		resolved.CompactDisplay != LongCompactDisplay ||
+		resolved.RoundingMode != TruncRoundingMode ||
+		resolved.MinimumFractionDigits == nil ||
+		*resolved.MinimumFractionDigits != 2 {
+		t.Fatalf("ResolvedOptions() = %#v, want copied option values", resolved)
 	}
-	if got := rules.Select(Int(int64(1))); got != One {
+	if got := rules.SelectInt(1); got != One {
 		t.Fatalf("SelectInt(1) = %s, want %s", got, One)
 	}
 }

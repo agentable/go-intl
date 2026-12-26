@@ -10,10 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
 
 	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
-	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/internal/tz"
@@ -28,22 +27,12 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func mustFormatRange(t *testing.T, f *DateTimeFormat, start, end time.Time) string {
-	t.Helper()
-	got, err := f.FormatRange(start, end)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
+func mustFormatRange(_ *testing.T, f *DateTimeFormat, start, end time.Time) string {
+	return f.FormatRange(start, end)
 }
 
-func mustFormatRangeToParts(t *testing.T, f *DateTimeFormat, start, end time.Time) []RangePart {
-	t.Helper()
-	got, err := f.FormatRangeToParts(start, end)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
+func mustFormatRangeToParts(_ *testing.T, f *DateTimeFormat, start, end time.Time) []RangePart {
+	return f.FormatRangeToParts(start, end)
 }
 
 func joinPartValues(parts []Part) string {
@@ -75,7 +64,7 @@ func mustGregorianForDateLocale(t *testing.T, tag string) cldrdate.Gregorian {
 func TestDateTimeFormatDefaultResolvedOptions(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -89,21 +78,21 @@ func TestDateTimeFormatDefaultResolvedOptions(t *testing.T) {
 	if got, want := resolved.NumberingSystem, "latn"; got != want {
 		t.Fatalf("ResolvedOptions().NumberingSystem = %q, want %q", got, want)
 	}
-	if ecma402.ResolvedScalarValue(resolved.Year) != "numeric" || ecma402.ResolvedScalarValue(resolved.Month) != "numeric" || ecma402.ResolvedScalarValue(resolved.Day) != "numeric" {
+	if resolved.Year != "numeric" || resolved.Month != "numeric" || resolved.Day != "numeric" {
 		t.Fatalf("ResolvedOptions() date fields = year:%v month:%v day:%v, want numeric/numeric/numeric", resolved.Year, resolved.Month, resolved.Day)
 	}
-	if resolved.HourCycle != nil || resolved.Hour12 != nil {
-		t.Fatalf("ResolvedOptions() hour-cycle fields = hourCycle:%v hour12:%v, want nil/nil", resolved.HourCycle, resolved.Hour12)
+	if resolved.HourCycle != "" || resolved.Hour12 != nil {
+		t.Fatalf("ResolvedOptions() hour-cycle fields = hourCycle:%q hour12:%v, want empty/nil", resolved.HourCycle, resolved.Hour12)
 	}
-	if resolved.FractionalSecondDigits != nil {
-		t.Fatalf("ResolvedOptions().FractionalSecondDigits = %v, want nil", resolved.FractionalSecondDigits)
+	if resolved.FractionalSecondDigits != 0 {
+		t.Fatalf("ResolvedOptions().FractionalSecondDigits = %d, want 0", resolved.FractionalSecondDigits)
 	}
 }
 
 func TestDateTimeFormatDefaultFormatUsesDateFields(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -133,29 +122,26 @@ func TestDateTimeFormatEraDefaultDateFields(t *testing.T) {
 		wantEra      string
 		wantMonthDay bool
 	}{
-		{"era only", Options{Era: stringPtr(ShortFieldStyle)}, 2026, "2026", "AD", true},
-		{"era and time zone name", Options{Era: stringPtr(ShortFieldStyle), TimeZoneName: stringPtr(ShortTimeZoneName)}, 2026, "2026", "AD", true},
-		{"explicit year", Options{Era: stringPtr(ShortFieldStyle), Year: stringPtr(NumericFieldStyle)}, 2026, "2026", "AD", false},
+		{"era only", Options{Era: ShortFieldStyle}, 2026, "2026", "AD", true},
+		{"era and time zone name", Options{Era: ShortFieldStyle, TimeZoneName: ShortTimeZoneName}, 2026, "2026", "AD", true},
+		{"explicit year", Options{Era: ShortFieldStyle, Year: NumericFieldStyle}, 2026, "2026", "AD", false},
 		{"empty options", Options{}, 2026, "2026", "", true},
-		{"BCE era only", Options{Era: stringPtr(ShortFieldStyle)}, 0, "1", "BC", true},
+		{"BCE era only", Options{Era: ShortFieldStyle}, 0, "1", "BC", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			opts := tc.opts
-			opts.TimeZone = stringPtr("UTC")
-			format, err := New(intltest.LocaleList(t, "en"), opts)
+			opts.TimeZone = "UTC"
+			format, err := NewForLocales(intltest.LocaleList(t, "en"), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
 			resolved := format.ResolvedOptions()
-			if resolved.Year == nil || (resolved.Month != nil) != tc.wantMonthDay || (resolved.Day != nil) != tc.wantMonthDay {
-				t.Errorf("resolved date fields = year:%v month:%v day:%v, want month/day present: %t", resolved.Year, resolved.Month, resolved.Day, tc.wantMonthDay)
+			if resolved.Year == "" || (resolved.Month != "") != tc.wantMonthDay || (resolved.Day != "") != tc.wantMonthDay {
+				t.Errorf("resolved date fields = year:%q month:%q day:%q, want month/day present: %t", resolved.Year, resolved.Month, resolved.Day, tc.wantMonthDay)
 			}
 			instant := time.Date(tc.year, time.May, 8, 0, 0, 0, 0, time.UTC)
-			parts, err := format.FormatToParts(instant)
-			if err != nil {
-				t.Fatal(err)
-			}
+			parts := format.FormatToParts(instant)
 			fields := make(map[PartType]string)
 			for _, part := range parts {
 				if part.Type != PartLiteral {
@@ -169,10 +155,7 @@ func TestDateTimeFormatEraDefaultDateFields(t *testing.T) {
 			if fields[PartYear] != tc.wantYear || fields[PartMonth] != wantMonth || fields[PartDay] != wantDay || fields[PartEra] != tc.wantEra {
 				t.Errorf("parts = %#v, want year %s, month %q, day %q, era %q", parts, tc.wantYear, wantMonth, wantDay, tc.wantEra)
 			}
-			text, err := format.Format(instant)
-			if err != nil {
-				t.Fatal(err)
-			}
+			text := format.Format(instant)
 			if text != joinPartValues(parts) {
 				t.Errorf("Format() = %q, parts = %#v", text, parts)
 			}
@@ -183,7 +166,7 @@ func TestDateTimeFormatEraDefaultDateFields(t *testing.T) {
 func TestDateTimeFormatDefaultFormatUsesCLDRDateOrder(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{})
 	if err != nil {
 		t.Fatalf("New(zh-Hans-CN) error = %v", err)
 	}
@@ -210,7 +193,7 @@ func TestDateTimeFormatDefaultFormatUsesCLDRDateOrder(t *testing.T) {
 func TestDateTimeFormatResolvedOptionsNumberingSystem(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US-u-nu-latn")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US-u-nu-latn")}, Options{})
 	if err != nil {
 		t.Fatalf("New(en-US-u-nu-latn) error = %v", err)
 	}
@@ -222,7 +205,7 @@ func TestDateTimeFormatResolvedOptionsNumberingSystem(t *testing.T) {
 func TestDateTimeFormatFallsBackToDateDataLocale(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{Hour: stringPtr(NumericFieldStyle), DayPeriod: stringPtr(LongFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{Hour: NumericFieldStyle, DayPeriod: LongFieldStyle})
 	if err != nil {
 		t.Fatalf("New(zh-Hans-CN) error = %v", err)
 	}
@@ -235,7 +218,7 @@ func TestDateTimeFormatFallsBackToDateDataLocale(t *testing.T) {
 func TestDateTimeFormatUsesSafeNumberingFallback(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "fr-FR")}, Options{})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "fr-FR")}, Options{})
 	if err != nil {
 		t.Fatalf("New(fr-FR) error = %v", err)
 	}
@@ -248,7 +231,7 @@ func TestDateTimeFormatFallsBackForUnsupportedCalendarOption(t *testing.T) {
 	t.Parallel()
 
 	loc := intltest.Locale(t, "en-US")
-	format, err := New(locale.List{loc}, Options{Calendar: stringPtr("buddhist")})
+	format, err := NewForLocales(locale.List{loc}, Options{Calendar: "buddhist"})
 	if err != nil {
 		t.Fatalf("New(calendar=buddhist) error = %v", err)
 	}
@@ -261,7 +244,7 @@ func TestDateTimeFormatFallsBackForUnsupportedLocaleCalendar(t *testing.T) {
 	t.Parallel()
 
 	loc := intltest.Locale(t, "en-US-u-ca-buddhist")
-	format, err := New(locale.List{loc}, Options{})
+	format, err := NewForLocales(locale.List{loc}, Options{})
 	if err != nil {
 		t.Fatalf("New(en-US-u-ca-buddhist) error = %v", err)
 	}
@@ -273,7 +256,7 @@ func TestDateTimeFormatFallsBackForUnsupportedLocaleCalendar(t *testing.T) {
 func TestDateTimeFormatSupportsISO8601Calendar(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Calendar: stringPtr("iso8601")})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Calendar: "iso8601"})
 	if err != nil {
 		t.Fatalf("New(calendar=iso8601) error = %v", err)
 	}
@@ -290,7 +273,7 @@ func TestSupportedLocalesOfPreservesCalendarExtensions(t *testing.T) {
 		intltest.Locale(t, "en-u-ca-buddhist"),
 		intltest.Locale(t, "en-u-ca-iso8601"),
 	}
-	got, err := SupportedLocalesOf(requested, Options{})
+	got, err := SupportedLocalesOf(requested, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +283,7 @@ func TestSupportedLocalesOfPreservesCalendarExtensions(t *testing.T) {
 func TestDateTimeFormatNumberingSystemOptionLocalizesDigits(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{NumberingSystem: stringPtr("arab")})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{NumberingSystem: "arab"})
 	if err != nil {
 		t.Fatalf("New(numberingSystem=arab) error = %v", err)
 	}
@@ -322,45 +305,32 @@ func TestDateTimeFormatRejectsInvalidStringOptions(t *testing.T) {
 		value      string
 		opt        Options
 	}{
-		{name: "month", optionName: "month", value: "wide", opt: Options{Month: stringPtr("wide")}},
-		{name: "month empty", optionName: "month", value: "", opt: Options{Month: stringPtr("")}},
-		{name: "era", optionName: "era", value: "numeric", opt: Options{Era: stringPtr("numeric")}},
-		{name: "era empty", optionName: "era", value: "", opt: Options{Era: stringPtr("")}},
-		{name: "localeMatcher", optionName: "localeMatcher", value: "fast", opt: Options{LocaleMatcher: stringPtr("fast")}},
-		{name: "localeMatcher empty", optionName: "localeMatcher", value: "", opt: Options{LocaleMatcher: stringPtr("")}},
-		{name: "formatMatcher", optionName: "formatMatcher", value: "fast", opt: Options{FormatMatcher: stringPtr("fast")}},
-		{name: "formatMatcher empty", optionName: "formatMatcher", value: "", opt: Options{FormatMatcher: stringPtr("")}},
-		{name: "dateStyle", optionName: "dateStyle", value: "tiny", opt: Options{DateStyle: stringPtr("tiny")}},
-		{name: "dateStyle empty", optionName: "dateStyle", value: "", opt: Options{DateStyle: stringPtr("")}},
-		{name: "timeStyle", optionName: "timeStyle", value: "tiny", opt: Options{TimeStyle: stringPtr("tiny")}},
-		{name: "timeStyle empty", optionName: "timeStyle", value: "", opt: Options{TimeStyle: stringPtr("")}},
-		{name: "weekday", optionName: "weekday", value: "numeric", opt: Options{Weekday: stringPtr("numeric")}},
-		{name: "weekday empty", optionName: "weekday", value: "", opt: Options{Weekday: stringPtr("")}},
-		{name: "dayPeriod", optionName: "dayPeriod", value: "numeric", opt: Options{DayPeriod: stringPtr("numeric")}},
-		{name: "dayPeriod empty", optionName: "dayPeriod", value: "", opt: Options{DayPeriod: stringPtr("")}},
-		{name: "year", optionName: "year", value: "long", opt: Options{Year: stringPtr("long")}},
-		{name: "year empty", optionName: "year", value: "", opt: Options{Year: stringPtr("")}},
-		{name: "day empty", optionName: "day", value: "", opt: Options{Day: stringPtr("")}},
-		{name: "hour empty", optionName: "hour", value: "", opt: Options{Hour: stringPtr("")}},
-		{name: "minute empty", optionName: "minute", value: "", opt: Options{Minute: stringPtr("")}},
-		{name: "second empty", optionName: "second", value: "", opt: Options{Second: stringPtr("")}},
-		{name: "hourCycle", optionName: "hourCycle", value: "h99", opt: Options{HourCycle: stringPtr("h99")}},
-		{name: "hourCycle empty", optionName: "hourCycle", value: "", opt: Options{HourCycle: stringPtr("")}},
-		{name: "timeZoneName", optionName: "timeZoneName", value: "city", opt: Options{TimeZoneName: stringPtr("city")}},
-		{name: "timeZoneName empty", optionName: "timeZoneName", value: "", opt: Options{TimeZoneName: stringPtr("")}},
-		{name: "calendar", optionName: "calendar", value: "bad!", opt: Options{Calendar: stringPtr("bad!")}},
-		{name: "calendar empty", optionName: "calendar", value: "", opt: Options{Calendar: stringPtr("")}},
-		{name: "numberingSystem", optionName: "numberingSystem", value: "bad!", opt: Options{NumberingSystem: stringPtr("bad!")}},
-		{name: "numberingSystem empty", optionName: "numberingSystem", value: "", opt: Options{NumberingSystem: stringPtr("")}},
+		{name: "month", optionName: "month", value: "wide", opt: Options{Month: "wide"}},
+		{name: "era", optionName: "era", value: "numeric", opt: Options{Era: "numeric"}},
+		{name: "localeMatcher", optionName: "localeMatcher", value: "fast", opt: Options{LocaleMatcher: "fast"}},
+		{name: "formatMatcher", optionName: "formatMatcher", value: "fast", opt: Options{FormatMatcher: "fast"}},
+		{name: "dateStyle", optionName: "dateStyle", value: "tiny", opt: Options{DateStyle: "tiny"}},
+		{name: "timeStyle", optionName: "timeStyle", value: "tiny", opt: Options{TimeStyle: "tiny"}},
+		{name: "weekday", optionName: "weekday", value: "numeric", opt: Options{Weekday: "numeric"}},
+		{name: "dayPeriod", optionName: "dayPeriod", value: "numeric", opt: Options{DayPeriod: "numeric"}},
+		{name: "year", optionName: "year", value: "long", opt: Options{Year: "long"}},
+		{name: "day", optionName: "day", value: "long", opt: Options{Day: "long"}},
+		{name: "hour", optionName: "hour", value: "long", opt: Options{Hour: "long"}},
+		{name: "minute", optionName: "minute", value: "long", opt: Options{Minute: "long"}},
+		{name: "second", optionName: "second", value: "long", opt: Options{Second: "long"}},
+		{name: "hourCycle", optionName: "hourCycle", value: "h99", opt: Options{HourCycle: "h99"}},
+		{name: "timeZoneName", optionName: "timeZoneName", value: "city", opt: Options{TimeZoneName: "city"}},
+		{name: "calendar", optionName: "calendar", value: "bad!", opt: Options{Calendar: "bad!"}},
+		{name: "numberingSystem", optionName: "numberingSystem", value: "bad!", opt: Options{NumberingSystem: "bad!"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{loc}, tt.opt)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(%s=%q) error = %v, want intlerr.ErrInvalidOption", tt.name, tt.value, err)
+			_, err := NewForLocales(locale.List{loc}, tt.opt)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(%s=%q) error = %v, want intl.ErrInvalidOption", tt.name, tt.value, err)
 			}
-			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.InvalidOption, tt.optionName, tt.value, loc.String())
+			testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, tt.optionName, tt.value, loc.String())
 		})
 	}
 }
@@ -374,41 +344,37 @@ func TestDateTimeFormatOptionEvaluationOrder(t *testing.T) {
 		opts Options
 		want string
 	}{
-		{"locale before matcher", Options{LocaleMatcher: stringPtr("bad"), FormatMatcher: stringPtr("bad")}, "localeMatcher"},
-		{"calendar before numbering", Options{Calendar: stringPtr("!"), NumberingSystem: stringPtr("!"), HourCycle: stringPtr("bad")}, "calendar"},
-		{"numbering before cycle", Options{Calendar: stringPtr("gregory"), NumberingSystem: stringPtr("!"), HourCycle: stringPtr("bad")}, "numberingSystem"},
-		{"cycle despite hour12", Options{Hour12: new(true), HourCycle: stringPtr("bad"), TimeZone: stringPtr("Bad/Zone")}, "hourCycle"},
-		{"zone before components", Options{TimeZone: stringPtr("Bad/Zone"), Hour: stringPtr("bad")}, "timeZone"},
-		{"weekday before era", Options{Weekday: stringPtr("bad"), Era: stringPtr("bad"), FormatMatcher: stringPtr("bad")}, "weekday"},
-		{"era before year", Options{Era: stringPtr("bad"), Year: stringPtr("bad")}, "era"},
-		{"year before month", Options{Year: stringPtr("bad"), Month: stringPtr("bad")}, "year"},
-		{"month before day", Options{Month: stringPtr("bad"), Day: stringPtr("bad")}, "month"},
-		{"day before period", Options{Day: stringPtr("bad"), DayPeriod: stringPtr("bad")}, "day"},
-		{"period before hour", Options{DayPeriod: stringPtr("bad"), Hour: stringPtr("bad")}, "dayPeriod"},
-		{"hour before minute", Options{Hour: stringPtr("bad"), Minute: stringPtr("bad")}, "hour"},
-		{"minute before second", Options{Minute: stringPtr("bad"), Second: stringPtr("bad")}, "minute"},
-		{"second before fraction", Options{Second: stringPtr("bad"), FractionalSecondDigits: new(0)}, "second"},
-		{"fraction before zone name", Options{FractionalSecondDigits: new(0), TimeZoneName: stringPtr("bad")}, "fractionalSecondDigits"},
-		{"fraction before style", Options{FractionalSecondDigits: new(0), DateStyle: stringPtr("bad")}, "fractionalSecondDigits"},
-		{"zone name before matcher", Options{FractionalSecondDigits: new(3), TimeZoneName: stringPtr("bad"), FormatMatcher: stringPtr("bad")}, "timeZoneName"},
-		{"matcher before styles", Options{FormatMatcher: stringPtr("bad"), DateStyle: stringPtr("bad")}, "formatMatcher"},
-		{"date style before time style", Options{DateStyle: stringPtr("bad"), TimeStyle: stringPtr("bad")}, "dateStyle"},
-		{"style grammar before conflict", Options{Year: stringPtr("numeric"), DateStyle: stringPtr("short"), TimeStyle: stringPtr("bad")}, "timeStyle"},
+		{"locale before matcher", Options{LocaleMatcher: "bad", FormatMatcher: "bad"}, "localeMatcher"},
+		{"calendar before numbering", Options{Calendar: "!", NumberingSystem: "!", HourCycle: "bad"}, "calendar"},
+		{"numbering before cycle", Options{Calendar: "gregory", NumberingSystem: "!", HourCycle: "bad"}, "numberingSystem"},
+		{"cycle despite hour12", Options{Hour12: new(true), HourCycle: "bad", TimeZone: "Bad/Zone"}, "hourCycle"},
+		{"zone before components", Options{TimeZone: "Bad/Zone", Hour: "bad"}, "timeZone"},
+		{"weekday before era", Options{Weekday: "bad", Era: "bad", FormatMatcher: "bad"}, "weekday"},
+		{"era before year", Options{Era: "bad", Year: "bad"}, "era"},
+		{"year before month", Options{Year: "bad", Month: "bad"}, "year"},
+		{"month before day", Options{Month: "bad", Day: "bad"}, "month"},
+		{"day before period", Options{Day: "bad", DayPeriod: "bad"}, "day"},
+		{"period before hour", Options{DayPeriod: "bad", Hour: "bad"}, "dayPeriod"},
+		{"hour before minute", Options{Hour: "bad", Minute: "bad"}, "hour"},
+		{"minute before second", Options{Minute: "bad", Second: "bad"}, "minute"},
+		{"second before fraction", Options{Second: "bad", FractionalSecondDigits: 4}, "second"},
+		{"fraction before zone name", Options{FractionalSecondDigits: 4, TimeZoneName: "bad"}, "fractionalSecondDigits"},
+		{"fraction before style", Options{FractionalSecondDigits: 4, DateStyle: "bad"}, "fractionalSecondDigits"},
+		{"zone name before matcher", Options{FractionalSecondDigits: 3, TimeZoneName: "bad", FormatMatcher: "bad"}, "timeZoneName"},
+		{"matcher before styles", Options{FormatMatcher: "bad", DateStyle: "bad"}, "formatMatcher"},
+		{"date style before time style", Options{DateStyle: "bad", TimeStyle: "bad"}, "dateStyle"},
+		{"style grammar before conflict", Options{Year: "numeric", DateStyle: "short", TimeStyle: "bad"}, "timeStyle"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := New(locale.List{intltest.Locale(t, "en-US")}, tc.opts)
-			detail, ok := errors.AsType[*intlerr.Error](err)
+			_, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, tc.opts)
+			detail, ok := errors.AsType[*intl.Error](err)
 			if !ok || detail.Name != tc.want {
 				t.Fatalf("New() error = %v, want %s", err, tc.want)
 			}
-			sentinel := intlerr.ErrInvalidOption
-			if tc.want == "timeZone" {
-				sentinel = intlerr.ErrUnsupportedOption
-			}
-			if !errors.Is(err, sentinel) {
-				t.Fatalf("error = %v, want %v", err, sentinel)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("error = %v, want %v", err, intl.ErrInvalidOption)
 			}
 		})
 	}
@@ -418,15 +384,15 @@ func TestDateTimeFormatRejectsInvalidFractionalSecondDigits(t *testing.T) {
 	t.Parallel()
 
 	loc := intltest.Locale(t, "en-US")
-	for _, digits := range []int{-1, 0, 4} {
+	for _, digits := range []int{-1, 4} {
 		t.Run(fmt.Sprint(digits), func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{loc}, Options{FractionalSecondDigits: new(digits)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(fractionalSecondDigits=%d) error = %v, want intlerr.ErrInvalidOption", digits, err)
+			_, err := NewForLocales(locale.List{loc}, Options{FractionalSecondDigits: digits})
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(fractionalSecondDigits=%d) error = %v, want intl.ErrInvalidOption", digits, err)
 			}
-			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.InvalidOption, "fractionalSecondDigits", fmt.Sprint(digits), loc.String())
+			testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, "fractionalSecondDigits", fmt.Sprint(digits), loc.String())
 		})
 	}
 }
@@ -434,11 +400,11 @@ func TestDateTimeFormatRejectsInvalidFractionalSecondDigits(t *testing.T) {
 func TestDateTimeFormatRejectsDateStyleWithGranularField(t *testing.T) {
 	t.Parallel()
 
-	_, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(MediumStyle), Year: stringPtr(NumericFieldStyle)})
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
-		t.Fatalf("New(dateStyle+year) error = %v, want intlerr.ErrInvalidOption", err)
+	_, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: MediumStyle, Year: NumericFieldStyle})
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("New(dateStyle+year) error = %v, want intl.ErrInvalidOption", err)
 	}
-	testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.InvalidOption, "dateStyle/timeStyle", "year", "en-US")
+	testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, "dateStyle/timeStyle", "year", "en-US")
 	testcontract.AssertOptionExpected(t, err, "no explicit component options when dateStyle or timeStyle is set")
 }
 
@@ -451,20 +417,20 @@ func TestDateTimeFormatRejectsStyleWithAnyGranularField(t *testing.T) {
 		opts Options
 		want string
 	}{
-		{name: "dateStyle era", opts: Options{DateStyle: stringPtr(MediumStyle), Era: stringPtr(ShortFieldStyle)}, want: "era"},
-		{name: "timeStyle hour", opts: Options{TimeStyle: stringPtr(ShortStyle), Hour: stringPtr(NumericFieldStyle)}, want: "hour"},
-		{name: "dateStyle timezone name", opts: Options{DateStyle: stringPtr(FullStyle), TimeZoneName: stringPtr(LongTimeZoneName)}, want: "timeZoneName"},
-		{name: "timeStyle fractional second", opts: Options{TimeStyle: stringPtr(ShortStyle), FractionalSecondDigits: new(3)}, want: "fractionalSecondDigits"},
+		{name: "dateStyle era", opts: Options{DateStyle: MediumStyle, Era: ShortFieldStyle}, want: "era"},
+		{name: "timeStyle hour", opts: Options{TimeStyle: ShortStyle, Hour: NumericFieldStyle}, want: "hour"},
+		{name: "dateStyle timezone name", opts: Options{DateStyle: FullStyle, TimeZoneName: LongTimeZoneName}, want: "timeZoneName"},
+		{name: "timeStyle fractional second", opts: Options{TimeStyle: ShortStyle, FractionalSecondDigits: 3}, want: "fractionalSecondDigits"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{loc}, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New() error = %v, want intlerr.ErrInvalidOption", err)
+			_, err := NewForLocales(locale.List{loc}, tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New() error = %v, want intl.ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.InvalidOption, "dateStyle/timeStyle", tc.want, loc.String())
+			testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, "dateStyle/timeStyle", tc.want, loc.String())
 		})
 	}
 }
@@ -472,7 +438,7 @@ func TestDateTimeFormatRejectsStyleWithAnyGranularField(t *testing.T) {
 func TestDateTimeFormatResolvedOptionsReturnsStableSnapshots(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -481,17 +447,17 @@ func TestDateTimeFormatResolvedOptionsReturnsStableSnapshots(t *testing.T) {
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("ResolvedOptions() changed between calls: first = %#v, second = %#v", first, second)
 	}
-	if got, want := ecma402.ResolvedScalarValue(second.Year), NumericStyle("numeric"); got != want {
+	if got, want := second.Year, NumericStyle("numeric"); got != want {
 		t.Fatalf("ResolvedOptions().Year = %q, want %q", got, want)
 	}
-	if got, want := ecma402.ResolvedScalarValue(second.Month), MonthStyle("short"); got != want {
+	if got, want := second.Month, MonthStyle("short"); got != want {
 		t.Fatalf("ResolvedOptions().Month = %q, want %q", got, want)
 	}
-	if first.Year == nil || first.Month == nil {
+	if first.Year == "" || first.Month == "" {
 		t.Fatal("ResolvedOptions() omitted Year/Month, want snapshot scalars")
 	}
-	*first.Year = TwoDigitFieldStyle
-	*first.Month = LongMonthStyle
+	first.Year = TwoDigitFieldStyle
+	first.Month = LongMonthStyle
 	third := format.ResolvedOptions()
 	if reflect.DeepEqual(first, third) {
 		t.Fatalf("ResolvedOptions() returned mutable internal state: got %#v", third)
@@ -516,15 +482,12 @@ func TestDateTimeFormatCanonicalizesTimeZoneLink(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: stringPtr(tc.in)})
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: tc.in})
 			if err != nil {
 				t.Fatalf("New(Options{TimeZone: %s}) error = %v", tc.in, err)
 			}
 			if got := format.ResolvedOptions().TimeZone; got != tc.want {
 				t.Fatalf("ResolvedOptions().TimeZone = %q, want %q", got, tc.want)
-			}
-			if got, err := CanonicalTimeZone(tc.in); err != nil || got != tc.want {
-				t.Fatalf("CanonicalTimeZone(%q) = %q, %v, want %q, nil", tc.in, got, err, tc.want)
 			}
 		})
 	}
@@ -545,21 +508,18 @@ func TestDateTimeFormatPreservesFixedOffsetTimeZone(t *testing.T) {
 		t.Run(tc.in, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: stringPtr(tc.in)})
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: tc.in})
 			if err != nil {
 				t.Fatalf("New(Options{TimeZone: %s}) error = %v", tc.in, err)
 			}
 			if got := format.ResolvedOptions().TimeZone; got != tc.want {
 				t.Fatalf("ResolvedOptions().TimeZone = %q, want %q", got, tc.want)
 			}
-			if got, err := CanonicalTimeZone(tc.in); err != nil || got != tc.want {
-				t.Fatalf("CanonicalTimeZone(%q) = %q, %v, want %q, nil", tc.in, got, err, tc.want)
-			}
 		})
 	}
 }
 
-func TestDateTimeFormatRejectsUnsupportedTimeZone(t *testing.T) {
+func TestDateTimeFormatRejectsInvalidTimeZone(t *testing.T) {
 	t.Parallel()
 
 	loc := intltest.Locale(t, "en-US")
@@ -567,17 +527,15 @@ func TestDateTimeFormatRejectsUnsupportedTimeZone(t *testing.T) {
 		t.Run(timeZone, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{loc}, Options{TimeZone: stringPtr(timeZone)})
-			if !errors.Is(err, intlerr.ErrUnsupportedOption) {
-				t.Fatalf("New(Options{TimeZone: %s}) error = %v, want intlerr.ErrUnsupportedOption", timeZone, err)
+			_, err := NewForLocales(locale.List{loc}, Options{TimeZone: timeZone})
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(Options{TimeZone: %s}) error = %v, want intl.ErrInvalidOption", timeZone, err)
 			}
-			if !errors.Is(err, tz.ErrUnsupportedTimeZone) {
+			if !errors.Is(err, tz.ErrInvalidTimeZone) {
 				t.Fatalf("New(Options{TimeZone: %s}) error = %v, want internal time-zone cause", timeZone, err)
 			}
-			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.UnsupportedOption, "timeZone", timeZone, loc.String())
+			testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, "timeZone", timeZone, loc.String())
 			testcontract.AssertOptionExpected(t, err, timeZoneExpected)
-			_, err = CanonicalTimeZone(timeZone)
-			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.UnsupportedOption, "timeZone", timeZone, "")
 		})
 	}
 }
@@ -612,7 +570,7 @@ func TestDateTimeFormatUsesDefaultTimeZoneWhenOmitted(t *testing.T) {
 			}
 			t.Cleanup(restore)
 
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{})
 			if err != nil {
 				t.Fatalf("New(Options{}) error = %v", err)
 			}
@@ -626,30 +584,31 @@ func TestDateTimeFormatUsesDefaultTimeZoneWhenOmitted(t *testing.T) {
 	}
 }
 
-func TestDateTimeFormatRejectsEmptyTimeZone(t *testing.T) {
+func TestDateTimeFormatUsesDefaultTimeZoneWhenEmpty(t *testing.T) {
 	t.Parallel()
 
 	loc := intltest.Locale(t, "en-US")
-	_, err := New(locale.List{loc}, Options{TimeZone: stringPtr("")})
-	if !errors.Is(err, intlerr.ErrUnsupportedOption) {
-		t.Fatalf("New(Options{TimeZone: empty}) error = %v, want intlerr.ErrUnsupportedOption", err)
+	format, err := NewForLocales(locale.List{loc}, Options{TimeZone: ""})
+	if err != nil {
+		t.Fatalf("New(Options{TimeZone: empty}) error = %v", err)
 	}
-	testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.UnsupportedOption, "timeZone", "", loc.String())
-	testcontract.AssertOptionExpected(t, err, timeZoneExpected)
+	if format.ResolvedOptions().TimeZone == "" {
+		t.Fatal("ResolvedOptions().TimeZone is empty, want default time zone")
+	}
 }
 
 func TestDateTimeFormatHour12FalseResolvesHourCycle(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: stringPtr(NumericFieldStyle), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: NumericFieldStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(WithHour+Options{Hour12: boolPtr(false)}) error = %v", err)
 	}
 	resolved := format.ResolvedOptions()
-	if got, want := ecma402.ResolvedScalarValue(resolved.Hour), NumericStyle("2-digit"); got != want {
+	if got, want := resolved.Hour, NumericStyle("2-digit"); got != want {
 		t.Fatalf("ResolvedOptions().Hour = %q, want %q", got, want)
 	}
-	if got, want := ecma402.ResolvedScalarValue(resolved.HourCycle), HourCycle("h23"); got != want {
+	if got, want := resolved.HourCycle, HourCycle("h23"); got != want {
 		t.Fatalf("ResolvedOptions().HourCycle = %q, want %q", got, want)
 	}
 	if resolved.Hour12 == nil || *resolved.Hour12 {
@@ -660,12 +619,12 @@ func TestDateTimeFormatHour12FalseResolvesHourCycle(t *testing.T) {
 func TestDateTimeFormatHour12OverridesHourCycle(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: stringPtr(NumericFieldStyle), HourCycle: stringPtr(H11HourCycle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: NumericFieldStyle, HourCycle: H11HourCycle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(WithHourCycle+Options{Hour12: boolPtr(true)}) error = %v", err)
 	}
 	resolved := format.ResolvedOptions()
-	if got, want := ecma402.ResolvedScalarValue(resolved.HourCycle), HourCycle("h12"); got != want {
+	if got, want := resolved.HourCycle, HourCycle("h12"); got != want {
 		t.Fatalf("ResolvedOptions().HourCycle = %q, want %q", got, want)
 	}
 	if resolved.Hour12 == nil || !*resolved.Hour12 {
@@ -676,11 +635,11 @@ func TestDateTimeFormatHour12OverridesHourCycle(t *testing.T) {
 func TestDateTimeFormatUsesLocaleHourCycleExtension(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US-u-hc-h23")}, Options{Hour: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US-u-hc-h23")}, Options{Hour: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(en-US-u-hc-h23, WithHour) error = %v", err)
 	}
-	if got, want := ecma402.ResolvedScalarValue(format.ResolvedOptions().HourCycle), HourCycle("h23"); got != want {
+	if got, want := format.ResolvedOptions().HourCycle, HourCycle("h23"); got != want {
 		t.Fatalf("ResolvedOptions().HourCycle = %q, want %q", got, want)
 	}
 	if got := format.ResolvedOptions().Hour12; got == nil || *got {
@@ -713,7 +672,7 @@ func TestDateTimeFormatHourPatternValuesAtMidnight(t *testing.T) {
 func TestDateTimeFormatFormatDateOnly(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -726,7 +685,7 @@ func TestDateTimeFormatFormatDateOnly(t *testing.T) {
 func TestDateTimeFormatShortMonthDateUsesCLDRPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(zh-Hans short date fields) error = %v", err)
 	}
@@ -763,49 +722,49 @@ func TestDateTimeFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 		{
 			name:   "date",
 			locale: "en-US",
-			opts:   Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)},
+			opts:   Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle},
 			date:   time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			name:   "date time connector",
 			locale: "en-US",
-			opts:   Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle)},
+			opts:   Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle},
 			date:   time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC),
 		},
 		{
 			name:   "quoted style connector",
 			locale: "en-US",
-			opts:   Options{DateStyle: stringPtr(LongStyle), TimeStyle: stringPtr(ShortStyle), TimeZone: stringPtr("UTC")},
+			opts:   Options{DateStyle: LongStyle, TimeStyle: ShortStyle, TimeZone: "UTC"},
 			date:   time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC),
 		},
 		{
 			name:   "non ASCII literals",
 			locale: "zh-CN",
-			opts:   Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(NumericMonthStyle), Day: stringPtr(NumericFieldStyle)},
+			opts:   Options{Year: NumericFieldStyle, Month: NumericMonthStyle, Day: NumericFieldStyle},
 			date:   time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			name:   "fractional second",
 			locale: "en-US",
-			opts:   Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), FractionalSecondDigits: new(3), TimeZone: stringPtr("UTC")},
+			opts:   Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, FractionalSecondDigits: 3, TimeZone: "UTC"},
 			date:   time.Date(2026, time.May, 8, 9, 7, 6, 123_000_000, time.UTC),
 		},
 		{
 			name:   "short timezone name",
 			locale: "en-US",
-			opts:   Options{Hour: stringPtr(NumericFieldStyle), TimeZoneName: stringPtr(ShortTimeZoneName), TimeZone: stringPtr("America/Los_Angeles")},
+			opts:   Options{Hour: NumericFieldStyle, TimeZoneName: ShortTimeZoneName, TimeZone: "America/Los_Angeles"},
 			date:   time.Date(2026, time.May, 8, 9, 0, 0, 0, time.UTC),
 		},
 		{
 			name:   "long timezone name",
 			locale: "en-US",
-			opts:   Options{Hour: stringPtr(NumericFieldStyle), TimeZoneName: stringPtr(LongTimeZoneName), TimeZone: stringPtr("America/Los_Angeles")},
+			opts:   Options{Hour: NumericFieldStyle, TimeZoneName: LongTimeZoneName, TimeZone: "America/Los_Angeles"},
 			date:   time.Date(2026, time.May, 8, 9, 0, 0, 0, time.UTC),
 		},
 		{
 			name:   "24 hour skips day period",
 			locale: "en-US",
-			opts:   Options{Hour: stringPtr(NumericFieldStyle), DayPeriod: stringPtr(ShortFieldStyle), Hour12: new(false)},
+			opts:   Options{Hour: NumericFieldStyle, DayPeriod: ShortFieldStyle, Hour12: new(false)},
 			date:   time.Date(2026, time.May, 8, 9, 0, 0, 0, time.UTC),
 		},
 	}
@@ -813,7 +772,7 @@ func TestDateTimeFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, tc.locale)}, tc.opts)
+			format, err := NewForLocales(locale.List{intltest.Locale(t, tc.locale)}, tc.opts)
 			if err != nil {
 				t.Fatalf("New(%s) error = %v", tc.name, err)
 			}
@@ -831,7 +790,7 @@ func TestDateTimeFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 func TestDateTimeFormatFormatToPartsDateFields(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Weekday: stringPtr(LongFieldStyle), Month: stringPtr(LongMonthStyle), Day: stringPtr(NumericFieldStyle), Year: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Weekday: LongFieldStyle, Month: LongMonthStyle, Day: NumericFieldStyle, Year: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(long date fields) error = %v", err)
 	}
@@ -853,12 +812,12 @@ func TestDateTimeFormatFormatToPartsDateFields(t *testing.T) {
 func TestDateTimeFormatFormatToPartsEra(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Era: stringPtr(ShortFieldStyle), Year: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Era: ShortFieldStyle, Year: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(era+year) error = %v", err)
 	}
 	resolved := format.ResolvedOptions()
-	if got, want := ecma402.ResolvedScalarValue(resolved.Era), ShortFieldStyle; got != want {
+	if got, want := resolved.Era, ShortFieldStyle; got != want {
 		t.Fatalf("ResolvedOptions().Era = %q, want %q", got, want)
 	}
 	parts := mustDateFormatToParts(t, format, time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC))
@@ -875,7 +834,7 @@ func TestDateTimeFormatFormatToPartsEra(t *testing.T) {
 func TestDateTimeFormatFormatToPartsBCEWideEra(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Era: stringPtr(LongFieldStyle), Year: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Era: LongFieldStyle, Year: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(wide era+year) error = %v", err)
 	}
@@ -901,7 +860,7 @@ func TestDateTimeFormatFormatToPartsBCEWideEra(t *testing.T) {
 func TestDateTimeFormatFormatsNarrowDateFieldNames(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Weekday: stringPtr(NarrowFieldStyle), Month: stringPtr(NarrowMonthStyle), Day: stringPtr(NumericFieldStyle), Year: stringPtr(NumericFieldStyle), Era: stringPtr(NarrowFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Weekday: NarrowFieldStyle, Month: NarrowMonthStyle, Day: NumericFieldStyle, Year: NumericFieldStyle, Era: NarrowFieldStyle})
 	if err != nil {
 		t.Fatalf("New(narrow date fields) error = %v", err)
 	}
@@ -913,7 +872,7 @@ func TestDateTimeFormatFormatsNarrowDateFieldNames(t *testing.T) {
 func TestDateTimeFormatUsesCLDRDateFieldNames(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{Weekday: stringPtr(LongFieldStyle), Month: stringPtr(LongMonthStyle), Day: stringPtr(NumericFieldStyle), Year: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{Weekday: LongFieldStyle, Month: LongMonthStyle, Day: NumericFieldStyle, Year: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(zh-Hans date fields) error = %v", err)
 	}
@@ -953,7 +912,7 @@ func TestDateTimeFormatExplicitTimeComponentsUseCLDRPattern(t *testing.T) {
 		{
 			name:   "en 12 hour",
 			locale: "en-US",
-			opts:   Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Hour12: new(true)},
+			opts:   Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Hour12: new(true)},
 			want:   "9:07 AM",
 			parts: []Part{
 				{Type: PartHour, Value: "9"},
@@ -966,7 +925,7 @@ func TestDateTimeFormatExplicitTimeComponentsUseCLDRPattern(t *testing.T) {
 		{
 			name:   "zh 24 hour with seconds",
 			locale: "zh-Hans-CN",
-			opts:   Options{Hour: stringPtr(TwoDigitFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), Hour12: new(false)},
+			opts:   Options{Hour: TwoDigitFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, Hour12: new(false)},
 			want:   "09:07:06",
 			parts: []Part{
 				{Type: PartHour, Value: "09"},
@@ -981,7 +940,7 @@ func TestDateTimeFormatExplicitTimeComponentsUseCLDRPattern(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, tt.locale)}, tt.opts)
+			format, err := NewForLocales(locale.List{intltest.Locale(t, tt.locale)}, tt.opts)
 			if err != nil {
 				t.Fatalf("New(%s) error = %v", tt.locale, err)
 			}
@@ -999,12 +958,12 @@ func TestDateTimeFormatExplicitTimeComponentsUseCLDRPattern(t *testing.T) {
 func TestDateTimeFormatFormatToPartsTimeFieldsWithFractionalSeconds(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: stringPtr(TwoDigitFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), FractionalSecondDigits: new(3), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: TwoDigitFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, FractionalSecondDigits: 3, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(time fields) error = %v", err)
 	}
-	if got := format.ResolvedOptions().FractionalSecondDigits; got == nil || *got != 3 {
-		t.Fatalf("ResolvedOptions().FractionalSecondDigits = %v, want 3", got)
+	if got := format.ResolvedOptions().FractionalSecondDigits; got != 3 {
+		t.Fatalf("ResolvedOptions().FractionalSecondDigits = %d, want 3", got)
 	}
 	parts := mustDateFormatToParts(t, format, time.Date(2026, time.May, 8, 9, 7, 6, 123_000_000, time.UTC))
 	want := []Part{
@@ -1024,9 +983,9 @@ func TestDateTimeFormatFormatToPartsTimeFieldsWithFractionalSeconds(t *testing.T
 func TestDateTimeFormatFractionalSecondPartUsesECMA402Type(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{
-		Second:                 stringPtr(TwoDigitFieldStyle),
-		FractionalSecondDigits: new(1),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{
+		Second:                 TwoDigitFieldStyle,
+		FractionalSecondDigits: 1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1061,17 +1020,17 @@ func TestDateTimeFormatFractionalSecondPartWidthsAndNumberingSystem(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			options := Options{
-				Hour:                   stringPtr(TwoDigitFieldStyle),
-				Minute:                 stringPtr(TwoDigitFieldStyle),
-				Second:                 stringPtr(TwoDigitFieldStyle),
-				FractionalSecondDigits: new(tc.digits),
+				Hour:                   TwoDigitFieldStyle,
+				Minute:                 TwoDigitFieldStyle,
+				Second:                 TwoDigitFieldStyle,
+				FractionalSecondDigits: tc.digits,
 				Hour12:                 new(false),
-				TimeZone:               stringPtr("UTC"),
+				TimeZone:               "UTC",
 			}
 			if tc.numberingSystem != "" {
-				options.NumberingSystem = stringPtr(tc.numberingSystem)
+				options.NumberingSystem = tc.numberingSystem
 			}
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, options)
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, options)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1120,8 +1079,8 @@ func TestStandaloneFractionalSecond(t *testing.T) {
 		} {
 			t.Run(matcher+"/"+tc.want, func(t *testing.T) {
 				t.Parallel()
-				f, err := New(intltest.LocaleList(t, tc.tag), Options{
-					FormatMatcher: &matcher, TimeZone: new("UTC"), FractionalSecondDigits: &tc.digits,
+				f, err := NewForLocales(intltest.LocaleList(t, tc.tag), Options{
+					FormatMatcher: FormatMatcher(matcher), TimeZone: "UTC", FractionalSecondDigits: tc.digits,
 				})
 				if err != nil {
 					t.Fatal(err)
@@ -1130,7 +1089,7 @@ func TestStandaloneFractionalSecond(t *testing.T) {
 				if got := mustDateFormat(t, f, instant); got != tc.want {
 					t.Errorf("Format() = %q, want %q", got, tc.want)
 				}
-				if got := ecma402.ResolvedScalarValue(f.ResolvedOptions().FractionalSecondDigits); got != tc.digits {
+				if got := f.ResolvedOptions().FractionalSecondDigits; got != tc.digits {
 					t.Errorf("fractionalSecondDigits = %d, want %d", got, tc.digits)
 				}
 				want := []Part{{Type: PartFractionalSecond, Value: tc.want}}
@@ -1144,8 +1103,8 @@ func TestStandaloneFractionalSecond(t *testing.T) {
 
 func TestStandaloneFractionalSecondRange(t *testing.T) {
 	t.Parallel()
-	f, err := New(intltest.LocaleList(t, "en-US"), Options{
-		FormatMatcher: new("basic"), TimeZone: new("UTC"), FractionalSecondDigits: new(3),
+	f, err := NewForLocales(intltest.LocaleList(t, "en-US"), Options{
+		FormatMatcher: FormatMatcher("basic"), TimeZone: "UTC", FractionalSecondDigits: 3,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1153,9 +1112,9 @@ func TestStandaloneFractionalSecondRange(t *testing.T) {
 	start, end := time.UnixMilli(123), time.UnixMilli(124)
 	parts := mustDateFormatRangeToParts(t, f, start, end)
 	want := []RangePart{
-		{Type: PartFractionalSecond, Value: "123", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared},
-		{Type: PartFractionalSecond, Value: "124", Source: SourceEndRange},
+		{Type: PartFractionalSecond, Value: "123", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u2009–\u2009", Source: intl.Shared},
+		{Type: PartFractionalSecond, Value: "124", Source: intl.EndRange},
 	}
 	if !reflect.DeepEqual(parts, want) {
 		t.Fatalf("FormatRangeToParts() = %v, want %v", parts, want)
@@ -1168,13 +1127,13 @@ func TestStandaloneFractionalSecondRange(t *testing.T) {
 func TestDateTimeFormatRangeFractionalSecondPartUsesECMA402Type(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{
-		Hour:                   stringPtr(TwoDigitFieldStyle),
-		Minute:                 stringPtr(TwoDigitFieldStyle),
-		Second:                 stringPtr(TwoDigitFieldStyle),
-		FractionalSecondDigits: new(3),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{
+		Hour:                   TwoDigitFieldStyle,
+		Minute:                 TwoDigitFieldStyle,
+		Second:                 TwoDigitFieldStyle,
+		FractionalSecondDigits: 3,
 		Hour12:                 new(false),
-		TimeZone:               stringPtr("UTC"),
+		TimeZone:               "UTC",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1192,8 +1151,8 @@ func TestDateTimeFormatRangeFractionalSecondPartUsesECMA402Type(t *testing.T) {
 		}
 	}
 	want := []RangePart{
-		{Type: PartFractionalSecond, Value: "123", Source: SourceStartRange},
-		{Type: PartFractionalSecond, Value: "456", Source: SourceEndRange},
+		{Type: PartFractionalSecond, Value: "123", Source: intl.StartRange},
+		{Type: PartFractionalSecond, Value: "456", Source: intl.EndRange},
 	}
 	if !reflect.DeepEqual(fractional, want) {
 		t.Fatalf("fractional-second range parts = %#v, want %#v", fractional, want)
@@ -1206,7 +1165,7 @@ func TestDateTimeFormatRangeFractionalSecondPartUsesECMA402Type(t *testing.T) {
 func TestDateTimeFormatFormatFlexibleDayPeriod(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh")}, Options{Hour: stringPtr(NumericFieldStyle), DayPeriod: stringPtr(LongFieldStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh")}, Options{Hour: NumericFieldStyle, DayPeriod: LongFieldStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(day period fields) error = %v", err)
 	}
@@ -1224,7 +1183,7 @@ func TestDateTimeFormatFormatFlexibleDayPeriod(t *testing.T) {
 func TestDateTimeFormatFormatsTimeZoneName(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: stringPtr("America/New_York"), Hour: stringPtr(NumericFieldStyle), TimeZoneName: stringPtr(LongGenericTimeZoneName)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: "America/New_York", Hour: NumericFieldStyle, TimeZoneName: LongGenericTimeZoneName})
 	if err != nil {
 		t.Fatalf("New(timezone name fields) error = %v", err)
 	}
@@ -1256,10 +1215,10 @@ func TestDateTimeFormatUsesLocalizedRegionFormatForLocationTimeZoneName(t *testi
 		t.Run(tc.locale, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, tc.locale)}, Options{
-				TimeZone:     stringPtr("Antarctica/DumontDUrville"),
-				Hour:         stringPtr(NumericFieldStyle),
-				TimeZoneName: stringPtr(ShortGenericTimeZoneName),
+			format, err := NewForLocales(locale.List{intltest.Locale(t, tc.locale)}, Options{
+				TimeZone:     "Antarctica/DumontDUrville",
+				Hour:         NumericFieldStyle,
+				TimeZoneName: ShortGenericTimeZoneName,
 			})
 			if err != nil {
 				t.Fatalf("New(location timezone name) error = %v", err)
@@ -1290,9 +1249,9 @@ func TestDateTimeFormatGenericTimeZoneStandardName(t *testing.T) {
 	} {
 		t.Run(tc.zone+"/"+tc.style, func(t *testing.T) {
 			t.Parallel()
-			format, err := New(intltest.LocaleList(t, "en-US"), Options{
-				TimeZone: stringPtr(tc.zone), Hour: stringPtr(NumericFieldStyle),
-				TimeZoneName: stringPtr(TimeZoneName(tc.style)),
+			format, err := NewForLocales(intltest.LocaleList(t, "en-US"), Options{
+				TimeZone: tc.zone, Hour: NumericFieldStyle,
+				TimeZoneName: TimeZoneName(tc.style),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -1330,9 +1289,9 @@ func TestDateTimeFormatSpecificTimeZoneNameFallback(t *testing.T) {
 	} {
 		t.Run(tc.locale+"/"+tc.zone+"/"+tc.style, func(t *testing.T) {
 			t.Parallel()
-			format, err := New(intltest.LocaleList(t, tc.locale), Options{
-				TimeZone: stringPtr(tc.zone), Hour: stringPtr(NumericFieldStyle),
-				TimeZoneName: stringPtr(TimeZoneName(tc.style)),
+			format, err := NewForLocales(intltest.LocaleList(t, tc.locale), Options{
+				TimeZone: tc.zone, Hour: NumericFieldStyle,
+				TimeZoneName: TimeZoneName(tc.style),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -1376,12 +1335,12 @@ func TestDateTimeFormatFormatsLocalizedTimeZoneNameForms(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			var timeZone *string
+			var timeZone string
 			date := time.Date(2026, time.January, 8, 12, 0, 0, 0, time.UTC)
 			if tc.name != "default utc" {
-				timeZone = stringPtr("America/New_York")
+				timeZone = "America/New_York"
 			}
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: timeZone, Hour: stringPtr(NumericFieldStyle), TimeZoneName: stringPtr(tc.style)})
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: timeZone, Hour: NumericFieldStyle, TimeZoneName: tc.style})
 			if err != nil {
 				t.Fatalf("New(timezone name fields) error = %v", err)
 			}
@@ -1395,10 +1354,10 @@ func TestDateTimeFormatFormatsLocalizedTimeZoneNameForms(t *testing.T) {
 func TestDateTimeFormatUsesHistoricalTransitionDSTFlagForSpecificName(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-GB")}, Options{
-		TimeZone:     stringPtr("Europe/London"),
-		Hour:         stringPtr(NumericFieldStyle),
-		TimeZoneName: stringPtr(LongTimeZoneName),
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-GB")}, Options{
+		TimeZone:     "Europe/London",
+		Hour:         NumericFieldStyle,
+		TimeZoneName: LongTimeZoneName,
 	})
 	if err != nil {
 		t.Fatalf("New(historical timezone name) error = %v", err)
@@ -1427,7 +1386,7 @@ func TestDateTimeFormatFormatsOffsetTimeZoneName(t *testing.T) {
 	}{
 		{name: "en short whole hour", locale: "en-US", timeZone: "+02:00", style: ShortOffsetTimeZoneName, want: "2 AM GMT+2"},
 		{name: "en long whole hour", locale: "en-US", timeZone: "+02:00", style: LongOffsetTimeZoneName, want: "2 AM GMT+02:00"},
-		{name: "en short zero", locale: "en-US", timeZone: "+00:00", style: ShortOffsetTimeZoneName, want: "12 AM GMT"},
+		{name: "en short zero", locale: "en-US", timeZone: "+00:00", style: ShortOffsetTimeZoneName, want: "12 AM GMT+0"},
 		{name: "en long zero", locale: "en-US", timeZone: "+00:00", style: LongOffsetTimeZoneName, want: "12 AM GMT+00:00"},
 		{name: "en half hour", locale: "en-US", timeZone: "-03:30", style: ShortOffsetTimeZoneName, want: "8 PM GMT-3:30"},
 		{name: "en quarter hour", locale: "en-US", timeZone: "+05:45", style: ShortOffsetTimeZoneName, want: "5 AM GMT+5:45"},
@@ -1436,7 +1395,7 @@ func TestDateTimeFormatFormatsOffsetTimeZoneName(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, tc.locale)}, Options{TimeZone: stringPtr(tc.timeZone), Hour: stringPtr(NumericFieldStyle), TimeZoneName: stringPtr(tc.style)})
+			format, err := NewForLocales(locale.List{intltest.Locale(t, tc.locale)}, Options{TimeZone: tc.timeZone, Hour: NumericFieldStyle, TimeZoneName: tc.style})
 			if err != nil {
 				t.Fatalf("New(offset timezone name) error = %v", err)
 			}
@@ -1450,11 +1409,11 @@ func TestDateTimeFormatFormatsOffsetTimeZoneName(t *testing.T) {
 func TestDateTimeFormatFormatsDifferentTimeZones(t *testing.T) {
 	t.Parallel()
 
-	newYork, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: stringPtr("America/New_York"), Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), Hour: stringPtr(TwoDigitFieldStyle), Hour12: new(false)})
+	newYork, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: "America/New_York", Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, Hour: TwoDigitFieldStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(New_York) error = %v", err)
 	}
-	shanghai, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: stringPtr("Asia/Shanghai"), Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), Hour: stringPtr(TwoDigitFieldStyle), Hour12: new(false)})
+	shanghai, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeZone: "Asia/Shanghai", Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, Hour: TwoDigitFieldStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(Shanghai) error = %v", err)
 	}
@@ -1470,7 +1429,7 @@ func TestDateTimeFormatFormatsDifferentTimeZones(t *testing.T) {
 func TestDateTimeFormatIgnoresMonotonicClock(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: stringPtr(TwoDigitFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), FractionalSecondDigits: new(3), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: TwoDigitFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, FractionalSecondDigits: 3, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(time fields) error = %v", err)
 	}
@@ -1484,7 +1443,7 @@ func TestDateTimeFormatIgnoresMonotonicClock(t *testing.T) {
 func TestDateTimeFormatConcurrentFormatCalls(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -1515,7 +1474,7 @@ func TestDateTimeFormatConcurrentFormatCalls(t *testing.T) {
 func TestDateTimeFormatDateStyleFull(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(FullStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: FullStyle})
 	if err != nil {
 		t.Fatalf("New(DateStyle=full) error = %v", err)
 	}
@@ -1528,7 +1487,7 @@ func TestDateTimeFormatDateStyleFull(t *testing.T) {
 func TestDateTimeFormatDateStyleUsesCLDRPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{DateStyle: stringPtr(FullStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{DateStyle: FullStyle})
 	if err != nil {
 		t.Fatalf("New(zh-Hans-CN dateStyle full) error = %v", err)
 	}
@@ -1555,7 +1514,7 @@ func TestDateTimeFormatDateStyleUsesCLDRPattern(t *testing.T) {
 func TestDateTimeFormatDateStyleShortUsesCLDRPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(ShortStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: ShortStyle})
 	if err != nil {
 		t.Fatalf("New(en-US dateStyle short) error = %v", err)
 	}
@@ -1578,7 +1537,7 @@ func TestDateTimeFormatDateStyleShortUsesCLDRPattern(t *testing.T) {
 func TestDateTimeFormatTimeStyleShort(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeStyle: stringPtr(ShortStyle), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeStyle: ShortStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(TimeStyle=short) error = %v", err)
 	}
@@ -1591,7 +1550,7 @@ func TestDateTimeFormatTimeStyleShort(t *testing.T) {
 func TestDateTimeFormatTimeStyleMediumUsesCLDRPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{TimeStyle: stringPtr(MediumStyle), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{TimeStyle: MediumStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(zh-Hans timeStyle medium) error = %v", err)
 	}
@@ -1618,7 +1577,7 @@ func TestDateTimeFormatTimeStyleMediumUsesCLDRPattern(t *testing.T) {
 func TestDateTimeFormatTimeStyleLongUsesCLDRTimeZonePattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{TimeStyle: stringPtr(LongStyle), TimeZone: stringPtr("America/New_York"), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{TimeStyle: LongStyle, TimeZone: "America/New_York", Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(en-US timeStyle long) error = %v", err)
 	}
@@ -1643,7 +1602,7 @@ func TestDateTimeFormatTimeStyleLongUsesCLDRTimeZonePattern(t *testing.T) {
 func TestDateTimeFormatLongDateAndFullTimeStyles(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(LongStyle), TimeStyle: stringPtr(FullStyle), TimeZone: stringPtr("America/New_York"), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: LongStyle, TimeStyle: FullStyle, TimeZone: "America/New_York", Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(long dateStyle+full timeStyle) error = %v", err)
 	}
@@ -1656,7 +1615,7 @@ func TestDateTimeFormatLongDateAndFullTimeStyles(t *testing.T) {
 func TestDateTimeFormatCombinesDateAndTimeStyles(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(MediumStyle), TimeStyle: stringPtr(ShortStyle), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(dateStyle+timeStyle) error = %v", err)
 	}
@@ -1669,7 +1628,7 @@ func TestDateTimeFormatCombinesDateAndTimeStyles(t *testing.T) {
 func TestDateTimeFormatCombinesFullDateAndTimeStylesWithAtConnector(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(FullStyle), TimeStyle: stringPtr(ShortStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: FullStyle, TimeStyle: ShortStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(full dateStyle+short timeStyle) error = %v", err)
 	}
@@ -1679,15 +1638,15 @@ func TestDateTimeFormatCombinesFullDateAndTimeStylesWithAtConnector(t *testing.T
 	}
 }
 
-func TestDateTimeFormatCombinesComponentsWithStandardConnector(t *testing.T) {
+func TestDateTimeFormatCombinesComponentsWithCLDRConnector(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(LongMonthStyle), Day: stringPtr(NumericFieldStyle), Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: LongMonthStyle, Day: NumericFieldStyle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(long month date+time fields) error = %v", err)
 	}
 	got := mustDateFormat(t, format, time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC))
-	if want := "May 8, 2026, 9:07 AM"; got != want {
+	if want := "May 8, 2026 at 9:07 AM"; got != want {
 		t.Fatalf("Format() = %q, want %q", got, want)
 	}
 }
@@ -1695,7 +1654,7 @@ func TestDateTimeFormatCombinesComponentsWithStandardConnector(t *testing.T) {
 func TestDateTimeFormatCombinesDateAndTimeStylesWithCLDRConnector(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{DateStyle: stringPtr(MediumStyle), TimeStyle: stringPtr(ShortStyle), Hour12: new(false)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "zh-Hans-CN")}, Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, Hour12: new(false)})
 	if err != nil {
 		t.Fatalf("New(zh-Hans dateStyle+timeStyle) error = %v", err)
 	}
@@ -1732,7 +1691,7 @@ func TestDateTimeFormatCombinesDateAndTimeStylesWithCLDRConnector(t *testing.T) 
 func TestDateTimeFormatBasicMatcherWithComponents(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{FormatMatcher: stringPtr(BasicFormatMatcher), Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{FormatMatcher: BasicFormatMatcher, Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(FormatMatcher=basic) error = %v", err)
 	}
@@ -1749,8 +1708,8 @@ func TestDateTimeFormatBasicMatcherNumericWidths(t *testing.T) {
 	} {
 		t.Run(tc.matcher, func(t *testing.T) {
 			t.Parallel()
-			f, err := New(locale.List{intltest.Locale(t, "ar")}, Options{
-				Month: new("numeric"), Day: new("2-digit"), FormatMatcher: &tc.matcher, TimeZone: new("UTC"),
+			f, err := NewForLocales(locale.List{intltest.Locale(t, "ar")}, Options{
+				Month: MonthStyle("numeric"), Day: NumericStyle("2-digit"), FormatMatcher: FormatMatcher(tc.matcher), TimeZone: "UTC",
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -1760,7 +1719,7 @@ func TestDateTimeFormatBasicMatcherNumericWidths(t *testing.T) {
 				t.Fatalf("Format = %q, want %q", got, tc.want)
 			}
 			resolved := f.ResolvedOptions()
-			if resolved.Month == nil || *resolved.Month != "numeric" || resolved.Day == nil || string(*resolved.Day) != tc.day {
+			if resolved.Month != "numeric" || string(resolved.Day) != tc.day {
 				t.Fatalf("resolved components = %+v", resolved)
 			}
 			if got := joinPartValues(mustDateFormatToParts(t, f, instant)); got != tc.want {
@@ -1781,20 +1740,20 @@ func TestDateTimeFormatResolvedComponentsFollowSelectedPattern(t *testing.T) {
 		t.Run(string(matcher), func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{
-				FormatMatcher: stringPtr(matcher),
-				Hour:          stringPtr(NumericFieldStyle),
-				Minute:        stringPtr(NumericFieldStyle),
-				TimeZone:      stringPtr("UTC"),
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{
+				FormatMatcher: matcher,
+				Hour:          NumericFieldStyle,
+				Minute:        NumericFieldStyle,
+				TimeZone:      "UTC",
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			resolved := format.ResolvedOptions()
-			if got, want := ecma402.ResolvedScalarValue(resolved.Hour), NumericFieldStyle; got != want {
+			if got, want := resolved.Hour, NumericFieldStyle; got != want {
 				t.Fatalf("ResolvedOptions().Hour = %q, want %q", got, want)
 			}
-			if got, want := ecma402.ResolvedScalarValue(resolved.Minute), TwoDigitFieldStyle; got != want {
+			if got, want := resolved.Minute, TwoDigitFieldStyle; got != want {
 				t.Fatalf("ResolvedOptions().Minute = %q, want selected pattern width %q", got, want)
 			}
 			if got, want := mustDateFormat(t, format, time.Date(2026, time.January, 1, 9, 5, 0, 0, time.UTC)), "9:05 AM"; got != want {
@@ -1807,26 +1766,26 @@ func TestDateTimeFormatResolvedComponentsFollowSelectedPattern(t *testing.T) {
 func TestDateTimeFormatStyleResolvedOptionsSuppressGranularFields(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(MediumStyle), TimeStyle: stringPtr(ShortStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: MediumStyle, TimeStyle: ShortStyle})
 	if err != nil {
 		t.Fatalf("New(dateStyle+timeStyle) error = %v", err)
 	}
 	resolved := format.ResolvedOptions()
-	if got, want := ecma402.ResolvedScalarValue(resolved.DateStyle), Style("medium"); got != want {
+	if got, want := resolved.DateStyle, Style("medium"); got != want {
 		t.Fatalf("ResolvedOptions().DateStyle = %q, want %q", got, want)
 	}
-	if got, want := ecma402.ResolvedScalarValue(resolved.TimeStyle), Style("short"); got != want {
+	if got, want := resolved.TimeStyle, Style("short"); got != want {
 		t.Fatalf("ResolvedOptions().TimeStyle = %q, want %q", got, want)
 	}
-	if resolved.Year != nil || resolved.Month != nil || resolved.Day != nil || resolved.Hour != nil || resolved.Minute != nil {
-		t.Fatalf("ResolvedOptions() granular fields = year:%v month:%v day:%v hour:%v minute:%v, want suppressed", resolved.Year, resolved.Month, resolved.Day, resolved.Hour, resolved.Minute)
+	if resolved.Year != "" || resolved.Month != "" || resolved.Day != "" || resolved.Hour != "" || resolved.Minute != "" {
+		t.Fatalf("ResolvedOptions() granular fields = year:%q month:%q day:%q hour:%q minute:%q, want suppressed", resolved.Year, resolved.Month, resolved.Day, resolved.Hour, resolved.Minute)
 	}
 }
 
 func TestDateTimeFormatRangeEqualInstantsUsesSingleFormat(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -1839,18 +1798,18 @@ func TestDateTimeFormatRangeEqualInstantsUsesSingleFormat(t *testing.T) {
 func TestDateTimeFormatRangeToPartsEqualInstantsAreShared(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
 	date := time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)
 	parts := mustFormatRangeToParts(t, format, date, date)
 	want := []RangePart{
-		{Type: PartMonth, Value: "May", Source: SourceShared},
-		{Type: PartLiteral, Value: " ", Source: SourceShared},
-		{Type: PartDay, Value: "8", Source: SourceShared},
-		{Type: PartLiteral, Value: ", ", Source: SourceShared},
-		{Type: PartYear, Value: "2026", Source: SourceShared},
+		{Type: PartMonth, Value: "May", Source: intl.Shared},
+		{Type: PartLiteral, Value: " ", Source: intl.Shared},
+		{Type: PartDay, Value: "8", Source: intl.Shared},
+		{Type: PartLiteral, Value: ", ", Source: intl.Shared},
+		{Type: PartYear, Value: "2026", Source: intl.Shared},
 	}
 	if !reflect.DeepEqual(parts, want) {
 		t.Fatalf("FormatRangeToParts(equal) = %#v, want %#v", parts, want)
@@ -1860,7 +1819,7 @@ func TestDateTimeFormatRangeToPartsEqualInstantsAreShared(t *testing.T) {
 func TestDateTimeFormatRangeUsesIntervalPatternForDifferentDays(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -1870,13 +1829,13 @@ func TestDateTimeFormatRangeUsesIntervalPatternForDifferentDays(t *testing.T) {
 		t.Fatalf("FormatRange() = %q, want %q", got, want)
 	}
 	wantParts := []RangePart{
-		{Type: PartMonth, Value: "May", Source: SourceShared},
-		{Type: PartLiteral, Value: " ", Source: SourceShared},
-		{Type: PartDay, Value: "8", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared},
-		{Type: PartDay, Value: "10", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceShared},
-		{Type: PartYear, Value: "2026", Source: SourceShared},
+		{Type: PartMonth, Value: "May", Source: intl.Shared},
+		{Type: PartLiteral, Value: " ", Source: intl.Shared},
+		{Type: PartDay, Value: "8", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u2009–\u2009", Source: intl.Shared},
+		{Type: PartDay, Value: "10", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.Shared},
+		{Type: PartYear, Value: "2026", Source: intl.Shared},
 	}
 	if got := mustFormatRangeToParts(t, format, start, end); !reflect.DeepEqual(got, wantParts) {
 		t.Fatalf("FormatRangeToParts() = %#v, want %#v", got, wantParts)
@@ -1886,7 +1845,7 @@ func TestDateTimeFormatRangeUsesIntervalPatternForDifferentDays(t *testing.T) {
 func TestDateTimeFormatRangeUsesIntervalPatternForDifferentMonths(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -1900,7 +1859,7 @@ func TestDateTimeFormatRangeUsesIntervalPatternForDifferentMonths(t *testing.T) 
 func TestDateTimeFormatRangeUsesIntervalPatternForDifferentYears(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -1914,7 +1873,7 @@ func TestDateTimeFormatRangeUsesIntervalPatternForDifferentYears(t *testing.T) {
 func TestDateTimeFormatRangeUsesTimeIntervalPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(time fields) error = %v", err)
 	}
@@ -1924,15 +1883,15 @@ func TestDateTimeFormatRangeUsesTimeIntervalPattern(t *testing.T) {
 		t.Fatalf("FormatRange() = %q, want %q", got, want)
 	}
 	wantParts := []RangePart{
-		{Type: PartHour, Value: "9", Source: SourceStartRange},
-		{Type: PartLiteral, Value: ":", Source: SourceStartRange},
-		{Type: PartMinute, Value: "07", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared},
-		{Type: PartHour, Value: "10", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ":", Source: SourceEndRange},
-		{Type: PartMinute, Value: "07", Source: SourceEndRange},
-		{Type: PartLiteral, Value: " ", Source: SourceShared},
-		{Type: PartDayPeriod, Value: "AM", Source: SourceShared},
+		{Type: PartHour, Value: "9", Source: intl.StartRange},
+		{Type: PartLiteral, Value: ":", Source: intl.StartRange},
+		{Type: PartMinute, Value: "07", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u2009–\u2009", Source: intl.Shared},
+		{Type: PartHour, Value: "10", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ":", Source: intl.EndRange},
+		{Type: PartMinute, Value: "07", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " ", Source: intl.Shared},
+		{Type: PartDayPeriod, Value: "AM", Source: intl.Shared},
 	}
 	if got := mustFormatRangeToParts(t, format, start, end); !reflect.DeepEqual(got, wantParts) {
 		t.Fatalf("FormatRangeToParts() = %#v, want %#v", got, wantParts)
@@ -1951,21 +1910,21 @@ func TestDateTimeFormatRangeUsesLowerTimeDiffFields(t *testing.T) {
 	}{
 		{
 			name:  "minute",
-			opts:  Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Hour12: new(true)},
+			opts:  Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Hour12: new(true)},
 			start: time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC),
 			end:   time.Date(2026, time.May, 8, 9, 8, 0, 0, time.UTC),
 			want:  "9:07\u2009–\u20099:08 AM",
 		},
 		{
 			name:  "second",
-			opts:  Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), Hour12: new(true)},
+			opts:  Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, Hour12: new(true)},
 			start: time.Date(2026, time.May, 8, 9, 7, 6, 0, time.UTC),
 			end:   time.Date(2026, time.May, 8, 9, 7, 8, 0, time.UTC),
 			want:  "9:07:06 AM\u2009–\u20099:07:08 AM",
 		},
 		{
 			name:  "fractional second",
-			opts:  Options{Hour: stringPtr(TwoDigitFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Second: stringPtr(TwoDigitFieldStyle), FractionalSecondDigits: new(3), Hour12: new(false)},
+			opts:  Options{Hour: TwoDigitFieldStyle, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, FractionalSecondDigits: 3, Hour12: new(false)},
 			start: time.Date(2026, time.May, 8, 9, 7, 6, 123_000_000, time.UTC),
 			end:   time.Date(2026, time.May, 8, 9, 7, 6, 456_000_000, time.UTC),
 			want:  "09:07:06.123\u2009–\u200909:07:06.456",
@@ -1975,7 +1934,7 @@ func TestDateTimeFormatRangeUsesLowerTimeDiffFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, tc.opts)
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, tc.opts)
 			if err != nil {
 				t.Fatalf("New(time fields) error = %v", err)
 			}
@@ -1989,7 +1948,7 @@ func TestDateTimeFormatRangeUsesLowerTimeDiffFields(t *testing.T) {
 func TestDateTimeFormatRangeUsesFlexibleDayPeriodIntervalPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: stringPtr(NumericFieldStyle), DayPeriod: stringPtr(LongFieldStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Hour: NumericFieldStyle, DayPeriod: LongFieldStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(dayPeriod fields) error = %v", err)
 	}
@@ -2003,7 +1962,7 @@ func TestDateTimeFormatRangeUsesFlexibleDayPeriodIntervalPattern(t *testing.T) {
 func TestDateTimeFormatRangeCombinesSharedDateWithTimeIntervalPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle), Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(date+time fields) error = %v", err)
 	}
@@ -2017,7 +1976,7 @@ func TestDateTimeFormatRangeCombinesSharedDateWithTimeIntervalPattern(t *testing
 func TestDateTimeFormatRangeDateTimeStyleUsesTimeIntervalPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(MediumStyle), TimeStyle: stringPtr(ShortStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(dateStyle+timeStyle) error = %v", err)
 	}
@@ -2031,7 +1990,7 @@ func TestDateTimeFormatRangeDateTimeStyleUsesTimeIntervalPattern(t *testing.T) {
 func TestDateTimeFormatRangeDateStyleUsesIntervalPattern(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(FullStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: FullStyle})
 	if err != nil {
 		t.Fatalf("New(dateStyle) error = %v", err)
 	}
@@ -2042,19 +2001,19 @@ func TestDateTimeFormatRangeDateStyleUsesIntervalPattern(t *testing.T) {
 		t.Fatalf("FormatRange() = %q, want %q", got, want)
 	}
 	wantParts := []RangePart{
-		{Type: PartWeekday, Value: "Friday", Source: SourceStartRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceStartRange},
-		{Type: PartMonth, Value: "May", Source: SourceStartRange},
-		{Type: PartLiteral, Value: " ", Source: SourceStartRange},
-		{Type: PartDay, Value: "8", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared},
-		{Type: PartWeekday, Value: "Wednesday", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceEndRange},
-		{Type: PartMonth, Value: "June", Source: SourceEndRange},
-		{Type: PartLiteral, Value: " ", Source: SourceEndRange},
-		{Type: PartDay, Value: "10", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceShared},
-		{Type: PartYear, Value: "2026", Source: SourceShared},
+		{Type: PartWeekday, Value: "Friday", Source: intl.StartRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.StartRange},
+		{Type: PartMonth, Value: "May", Source: intl.StartRange},
+		{Type: PartLiteral, Value: " ", Source: intl.StartRange},
+		{Type: PartDay, Value: "8", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u2009–\u2009", Source: intl.Shared},
+		{Type: PartWeekday, Value: "Wednesday", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.EndRange},
+		{Type: PartMonth, Value: "June", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " ", Source: intl.EndRange},
+		{Type: PartDay, Value: "10", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.Shared},
+		{Type: PartYear, Value: "2026", Source: intl.Shared},
 	}
 	if got := mustFormatRangeToParts(t, format, start, end); !reflect.DeepEqual(got, wantParts) {
 		t.Fatalf("FormatRangeToParts() = %#v, want %#v", got, wantParts)
@@ -2064,7 +2023,7 @@ func TestDateTimeFormatRangeDateStyleUsesIntervalPattern(t *testing.T) {
 func TestDateTimeFormatRangeFallbackPartsRemainJoined(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: stringPtr(FullStyle), TimeStyle: stringPtr(ShortStyle), Hour12: new(true)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{DateStyle: FullStyle, TimeStyle: ShortStyle, Hour12: new(true)})
 	if err != nil {
 		t.Fatalf("New(dateStyle+timeStyle) error = %v", err)
 	}
@@ -2075,33 +2034,33 @@ func TestDateTimeFormatRangeFallbackPartsRemainJoined(t *testing.T) {
 		t.Fatalf("FormatRange() = %q, want %q", got, want)
 	}
 	wantParts := []RangePart{
-		{Type: PartWeekday, Value: "Friday", Source: SourceStartRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceStartRange},
-		{Type: PartMonth, Value: "May", Source: SourceStartRange},
-		{Type: PartLiteral, Value: " ", Source: SourceStartRange},
-		{Type: PartDay, Value: "8", Source: SourceStartRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceStartRange},
-		{Type: PartYear, Value: "2026", Source: SourceStartRange},
-		{Type: PartLiteral, Value: " at ", Source: SourceStartRange},
-		{Type: PartHour, Value: "9", Source: SourceStartRange},
-		{Type: PartLiteral, Value: ":", Source: SourceStartRange},
-		{Type: PartMinute, Value: "07", Source: SourceStartRange},
-		{Type: PartLiteral, Value: " ", Source: SourceStartRange},
-		{Type: PartDayPeriod, Value: "AM", Source: SourceStartRange},
-		{Type: PartLiteral, Value: "\u2009–\u2009", Source: SourceShared},
-		{Type: PartWeekday, Value: "Wednesday", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceEndRange},
-		{Type: PartMonth, Value: "June", Source: SourceEndRange},
-		{Type: PartLiteral, Value: " ", Source: SourceEndRange},
-		{Type: PartDay, Value: "10", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ", ", Source: SourceEndRange},
-		{Type: PartYear, Value: "2026", Source: SourceEndRange},
-		{Type: PartLiteral, Value: " at ", Source: SourceEndRange},
-		{Type: PartHour, Value: "10", Source: SourceEndRange},
-		{Type: PartLiteral, Value: ":", Source: SourceEndRange},
-		{Type: PartMinute, Value: "07", Source: SourceEndRange},
-		{Type: PartLiteral, Value: " ", Source: SourceEndRange},
-		{Type: PartDayPeriod, Value: "AM", Source: SourceEndRange},
+		{Type: PartWeekday, Value: "Friday", Source: intl.StartRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.StartRange},
+		{Type: PartMonth, Value: "May", Source: intl.StartRange},
+		{Type: PartLiteral, Value: " ", Source: intl.StartRange},
+		{Type: PartDay, Value: "8", Source: intl.StartRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.StartRange},
+		{Type: PartYear, Value: "2026", Source: intl.StartRange},
+		{Type: PartLiteral, Value: " at ", Source: intl.StartRange},
+		{Type: PartHour, Value: "9", Source: intl.StartRange},
+		{Type: PartLiteral, Value: ":", Source: intl.StartRange},
+		{Type: PartMinute, Value: "07", Source: intl.StartRange},
+		{Type: PartLiteral, Value: " ", Source: intl.StartRange},
+		{Type: PartDayPeriod, Value: "AM", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u2009–\u2009", Source: intl.Shared},
+		{Type: PartWeekday, Value: "Wednesday", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.EndRange},
+		{Type: PartMonth, Value: "June", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " ", Source: intl.EndRange},
+		{Type: PartDay, Value: "10", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ", ", Source: intl.EndRange},
+		{Type: PartYear, Value: "2026", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " at ", Source: intl.EndRange},
+		{Type: PartHour, Value: "10", Source: intl.EndRange},
+		{Type: PartLiteral, Value: ":", Source: intl.EndRange},
+		{Type: PartMinute, Value: "07", Source: intl.EndRange},
+		{Type: PartLiteral, Value: " ", Source: intl.EndRange},
+		{Type: PartDayPeriod, Value: "AM", Source: intl.EndRange},
 	}
 	if got := mustFormatRangeToParts(t, format, start, end); !reflect.DeepEqual(got, wantParts) {
 		t.Fatalf("FormatRangeToParts() = %#v, want %#v", got, wantParts)
@@ -2111,7 +2070,7 @@ func TestDateTimeFormatRangeFallbackPartsRemainJoined(t *testing.T) {
 func TestDateTimeFormatRangePreservesReversedInputOrder(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -2128,11 +2087,11 @@ func TestDateTimeFormatRangePreservesReversedInputOrder(t *testing.T) {
 	var startValues, endValues strings.Builder
 	for _, part := range parts {
 		switch part.Source {
-		case SourceStartRange:
+		case intl.StartRange:
 			startValues.WriteString(part.Value)
-		case SourceEndRange:
+		case intl.EndRange:
 			endValues.WriteString(part.Value)
-		case SourceShared:
+		case intl.Shared:
 		}
 	}
 	if got, want := startValues.String(), "Jun 10, 2027"; got != want {
@@ -2157,7 +2116,7 @@ func TestDateTimeFormatRangePreservesReversedTimeAndFallbackOrder(t *testing.T) 
 	}{
 		{
 			name:      "same-day time interval",
-			opts:      Options{Hour: stringPtr(NumericFieldStyle), Minute: stringPtr(TwoDigitFieldStyle), Hour12: new(true)},
+			opts:      Options{Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Hour12: new(true)},
 			start:     time.Date(2026, time.May, 8, 10, 7, 0, 0, time.UTC),
 			end:       time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC),
 			want:      "10:07\u2009–\u20099:07 AM",
@@ -2166,7 +2125,7 @@ func TestDateTimeFormatRangePreservesReversedTimeAndFallbackOrder(t *testing.T) 
 		},
 		{
 			name:      "date-time fallback",
-			opts:      Options{DateStyle: stringPtr(FullStyle), TimeStyle: stringPtr(ShortStyle), Hour12: new(true)},
+			opts:      Options{DateStyle: FullStyle, TimeStyle: ShortStyle, Hour12: new(true)},
 			start:     time.Date(2026, time.June, 10, 10, 7, 0, 0, time.UTC),
 			end:       time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC),
 			want:      "Wednesday, June 10, 2026 at 10:07 AM\u2009–\u2009Friday, May 8, 2026 at 9:07 AM",
@@ -2177,7 +2136,7 @@ func TestDateTimeFormatRangePreservesReversedTimeAndFallbackOrder(t *testing.T) 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			format, err := New(locale.List{intltest.Locale(t, "en-US")}, tc.opts)
+			format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, tc.opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2192,11 +2151,11 @@ func TestDateTimeFormatRangePreservesReversedTimeAndFallbackOrder(t *testing.T) 
 			var startValues, endValues strings.Builder
 			for _, part := range parts {
 				switch part.Source {
-				case SourceStartRange:
+				case intl.StartRange:
 					startValues.WriteString(part.Value)
-				case SourceEndRange:
+				case intl.EndRange:
 					endValues.WriteString(part.Value)
-				case SourceShared:
+				case intl.Shared:
 				}
 			}
 			if got := startValues.String(); got != tc.wantStart {
@@ -2212,7 +2171,7 @@ func TestDateTimeFormatRangePreservesReversedTimeAndFallbackOrder(t *testing.T) 
 func TestDateTimeFormatRangeEqualsJoinedRangeParts(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		t.Fatalf("New(date fields) error = %v", err)
 	}
@@ -2223,9 +2182,9 @@ func TestDateTimeFormatRangeEqualsJoinedRangeParts(t *testing.T) {
 	var hasStart, hasShared, hasEnd bool
 	for _, part := range parts {
 		joined.WriteString(part.Value)
-		hasStart = hasStart || part.Source == SourceStartRange
-		hasShared = hasShared || part.Source == SourceShared
-		hasEnd = hasEnd || part.Source == SourceEndRange
+		hasStart = hasStart || part.Source == intl.StartRange
+		hasShared = hasShared || part.Source == intl.Shared
+		hasEnd = hasEnd || part.Source == intl.EndRange
 	}
 	if got, want := joined.String(), mustFormatRange(t, format, start, end); got != want {
 		t.Fatalf("joined FormatRangeToParts values = %q, want FormatRange() %q", got, want)
@@ -2236,48 +2195,36 @@ func TestDateTimeFormatRangeEqualsJoinedRangeParts(t *testing.T) {
 }
 
 func ExampleDateTimeFormat_Format() {
-	format, err := New(mustLocaleList("en-US"), Options{Year: stringPtr(NumericFieldStyle), Month: stringPtr(ShortMonthStyle), Day: stringPtr(NumericFieldStyle)})
+	format, err := New("en-US", Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
 	if err != nil {
 		panic(err)
 	}
 
-	out, err := format.Format(time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC))
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(out)
+	fmt.Println(format.Format(time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)))
 
 	// Output:
 	// May 8, 2026
 }
 
 func ExampleDateTimeFormat_Format_timezone() {
-	format, err := New(mustLocaleList("en-US"), Options{TimeZone: stringPtr("America/New_York"), Hour: stringPtr(NumericFieldStyle), TimeZoneName: stringPtr(LongGenericTimeZoneName)})
+	format, err := New("en-US", Options{TimeZone: "America/New_York", Hour: NumericFieldStyle, TimeZoneName: LongGenericTimeZoneName})
 	if err != nil {
 		panic(err)
 	}
 
-	out, err := format.Format(time.Date(2026, time.January, 8, 12, 0, 0, 0, time.UTC))
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(out)
+	fmt.Println(format.Format(time.Date(2026, time.January, 8, 12, 0, 0, 0, time.UTC)))
 
 	// Output:
 	// 7 AM Eastern Time
 }
 
 func ExampleDateTimeFormat_FormatToParts() {
-	format, err := New(mustLocaleList("en-US"), Options{Weekday: stringPtr(LongFieldStyle), Month: stringPtr(LongMonthStyle), Day: stringPtr(NumericFieldStyle), Year: stringPtr(NumericFieldStyle)})
+	format, err := New("en-US", Options{Weekday: LongFieldStyle, Month: LongMonthStyle, Day: NumericFieldStyle, Year: NumericFieldStyle})
 	if err != nil {
 		panic(err)
 	}
 
-	parts, err := format.FormatToParts(time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC))
-	if err != nil {
-		panic(err)
-	}
-	for _, part := range parts {
+	for _, part := range format.FormatToParts(time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)) {
 		fmt.Printf("%s=%q\n", part.Type, part.Value)
 	}
 
@@ -2291,19 +2238,11 @@ func ExampleDateTimeFormat_FormatToParts() {
 	// year="2026"
 }
 
-func mustLocaleList(tags ...string) locale.List {
-	locales, err := locale.ParseList(tags...)
-	if err != nil {
-		panic(err)
-	}
-	return locales
-}
-
 func TestSupportedLocalesOf(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "fr-FR"), intltest.Locale(t, "en-US-u-hc-h23"), intltest.Locale(t, "ban")}
-	got, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(LookupLocaleMatcher)})
+	got, err := SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
@@ -2314,7 +2253,7 @@ func TestSupportedLocalesOfPreservesUnsupportedLocaleCalendars(t *testing.T) {
 	t.Parallel()
 
 	requested := intltest.LocaleList(t, "en-US-u-ca-buddhist", "en-US-u-ca-iso8601", "en-US")
-	got, err := SupportedLocalesOf(requested, Options{})
+	got, err := SupportedLocalesOf(requested, "")
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
@@ -2324,17 +2263,12 @@ func TestSupportedLocalesOfPreservesUnsupportedLocaleCalendars(t *testing.T) {
 func TestSupportedLocalesOfErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, matcher := range []string{"fast", ""} {
-		t.Run(matcher, func(t *testing.T) {
-			t.Parallel()
-			_, err := SupportedLocalesOf(nil, Options{LocaleMatcher: stringPtr(matcher)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intlerr.ErrInvalidOption", err)
-			}
-			testcontract.AssertOptionError(t, err, "datetimeformat", intlerr.InvalidOption, "localeMatcher", matcher, "en")
-			testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
-		})
+	_, err := SupportedLocalesOf(nil, intl.LocaleMatcher("fast"))
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intl.ErrInvalidOption", err)
 	}
+	testcontract.AssertOptionError(t, err, "datetimeformat", intl.InvalidOption, "localeMatcher", "fast", "en")
+	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }
 
 func TestDateTimeFormatSparseDateFieldsAreExecutable(t *testing.T) {
@@ -2343,13 +2277,13 @@ func TestDateTimeFormatSparseDateFieldsAreExecutable(t *testing.T) {
 		for _, field := range []string{"year", "month"} {
 			t.Run(matcher+"/"+field, func(t *testing.T) {
 				t.Parallel()
-				opts := Options{FormatMatcher: &matcher, Weekday: new("long"), TimeZone: new("UTC")}
+				opts := Options{FormatMatcher: FormatMatcher(matcher), Weekday: FieldStyle("long"), TimeZone: "UTC"}
 				if field == "year" {
-					opts.Year = new("numeric")
+					opts.Year = NumericFieldStyle
 				} else {
-					opts.Month = new("long")
+					opts.Month = LongMonthStyle
 				}
-				f, err := New(locale.List{intltest.Locale(t, "en")}, opts)
+				f, err := NewForLocales(locale.List{intltest.Locale(t, "en")}, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -2362,7 +2296,7 @@ func TestDateTimeFormatSparseDateFieldsAreExecutable(t *testing.T) {
 						values[p.Type] += p.Value
 					}
 					resolved := f.ResolvedOptions()
-					if resolved.Year != nil && values[PartYear] == "" || resolved.Month != nil && values[PartMonth] == "" || resolved.Weekday != nil && values[PartWeekday] == "" {
+					if resolved.Year != "" && values[PartYear] == "" || resolved.Month != "" && values[PartMonth] == "" || resolved.Weekday != "" && values[PartWeekday] == "" {
 						t.Fatalf("resolved date fields missing in parts: %+v, %#v", resolved, parts)
 					}
 					if field == "year" && values[PartYear] != fmt.Sprint(instant.Year()) {
@@ -2384,16 +2318,171 @@ func TestDateTimeFormatSparseDateFieldsAreExecutable(t *testing.T) {
 				if field == "month" {
 					wantType = PartMonth
 				}
-				seen := map[RangeSource]bool{}
+				seen := map[intl.RangeSource]bool{}
 				for _, p := range parts {
 					if p.Type == wantType {
 						seen[p.Source] = true
 					}
 				}
-				if !seen[SourceStartRange] || !seen[SourceEndRange] {
+				if !seen[intl.StartRange] || !seen[intl.EndRange] {
 					t.Fatalf("missing endpoint fields in range: %#v", parts)
 				}
 			})
 		}
 	}
+}
+
+func TestSkeletonTieBreakAndConnectors(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		tag     string
+		opts    Options
+		instant time.Time
+		want    string
+	}{
+		{
+			name:    "pt-PT yMMMMEEEEd keeps long month",
+			tag:     "pt-PT",
+			opts:    Options{Year: NumericStyle("numeric"), Month: MonthStyle("long"), Day: NumericStyle("numeric"), Weekday: FieldStyle("long"), TimeZone: "UTC"},
+			instant: time.Date(2024, 6, 15, 12, 0, 0, 0, time.UTC),
+			want:    "sábado, 15 de junho de 2024",
+		},
+		{
+			name:    "fr date+tzShort uses short connector without comma",
+			tag:     "fr",
+			opts:    Options{TimeZone: "UTC", TimeZoneName: TimeZoneName("short")},
+			instant: time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
+			want:    "15/01/2026 UTC",
+		},
+		{
+			name:    "en-GB date+tzShort preserves leading zeros",
+			tag:     "en-GB",
+			opts:    Options{TimeZone: "UTC", TimeZoneName: TimeZoneName("short")},
+			instant: time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
+			want:    "15/01/2026, UTC",
+		},
+		{
+			name:    "en-US full date components + time uses at connector",
+			tag:     "en-US",
+			opts:    Options{Year: NumericStyle("numeric"), Month: MonthStyle("long"), Day: NumericStyle("numeric"), Weekday: FieldStyle("long"), Hour: NumericStyle("numeric"), Minute: NumericStyle("numeric"), TimeZone: "UTC"},
+			instant: time.Date(2023, 7, 4, 0, 0, 0, 0, time.UTC),
+			want:    "Tuesday, July 4, 2023 at 12:00 AM",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, err := NewForLocales(intltest.LocaleList(t, tc.tag), tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := mustDateFormat(t, f, tc.instant)
+			if got != tc.want {
+				t.Errorf("Format = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRangeSuperFieldDisambiguation(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		opts       Options
+		start, end time.Time
+		want       string
+	}{
+		{
+			name:  "yMMMMd across era adds era",
+			opts:  Options{Year: NumericStyle("numeric"), Month: MonthStyle("long"), Day: NumericStyle("numeric"), TimeZone: "UTC"},
+			start: time.Date(-199, 6, 1, 12, 0, 0, 0, time.UTC),
+			end:   time.Date(200, 6, 1, 12, 0, 0, 0, time.UTC),
+			want:  "June 1, 200 BC\u2009–\u2009June 1, 200 AD",
+		},
+		{
+			name:  "y across era adds era without month or day",
+			opts:  Options{Year: NumericStyle("numeric"), TimeZone: "UTC"},
+			start: time.Date(-199, 6, 1, 12, 0, 0, 0, time.UTC),
+			end:   time.Date(200, 6, 1, 12, 0, 0, 0, time.UTC),
+			want:  "200 BC\u2009–\u2009200 AD",
+		},
+		{
+			name:  "Md across year adds year",
+			opts:  Options{Month: MonthStyle("numeric"), Day: NumericStyle("numeric"), TimeZone: "UTC"},
+			start: time.Date(2024, 12, 31, 12, 0, 0, 0, time.UTC),
+			end:   time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC),
+			want:  "12/31/2024\u2009–\u20091/1/2025",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, err := NewForLocales(intltest.LocaleList(t, "en-US"), tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := mustFormatRange(t, f, tc.start, tc.end)
+			if got != tc.want {
+				t.Errorf("FormatRange = %q, want %q", got, tc.want)
+			}
+			parts := mustFormatRangeToParts(t, f, tc.start, tc.end)
+			if joined := joinRangePartValues(parts); joined != got {
+				t.Errorf("parts join = %q, FormatRange = %q", joined, got)
+			}
+		})
+	}
+}
+
+func TestTimeZoneUnicodeMinusShortOffsetZeroAndErrorKind(t *testing.T) {
+	t.Parallel()
+	t.Run("Unicode minus offset U+2212", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct{ in, want string }{
+			{"\u221205:00", "-05:00"},
+			{"\u22120530", "-05:30"},
+			{"\u221205", "-05:00"},
+			{"\u221200:00", "+00:00"},
+		} {
+			f, err := NewForLocales(intltest.LocaleList(t, "en-US"), Options{TimeZone: tc.in})
+			if err != nil {
+				t.Fatalf("New(TimeZone=%q) error = %v", tc.in, err)
+			}
+			if got := f.ResolvedOptions().TimeZone; got != tc.want {
+				t.Errorf("TimeZone(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("shortOffset zero emits GMT+0 while short emits GMT", func(t *testing.T) {
+		t.Parallel()
+		instant := time.Unix(0, 0).UTC()
+		fShortOff, err := NewForLocales(intltest.LocaleList(t, "en-US"), Options{TimeZone: "UTC", TimeZoneName: TimeZoneName("shortOffset")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mustDateFormat(t, fShortOff, instant); got != "1/1/1970, GMT+0" {
+			t.Errorf("shortOffset UTC = %q, want %q", got, "1/1/1970, GMT+0")
+		}
+		fShort, err := NewForLocales(intltest.LocaleList(t, "en-US"), Options{TimeZone: "+00:00", TimeZoneName: TimeZoneName("short")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mustDateFormat(t, fShort, instant); got != "1/1/1970, GMT" {
+			t.Errorf("short +00:00 = %q, want %q", got, "1/1/1970, GMT")
+		}
+	})
+
+	t.Run("invalid time zones return ErrInvalidOption", func(t *testing.T) {
+		t.Parallel()
+		for _, bad := range []string{"+25:00", "Mars/Olympus"} {
+			_, err := NewForLocales(intltest.LocaleList(t, "en-US"), Options{TimeZone: bad})
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Errorf("New(TimeZone=%q) err = %v, want ErrInvalidOption", bad, err)
+			}
+			if errors.Is(err, errors.ErrUnsupported) {
+				t.Errorf("New(TimeZone=%q) err = %v, should not match errors.ErrUnsupported", bad, err)
+			}
+		}
+	})
 }

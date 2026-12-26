@@ -8,6 +8,8 @@ package unit
 import (
 	_ "embed"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
+
 	"github.com/agentable/go-intl/internal/cldr/codec/flateblob"
 )
 
@@ -15,12 +17,11 @@ import (
 var _payload string
 
 var (
-	_data                    = flateblob.New(_payload[4:36441], 134850)
-	_unitPatternIndexBlob    = _payload[36441:36945]
-	_unitPatternBlob         = flateblob.New(_payload[36945:81525], 115579)
-	_compoundUnitBlob        = _payload[81525:82817]
-	_perUnitPatternIndexBlob = _payload[82817:83272]
-	_perUnitPatternBlob      = flateblob.New(_payload[83272:92538], 23402)
-	_unitNameBlob            = _payload[92538:92976]
-	_unitSupportedBlob       = _payload[92976:93288]
+	_unitPatternIndexBlob    = codec.Span{Data: &_payload, Start: 4, End: 562}
+	_unitPatternBlob         = flateblob.Chunked{Data: &_payload, Start: 562, End: 67867}
+	_compoundUnitBlob        = codec.Span{Data: &_payload, Start: 67867, End: 70670}
+	_perUnitPatternIndexBlob = codec.Span{Data: &_payload, Start: 70670, End: 71225}
+	_perUnitPatternBlob      = flateblob.Chunked{Data: &_payload, Start: 71225, End: 86603}
+	_unitNameBlob            = codec.Span{Data: &_payload, Start: 86603, End: 87041}
+	_unitSupportedBlob       = codec.Span{Data: &_payload, Start: 87041, End: 87353}
 )

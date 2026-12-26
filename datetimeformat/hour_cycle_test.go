@@ -9,23 +9,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentable/go-intl/internal/intltest"
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/testcontract"
 )
 
 func TestStyleHourCycles(t *testing.T) {
 	t.Parallel()
 	for _, loc := range []string{"en-US", "en-GB", "ja-JP", "fr-CA"} {
-		for _, cycle := range []string{"h11", "h12", "h23", "h24"} {
-			for _, style := range []string{"short", "medium"} {
+		for _, cycle := range []HourCycle{H11HourCycle, H12HourCycle, H23HourCycle, H24HourCycle} {
+			for _, style := range []Style{ShortStyle, MediumStyle} {
 				for _, dateStyle := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/%s/%t", loc, cycle, style, dateStyle), func(t *testing.T) {
 						t.Parallel()
-						opts := Options{TimeZone: new("UTC"), TimeStyle: new(style), HourCycle: new(cycle)}
+						opts := Options{TimeZone: "UTC", TimeStyle: style, HourCycle: cycle}
 						if dateStyle {
-							opts.DateStyle = new("short")
+							opts.DateStyle = ShortStyle
 						}
-						f, err := New(intltest.LocaleList(t, loc), opts)
+						f, err := New(loc, opts)
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -42,14 +42,14 @@ func TestStyleHourCycles(t *testing.T) {
 								t.Errorf("style reports component %s", key)
 							}
 						}
-						if values["hourCycle"] != cycle {
+						if values["hourCycle"] != string(cycle) {
 							t.Errorf("record = %s", record)
 						}
 						midnight := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-						assertHourCycle(t, f, cycle, midnight)
-						assertHourCycle(t, f, cycle, midnight.Add(15*time.Hour))
-						assertCycleRange(t, f, cycle, midnight, midnight.Add(3*time.Hour))
-						assertCycleRange(t, f, cycle, midnight, midnight.Add(27*time.Hour))
+						assertHourCycle(t, f, string(cycle), midnight)
+						assertHourCycle(t, f, string(cycle), midnight.Add(15*time.Hour))
+						assertCycleRange(t, f, string(cycle), midnight, midnight.Add(3*time.Hour))
+						assertCycleRange(t, f, string(cycle), midnight, midnight.Add(27*time.Hour))
 					})
 				}
 			}
@@ -63,70 +63,64 @@ func TestHourCycleForSelectedPattern(t *testing.T) {
 		name   string
 		tag    string
 		opts   Options
-		cycle  string
+		cycle  HourCycle
 		noHour bool
 	}{
-		{"minute h11", "en", Options{Minute: new("numeric"), HourCycle: new("h11")}, "h11", true},
-		{"minute h12", "en", Options{Minute: new("numeric"), HourCycle: new("h12")}, "h12", true},
-		{"minute h23", "en", Options{Minute: new("numeric"), HourCycle: new("h23")}, "h23", true},
-		{"minute h24", "en", Options{Minute: new("numeric"), HourCycle: new("h24")}, "h24", true},
-		{"hour12 overrides hc", "en-u-hc-h24", Options{Minute: new("numeric"), Hour12: new(true)}, "h12", true},
-		{"date components", "en", Options{Year: new("numeric"), HourCycle: new("h24")}, "", true},
-		{"date style", "en", Options{DateStyle: new("long"), HourCycle: new("h24")}, "", true},
+		{"minute h11", "en", Options{Minute: NumericFieldStyle, HourCycle: H11HourCycle}, H11HourCycle, true},
+		{"minute h12", "en", Options{Minute: NumericFieldStyle, HourCycle: H12HourCycle}, H12HourCycle, true},
+		{"minute h23", "en", Options{Minute: NumericFieldStyle, HourCycle: H23HourCycle}, H23HourCycle, true},
+		{"minute h24", "en", Options{Minute: NumericFieldStyle, HourCycle: H24HourCycle}, H24HourCycle, true},
+		{"hour12 overrides hc", "en-u-hc-h24", Options{Minute: NumericFieldStyle, Hour12: new(true)}, H12HourCycle, true},
+		{"date components", "en", Options{Year: NumericFieldStyle, HourCycle: H24HourCycle}, "", true},
+		{"date style", "en", Options{DateStyle: LongStyle, HourCycle: H24HourCycle}, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			opts := tc.opts
-			opts.TimeZone = new("UTC")
-			f, err := New(intltest.LocaleList(t, tc.tag), opts)
+			opts.TimeZone = "UTC"
+			f, err := New(tc.tag, opts)
 			if err != nil {
 				t.Fatal(err)
 			}
 			r := f.ResolvedOptions()
 			midnight := time.Date(2026, 5, 8, 0, 7, 0, 0, time.UTC)
-			parts, err := f.FormatToParts(midnight)
-			if err != nil {
-				t.Fatal(err)
-			}
+			parts := f.FormatToParts(midnight)
 			hasHour := false
 			for _, p := range parts {
 				hasHour = hasHour || p.Type == PartHour
 			}
-			if hasHour != (r.Hour != nil) || (tc.noHour && hasHour) {
+			if hasHour != (r.Hour != "") || (tc.noHour && hasHour) {
 				t.Fatalf("hour presence disagrees: resolved=%#v parts=%v", r, parts)
 			}
 			if tc.opts.Hour12 != nil && strings.Contains(r.Locale.String(), "hc-") {
 				t.Errorf("hour12 retained overridden hc: %s", r.Locale)
 			}
 			if !hasHour {
-				if r.HourCycle != nil || r.Hour12 != nil {
+				if r.HourCycle != "" || r.Hour12 != nil {
 					t.Errorf("hourCycle/hour12 present without hour: %#v", r)
 				}
 				return
 			}
-			want12 := tc.cycle == "h11" || tc.cycle == "h12"
-			if r.HourCycle == nil || string(*r.HourCycle) != tc.cycle || r.Hour12 == nil || *r.Hour12 != want12 {
+			want12 := tc.cycle == H11HourCycle || tc.cycle == H12HourCycle
+			if r.HourCycle != tc.cycle || r.Hour12 == nil || *r.Hour12 != want12 {
 				t.Errorf("resolved = %#v, want %s/%t", r, tc.cycle, want12)
 			}
-			assertHourCycle(t, f, tc.cycle, midnight)
-			assertHourCycle(t, f, tc.cycle, midnight.Add(21*time.Hour))
-			assertCycleRange(t, f, tc.cycle, midnight, midnight.Add(3*time.Hour))
-			assertCycleRange(t, f, tc.cycle, midnight, midnight.Add(27*time.Hour))
+			assertHourCycle(t, f, string(tc.cycle), midnight)
+			assertHourCycle(t, f, string(tc.cycle), midnight.Add(21*time.Hour))
+			assertCycleRange(t, f, string(tc.cycle), midnight, midnight.Add(3*time.Hour))
+			assertCycleRange(t, f, string(tc.cycle), midnight, midnight.Add(27*time.Hour))
 		})
 	}
 }
 
 func assertCycleRange(t *testing.T, f *DateTimeFormat, cycle string, start, end time.Time) {
 	t.Helper()
-	parts, err := f.FormatRangeToParts(start, end)
-	if err != nil {
-		t.Fatal(err)
-	}
+	parts := f.FormatRangeToParts(start, end)
 	joined := ""
 	var hours, periods int
 	for _, p := range parts {
 		joined += p.Value
-		if p.Source != SourceStartRange && p.Source != SourceEndRange && p.Source != SourceShared {
+		if p.Source != intl.StartRange && p.Source != intl.EndRange && p.Source != intl.Shared {
 			t.Errorf("invalid source %q", p.Source)
 		}
 		if p.Type == PartDayPeriod {
@@ -137,7 +131,7 @@ func assertCycleRange(t *testing.T, f *DateTimeFormat, cycle string, start, end 
 		}
 		hours++
 		instant := start
-		if p.Source == SourceEndRange {
+		if p.Source == intl.EndRange {
 			instant = end
 		}
 		want := instant.Hour()
@@ -153,7 +147,7 @@ func assertCycleRange(t *testing.T, f *DateTimeFormat, cycle string, start, end 
 		if got, err := strconv.Atoi(p.Value); err != nil || got != want {
 			t.Errorf("range hour = %q (%s), want %d: %v", p.Value, p.Source, want, parts)
 		}
-		if p.Source == SourceShared {
+		if p.Source == intl.Shared {
 			t.Errorf("different hours marked shared: %v", parts)
 		}
 	}
@@ -163,86 +157,91 @@ func assertCycleRange(t *testing.T, f *DateTimeFormat, cycle string, start, end 
 	if want12 := cycle == "h11" || cycle == "h12"; (periods > 0) != want12 {
 		t.Errorf("range day periods = %d for %s: %v", periods, cycle, parts)
 	}
-	if text, err := f.FormatRange(start, end); err != nil || text != joined {
-		t.Errorf("range %q, %v differs from parts %q", text, err, joined)
+	if text := f.FormatRange(start, end); text != joined {
+		t.Errorf("range %q differs from parts %q", text, joined)
 	}
 }
 
 func TestExplicitHourCycles(t *testing.T) {
 	t.Parallel()
 	for _, loc := range []string{"en-US", "en-GB", "fr-CA"} {
-		for _, cycle := range []string{"h11", "h12", "h23", "h24"} {
-			for _, matcher := range []string{"basic", "best fit"} {
+		for _, cycle := range []HourCycle{H11HourCycle, H12HourCycle, H23HourCycle, H24HourCycle} {
+			for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
 				for _, extension := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/%s/%t", loc, cycle, matcher, extension), func(t *testing.T) {
 						t.Parallel()
-						opts := Options{TimeZone: new("UTC"), Hour: new("numeric"), FormatMatcher: new(matcher)}
+						opts := Options{TimeZone: "UTC", Hour: NumericFieldStyle, FormatMatcher: matcher}
 						tag := loc
 						if extension {
-							tag += "-u-hc-" + cycle
+							tag += "-u-hc-" + string(cycle)
 						} else {
-							opts.HourCycle = new(cycle)
+							opts.HourCycle = cycle
 						}
-						f, err := New(intltest.LocaleList(t, tag), opts)
+						f, err := New(tag, opts)
 						if err != nil {
 							t.Fatal(err)
 						}
 						resolved := f.ResolvedOptions()
-						if resolved.HourCycle == nil || string(*resolved.HourCycle) != cycle {
-							t.Errorf("hourCycle = %v, want %s", resolved.HourCycle, cycle)
+						if resolved.HourCycle != cycle {
+							t.Errorf("hourCycle = %q, want %s", resolved.HourCycle, cycle)
 						}
-						if extension && !strings.Contains(resolved.Locale.String(), "hc-"+cycle) {
+						if extension && !strings.Contains(resolved.Locale.String(), "hc-"+string(cycle)) {
 							t.Errorf("locale = %s, want hc retained", resolved.Locale)
 						}
-						assertHourCycle(t, f, cycle, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+						assertHourCycle(t, f, string(cycle), time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
 					})
 				}
 			}
 		}
 	}
-	for _, optionCycle := range []string{"h11", "h24"} {
-		f, err := New(intltest.LocaleList(t, "en-US-u-hc-h23"), Options{TimeZone: new("UTC"), Hour: new("numeric"), HourCycle: new(optionCycle)})
+	for _, optionCycle := range []HourCycle{H11HourCycle, H24HourCycle} {
+		f, err := New("en-US-u-hc-h23", Options{TimeZone: "UTC", Hour: NumericFieldStyle, HourCycle: optionCycle})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(f.ResolvedOptions().Locale.String(), "hc-") {
 			t.Errorf("overridden hc retained: %s", f.ResolvedOptions().Locale)
 		}
-		assertHourCycle(t, f, optionCycle, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+		assertHourCycle(t, f, string(optionCycle), time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
 	}
 }
 
 func TestBasicHourCyclePatterns(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ locale, cycle, hour, minute string }{
-		{"en-US", "h11", "0 AM", "0:07 AM"},
-		{"en-GB", "h12", "12 am", "12:07 am"},
-		{"fr-CA", "h12", "12 h a.m.", "12 h 07 a.m."},
-		{"ja-JP", "h12", "午前12時", "午前12:07"},
-		{"en-US", "h23", "00", "00:07"},
+	for _, tc := range []struct {
+		locale string
+		cycle  HourCycle
+		hour   string
+		minute string
+	}{
+		{"en-US", H11HourCycle, "0 AM", "0:07 AM"},
+		{"en-GB", H12HourCycle, "12 am", "12:07 am"},
+		{"fr-CA", H12HourCycle, "12 h a.m.", "12 h 07 a.m."},
+		{"ja-JP", H12HourCycle, "午前12時", "午前12:07"},
+		{"en-US", H23HourCycle, "00", "00:07"},
 	} {
-		t.Run(tc.locale+"/"+tc.cycle, func(t *testing.T) {
+		t.Run(tc.locale+"/"+string(tc.cycle), func(t *testing.T) {
 			t.Parallel()
 			for _, withMinute := range []bool{false, true} {
-				opts := Options{Hour: new("numeric"), HourCycle: new(tc.cycle), FormatMatcher: new("basic"), TimeZone: new("UTC")}
+				opts := Options{Hour: NumericFieldStyle, HourCycle: tc.cycle, FormatMatcher: BasicFormatMatcher, TimeZone: "UTC"}
 				want := tc.hour
 				if withMinute {
-					opts.Minute = new("numeric")
+					opts.Minute = NumericFieldStyle
 					want = tc.minute
 				}
-				f, err := New(intltest.LocaleList(t, tc.locale), opts)
+				f, err := New(tc.locale, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
 				start := time.Date(2026, 1, 1, 0, 7, 0, 0, time.UTC)
-				if got := mustDateFormat(t, f, start); got != want {
+				if got := f.Format(start); got != want {
 					t.Errorf("minute=%t: Format = %q, want %q", withMinute, got, want)
 				}
-				if got := joinPartValues(mustDateFormatToParts(t, f, start)); got != want {
+				if got := joinPartValues(f.FormatToParts(start)); got != want {
 					t.Errorf("minute=%t: parts = %q, want %q", withMinute, got, want)
 				}
-				assertCycleRange(t, f, tc.cycle, start, start.Add(3*time.Hour))
-				assertCycleRange(t, f, tc.cycle, start, start.Add(27*time.Hour))
+				assertCycleRange(t, f, string(tc.cycle), start, start.Add(3*time.Hour))
+				assertCycleRange(t, f, string(tc.cycle), start, start.Add(27*time.Hour))
 			}
 		})
 	}
@@ -250,30 +249,30 @@ func TestBasicHourCyclePatterns(t *testing.T) {
 
 func TestBasicHourCyclePreservesFlexibleDayPeriod(t *testing.T) {
 	t.Parallel()
-	for _, cycle := range []string{"h23", "h24"} {
-		t.Run(cycle, func(t *testing.T) {
-			f, err := New(intltest.LocaleList(t, "en-US"), Options{
-				FormatMatcher: new("basic"), TimeZone: new("UTC"),
-				HourCycle: new(cycle), Hour: new("numeric"),
-				Minute: new("2-digit"), Second: new("2-digit"), DayPeriod: new("short"),
+	for _, cycle := range []HourCycle{H23HourCycle, H24HourCycle} {
+		t.Run(string(cycle), func(t *testing.T) {
+			f, err := New("en-US", Options{
+				FormatMatcher: BasicFormatMatcher, TimeZone: "UTC",
+				HourCycle: cycle, Hour: NumericFieldStyle,
+				Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, DayPeriod: ShortFieldStyle,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := f.ResolvedOptions().DayPeriod; got == nil || *got != ShortFieldStyle {
-				t.Errorf("resolved dayPeriod = %v, want short", got)
+			if got := f.ResolvedOptions().DayPeriod; got != ShortFieldStyle {
+				t.Errorf("resolved dayPeriod = %q, want short", got)
 			}
 			start := time.Date(2026, 1, 1, 13, 7, 8, 0, time.UTC)
 			want := "13:07:08 in the afternoon"
-			if got := mustDateFormat(t, f, start); got != want {
+			if got := f.Format(start); got != want {
 				t.Errorf("Format = %q, want %q", got, want)
 			}
-			if got := joinPartValues(mustDateFormatToParts(t, f, start)); got != want {
+			if got := joinPartValues(f.FormatToParts(start)); got != want {
 				t.Errorf("parts = %q, want %q", got, want)
 			}
 			for _, delta := range []time.Duration{time.Hour, 25 * time.Hour} {
 				end := start.Add(delta)
-				parts := mustDateFormatRangeToParts(t, f, start, end)
+				parts := f.FormatRangeToParts(start, end)
 				var joined strings.Builder
 				periods := 0
 				for _, part := range parts {
@@ -288,7 +287,7 @@ func TestBasicHourCyclePreservesFlexibleDayPeriod(t *testing.T) {
 				if periods == 0 {
 					t.Errorf("range %v omitted flexible dayPeriod: %v", delta, parts)
 				}
-				if got := mustDateFormatRange(t, f, start, end); got != joined.String() {
+				if got := f.FormatRange(start, end); got != joined.String() {
 					t.Errorf("range text = %q, parts = %q", got, joined.String())
 				}
 			}
@@ -301,28 +300,28 @@ func TestLocaleHour12Preference(t *testing.T) {
 	for _, tc := range []struct {
 		locale string
 		hour12 bool
-		cycle  string
+		cycle  HourCycle
 	}{
-		{"fr-CA", true, "h12"}, {"fr-CA", false, "h23"}, {"ja", true, "h11"}, {"ja-JP", true, "h11"}, {"en-US", true, "h12"},
-		{"ja", false, "h23"}, {"en-US", false, "h23"}, {"fr-FR", false, "h23"},
+		{"fr-CA", true, H12HourCycle}, {"fr-CA", false, H23HourCycle}, {"ja", true, H11HourCycle}, {"ja-JP", true, H11HourCycle}, {"en-US", true, H12HourCycle},
+		{"ja", false, H23HourCycle}, {"en-US", false, H23HourCycle}, {"fr-FR", false, H23HourCycle},
 	} {
 		for _, style := range []bool{false, true} {
 			for _, extension := range []string{"", "-u-hc-h11", "-u-hc-h12", "-u-hc-h23", "-u-hc-h24"} {
 				t.Run(fmt.Sprintf("%s/%t/%t/%s", tc.locale, tc.hour12, style, extension), func(t *testing.T) {
 					t.Parallel()
-					opts := Options{TimeZone: new("UTC"), Hour12: new(tc.hour12), HourCycle: new("h24")}
+					opts := Options{TimeZone: "UTC", Hour12: new(tc.hour12), HourCycle: H24HourCycle}
 					if style {
-						opts.TimeStyle = new("short")
+						opts.TimeStyle = ShortStyle
 					} else {
-						opts.Hour = new("numeric")
-						opts.Minute = new("2-digit")
+						opts.Hour = NumericFieldStyle
+						opts.Minute = TwoDigitFieldStyle
 					}
-					f, err := New(intltest.LocaleList(t, tc.locale+extension), opts)
+					f, err := New(tc.locale+extension, opts)
 					if err != nil {
 						t.Fatal(err)
 					}
 					r := f.ResolvedOptions()
-					if r.HourCycle == nil || string(*r.HourCycle) != tc.cycle || r.Hour12 == nil || *r.Hour12 != tc.hour12 {
+					if r.HourCycle != tc.cycle || r.Hour12 == nil || *r.Hour12 != tc.hour12 {
 						t.Errorf("resolved = %#v, want %s/%t", r, tc.cycle, tc.hour12)
 					}
 					if strings.Contains(r.Locale.String(), "hc-") {
@@ -332,8 +331,8 @@ func TestLocaleHour12Preference(t *testing.T) {
 						t.Errorf("maximization leaked into locale: %s", r.Locale)
 					}
 					midnight := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-					assertHourCycle(t, f, tc.cycle, midnight)
-					assertCycleRange(t, f, tc.cycle, midnight, midnight.Add(3*time.Hour))
+					assertHourCycle(t, f, string(tc.cycle), midnight)
+					assertCycleRange(t, f, string(tc.cycle), midnight, midnight.Add(3*time.Hour))
 				})
 			}
 		}
@@ -352,10 +351,7 @@ func assertHourCycle(t *testing.T, f *DateTimeFormat, cycle string, instant time
 	if cycle == "h24" && want == 0 {
 		want = 24
 	}
-	parts, err := f.FormatToParts(instant)
-	if err != nil {
-		t.Fatal(err)
-	}
+	parts := f.FormatToParts(instant)
 	var joined string
 	var hours, periods int
 	for _, p := range parts {
@@ -368,8 +364,8 @@ func assertHourCycle(t *testing.T, f *DateTimeFormat, cycle string, instant time
 			if got, err := strconv.Atoi(p.Value); err != nil || got != want {
 				t.Errorf("hour = %q, want %d (%s)", p.Value, want, cycle)
 			}
-			if width := f.ResolvedOptions().Hour; width != nil && ((*width == TwoDigitFieldStyle) != (len(p.Value) == 2)) && want < 10 {
-				t.Errorf("hour width %q disagrees with %s", p.Value, *width)
+			if width := f.ResolvedOptions().Hour; width != "" && ((width == TwoDigitFieldStyle) != (len(p.Value) == 2)) && want < 10 {
+				t.Errorf("hour width %q disagrees with %s", p.Value, width)
 			}
 		}
 	}
@@ -379,8 +375,8 @@ func assertHourCycle(t *testing.T, f *DateTimeFormat, cycle string, instant time
 	if want12 := cycle == "h11" || cycle == "h12"; (periods > 0) != want12 {
 		t.Errorf("day periods = %d for %s: %v", periods, cycle, parts)
 	}
-	if text, err := f.Format(instant); err != nil || text != joined {
-		t.Errorf("text %q, %v differs from parts %q", text, err, joined)
+	if text := f.Format(instant); text != joined {
+		t.Errorf("text %q differs from parts %q", text, joined)
 	}
 }
 
@@ -390,15 +386,15 @@ func TestLanguageRegionDefaultHourCycle(t *testing.T) {
 		name, tag, cycle, resolved string
 		options                    Options
 	}{
-		{"French components", "fr-CA", "h23", `{"locale":"fr-CA","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h23","hour12":false,"hour":"2-digit"}`, Options{Hour: new("numeric")}},
-		{"English components", "en-CA", "h12", `{"locale":"en-CA","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h12","hour12":true,"hour":"numeric"}`, Options{Hour: new("numeric")}},
-		{"French style", "fr-CA", "h23", `{"locale":"fr-CA","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h23","hour12":false,"timeStyle":"short"}`, Options{TimeStyle: new("short")}},
+		{"French components", "fr-CA", "h23", `{"locale":"fr-CA","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h23","hour12":false,"hour":"2-digit"}`, Options{Hour: NumericFieldStyle}},
+		{"English components", "en-CA", "h12", `{"locale":"en-CA","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h12","hour12":true,"hour":"numeric"}`, Options{Hour: NumericFieldStyle}},
+		{"French style", "fr-CA", "h23", `{"locale":"fr-CA","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h23","hour12":false,"timeStyle":"short"}`, Options{TimeStyle: ShortStyle}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			opts := tc.options
-			opts.TimeZone = new("UTC")
-			f, err := New(intltest.LocaleList(t, tc.tag), opts)
+			opts.TimeZone = "UTC"
+			f, err := New(tc.tag, opts)
 			if err != nil {
 				t.Fatal(err)
 			}

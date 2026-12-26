@@ -3,16 +3,12 @@ package displaynames_test
 import (
 	"fmt"
 
-	gointl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/displaynames"
-	"github.com/agentable/go-intl/locale"
 )
 
 // Example demonstrates Intl.DisplayNames.prototype.of from ECMA-402.
 func Example() {
-	names, err := displaynames.New(mustLocaleList("en-US"), displaynames.Options{
-		Type: gointl.String(displaynames.Language),
-	})
+	names, err := displaynames.New("en-US", displaynames.Language, displaynames.Options{})
 	if err != nil {
 		panic(err)
 	}
@@ -29,9 +25,8 @@ func Example() {
 
 // Example_options demonstrates Intl.DisplayNames constructor options from ECMA-402.
 func Example_options() {
-	names, err := displaynames.New(mustLocaleList("en-US"), displaynames.Options{
-		Type:  gointl.String(displaynames.Region),
-		Style: gointl.String(displaynames.ShortStyle),
+	names, err := displaynames.New("en-US", displaynames.Region, displaynames.Options{
+		Style: displaynames.ShortStyle,
 	})
 	if err != nil {
 		panic(err)
@@ -49,9 +44,8 @@ func Example_options() {
 
 // ExampleDisplayNames_Of demonstrates Intl.DisplayNames.prototype.of from ECMA-402.
 func ExampleDisplayNames_Of() {
-	names, err := displaynames.New(mustLocaleList("en-US"), displaynames.Options{
-		Type:     gointl.String(displaynames.Language),
-		Fallback: gointl.String(displaynames.NoneFallback),
+	names, err := displaynames.New("en-US", displaynames.Language, displaynames.Options{
+		Fallback: displaynames.NoneFallback,
 	})
 	if err != nil {
 		panic(err)
@@ -65,12 +59,4 @@ func ExampleDisplayNames_Of() {
 
 	// Output:
 	//  false
-}
-
-func mustLocaleList(tags ...string) locale.List {
-	locales, err := locale.ParseList(tags...)
-	if err != nil {
-		panic(err)
-	}
-	return locales
 }

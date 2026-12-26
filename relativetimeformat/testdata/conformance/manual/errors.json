@@ -8,11 +8,11 @@
     "errorCode": "invalid_value"
   },
   {
-    "id": "relativetimeformat-manual-empty-numbering-system",
+    "id": "relativetimeformat-manual-invalid-numbering-system",
     "source": "manual:relativetimeformat-basic",
     "locale": "en-US",
     "options": {
-      "numberingSystem": ""
+      "numberingSystem": "bad!"
     },
     "input": {"value": 1, "unit": "day"},
     "errorCode": "invalid_option"

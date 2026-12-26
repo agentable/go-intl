@@ -1,17 +1,11 @@
 package listformat
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/agentable/go-intl/internal/intltest"
-	"github.com/agentable/go-intl/locale"
-)
-
-// TestFormatEqualsConcatOfParts compares both projections across list lengths.
 func TestFormatEqualsConcatOfParts(t *testing.T) {
 	t.Parallel()
 
-	f, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	f, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,6 +25,9 @@ func TestFormatEqualsConcatOfParts(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("Format(%v) = %q, concat(FormatToParts) = %q", list, got, want)
+		}
+		if app := string(f.AppendFormat(nil, list)); app != got {
+			t.Errorf("AppendFormat(%v) = %q, want %q", list, app, got)
 		}
 	}
 }

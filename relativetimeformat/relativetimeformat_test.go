@@ -7,21 +7,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/decimal"
+	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
-
-	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
-	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/locale"
-	"github.com/agentable/go-intl/numberformat"
 	"github.com/agentable/go-intl/pluralrules"
 )
 
 func TestRelativeTimeFormatResolvedOptionsDefaults(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
@@ -44,14 +42,14 @@ func TestRelativeTimeFormatResolvedOptionsDefaults(t *testing.T) {
 func TestRelativeTimeFormatUnsupportedLocaleFallsBackToDefaultData(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "ban")}, Options{})
+	format, err := New("ban", Options{})
 	if err != nil {
 		t.Fatalf("New(ban) error = %v", err)
 	}
 	if got := format.ResolvedOptions().Locale.String(); got == "ban" {
 		t.Fatalf("ResolvedOptions().Locale = %q, want supported fallback", got)
 	}
-	if got, err := format.Format(Int(int64(1)), Day); err != nil {
+	if got, err := format.Format(1, Day); err != nil {
 		t.Fatalf("Format(1, Day) error = %v", err)
 	} else if got == "" {
 		t.Fatal("Format(1, Day) returned empty fallback output")
@@ -61,12 +59,12 @@ func TestRelativeTimeFormatUnsupportedLocaleFallsBackToDefaultData(t *testing.T)
 func TestRelativeTimeFormatFormatValuePastSecond(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 
-	got, err := format.Format(Int(int64(-1)), Second)
+	got, err := format.Format(-1, Second)
 	if err != nil {
 		t.Fatalf("Format(-1, Second) error = %v", err)
 	}
@@ -120,12 +118,12 @@ func TestSingularUnitAliases(t *testing.T) {
 func TestRelativeTimeFormatFormatFloatValueFutureDay(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 
-	got, err := format.Format(Float(1.5), Day)
+	got, err := format.Format(1.5, Day)
 	if err != nil {
 		t.Fatalf("Format(1.5, Day) error = %v", err)
 	}
@@ -137,7 +135,7 @@ func TestRelativeTimeFormatFormatFloatValueFutureDay(t *testing.T) {
 func TestRelativeTimeFormatFloatInputUsesNumberValue(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,38 +151,21 @@ func TestRelativeTimeFormatFloatInputUsesNumberValue(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := format.Format(Float(tc.input), Day)
+			got, err := format.Format(tc.input, Day)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != tc.want {
-				t.Errorf("Format(Float(%v), Day) = %q, want %q", tc.input, got, tc.want)
+				t.Errorf("Format(%v, Day) = %q, want %q", tc.input, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestRelativeTimeFormatFormatValuePastMinute(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	got, err := format.Format(Float(-2), Minute)
-	if err != nil {
-		t.Fatalf("Format(-2, Minute) error = %v", err)
-	}
-	if got != "2 minutes ago" {
-		t.Fatalf("Format(-2, Minute) = %q, want %q", got, "2 minutes ago")
 	}
 }
 
 func TestRelativeTimeFormatNumberingSystemOptionLocalizesDigits(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{NumberingSystem: stringPtr("arab")})
+	format, err := New("en-US", Options{NumberingSystem: "arab"})
 	if err != nil {
 		t.Fatalf("New(en-US, numberingSystem=arab) error = %v", err)
 	}
@@ -192,41 +173,12 @@ func TestRelativeTimeFormatNumberingSystemOptionLocalizesDigits(t *testing.T) {
 		t.Fatalf("ResolvedOptions().NumberingSystem = %q, want arab", got)
 	}
 
-	got, err := format.Format(Int(int64(2)), Week)
+	got, err := format.Format(2, Week)
 	if err != nil {
 		t.Fatalf("Format(2, Week) error = %v", err)
 	}
 	if got != "in ٢ weeks" {
 		t.Fatalf("Format(2, Week) = %q, want Arabic-Indic digit", got)
-	}
-}
-
-func TestCompileFieldsFallsBackToLongStyle(t *testing.T) {
-	t.Parallel()
-
-	raw := cldrrelativetime.RelativeTimeFields{}
-	for _, unit := range units {
-		raw[string(unit)] = map[string]cldrrelativetime.RelativeTimeField{
-			string(LongStyle): {Future: map[string]string{"one": "in {0} day", "other": "in {0} days"}, Past: map[string]string{"one": "{0} day ago", "other": "{0} days ago"}},
-		}
-	}
-	fields, err := compileFields(raw, ShortStyle)
-	if err != nil {
-		t.Fatalf("compile relative time fields: %v", err)
-	}
-	_, dayIdx, ok := singularUnit(Day)
-	if !ok {
-		t.Fatal("singularUnit(Day) failed")
-	}
-	field := fields[dayIdx]
-	if field.future[pluralrules.One] == nil {
-		t.Fatal("compileFields(short) omitted day field with long fallback data")
-	}
-	parts := patternParts(field.future[pluralrules.One], Day, []numberformat.Part{
-		{Type: numberformat.PartInteger, Value: "1"},
-	})
-	if got := partsText(parts); got != "in 1 day" {
-		t.Fatalf("compiled long fallback pattern = %q, want in 1 day", got)
 	}
 }
 
@@ -242,8 +194,8 @@ func TestCompilePatternSetFallsBackToOther(t *testing.T) {
 	if len(patterns[pluralrules.One]) == 0 {
 		t.Fatal("compilePatternSet left missing one category empty; want constructor-time other fallback")
 	}
-	parts := patternParts(patterns[pluralrules.One], Day, []numberformat.Part{
-		{Type: numberformat.PartInteger, Value: "1"},
+	parts := patternParts(patterns[pluralrules.One], Day, []ecma402nf.Part{
+		{Type: "integer", Value: "1"},
 	})
 	if got := partsText(parts); got != "in 1 days" {
 		t.Fatalf("fallback pattern text = %q, want in 1 days", got)
@@ -253,29 +205,20 @@ func TestCompilePatternSetFallsBackToOther(t *testing.T) {
 func TestRelativeTimeFormatNumericAutoLiteral(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAuto)})
+	format, err := New("en-US", Options{Numeric: NumericAuto})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 
-	got, err := format.Format(Int(int64(-1)), Day)
+	got, err := format.Format(-1, Day)
 	if err != nil {
 		t.Fatalf("Format(-1, Day) error = %v", err)
 	}
 	if got != "yesterday" {
 		t.Fatalf("Format(-1, Day) = %q, want %q", got, "yesterday")
 	}
-}
 
-func TestRelativeTimeFormatNumericAutoLiteralToParts(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAuto)})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	parts, err := format.FormatToParts(Int(int64(-1)), Day)
+	parts, err := format.FormatToParts(-1, Day)
 	if err != nil {
 		t.Fatalf("FormatToParts(-1, Day) error = %v", err)
 	}
@@ -287,12 +230,12 @@ func TestRelativeTimeFormatNumericAutoLiteralToParts(t *testing.T) {
 func TestRelativeTimeFormatNumericAutoNegativeZeroLiteral(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAuto)})
+	format, err := New("en-US", Options{Numeric: NumericAuto})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 
-	value := Float(math.Copysign(0, -1))
+	value := math.Copysign(0, -1)
 	got, err := format.Format(value, Day)
 	if err != nil {
 		t.Fatalf("Format(-0, Day) error = %v", err)
@@ -310,53 +253,15 @@ func TestRelativeTimeFormatNumericAutoNegativeZeroLiteral(t *testing.T) {
 	}
 }
 
-func TestRelativeTimeFormatPluralUnitAliases(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	tests := []struct {
-		name  string
-		value int
-		unit  Unit
-		want  string
-	}{
-		{name: "seconds", value: -2, unit: Second, want: "2 seconds ago"},
-		{name: "minutes", value: 2, unit: Minute, want: "in 2 minutes"},
-		{name: "hours", value: -2, unit: Hour, want: "2 hours ago"},
-		{name: "days", value: 2, unit: Day, want: "in 2 days"},
-		{name: "weeks", value: -2, unit: Week, want: "2 weeks ago"},
-		{name: "months", value: 2, unit: Month, want: "in 2 months"},
-		{name: "quarters", value: 1, unit: Quarter, want: "in 1 quarter"},
-		{name: "years", value: -2, unit: Year, want: "2 years ago"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := format.Format(Int(int64(tc.value)), tc.unit)
-			if err != nil {
-				t.Fatalf("Format(%d, %s) error = %v", tc.value, tc.unit, err)
-			}
-			if got != tc.want {
-				t.Fatalf("Format(%d, %s) = %q, want %q", tc.value, tc.unit, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestRelativeTimeFormatFormatValueToParts(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
 
-	got, err := format.FormatToParts(Int(int64(-1)), Second)
+	got, err := format.FormatToParts(-1, Second)
 	if err != nil {
 		t.Fatalf("FormatToParts(-1, Second) error = %v", err)
 	}
@@ -367,74 +272,12 @@ func TestRelativeTimeFormatFormatValueToParts(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("FormatToParts(-1, Second) = %#v, want %#v", got, want)
 	}
-}
 
-func TestRelativeTimeFormatFormatValue(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	got, err := format.Format(Uint(uint64(2)), Week)
-	if err != nil {
-		t.Fatalf("Format(2, Week) error = %v", err)
-	}
-	if got != "in 2 weeks" {
-		t.Fatalf("Format(2, Week) = %q, want %q", got, "in 2 weeks")
-	}
-
-	got, err = format.Format(Uint(^uint64(0)), Year)
-	if err != nil {
-		t.Fatalf("Format(max, Year) error = %v", err)
-	}
-	if got != "in 18,446,744,073,709,552,000 years" {
-		t.Fatalf("Format(max, Year) = %q, want ECMAScript Number rounding", got)
-	}
-}
-
-func TestRelativeTimeFormatFormatUnsignedToParts(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	parts, err := format.FormatToParts(Uint(uint64(2)), Week)
-	if err != nil {
-		t.Fatalf("FormatToParts(2, Week) error = %v", err)
-	}
-	if got := partsText(parts); got != "in 2 weeks" {
-		t.Fatalf("FormatToParts(2, Week) text = %q, want %q", got, "in 2 weeks")
-	}
-	if len(parts) != 3 || parts[1].Type != PartInteger || parts[1].Unit != Week {
-		t.Fatalf("FormatToParts(2, Week) = %#v, want integer part tagged with singular week", parts)
-	}
-
-	maxParts, err := format.FormatToParts(Uint(^uint64(0)), Year)
-	if err != nil {
-		t.Fatalf("FormatToParts(max, Year) error = %v", err)
-	}
-	if got := partsText(maxParts); got != "in 18,446,744,073,709,552,000 years" {
-		t.Fatalf("FormatToParts(max, Year) text = %q, want ECMAScript Number rounding", got)
-	}
-}
-
-func TestRelativeTimeFormatFormatFloatValueToParts(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	got, err := format.FormatToParts(Float(1.5), Day)
+	got, err = format.FormatToParts(1.5, Day)
 	if err != nil {
 		t.Fatalf("FormatToParts(1.5, Day) error = %v", err)
 	}
-	want := []Part{
+	want = []Part{
 		{Type: PartLiteral, Value: "in "},
 		{Type: PartInteger, Value: "1", Unit: Day},
 		{Type: PartDecimal, Value: ".", Unit: Day},
@@ -446,110 +289,39 @@ func TestRelativeTimeFormatFormatFloatValueToParts(t *testing.T) {
 	}
 }
 
-func TestRelativeTimeFormatFormatValueToPartsNegativeZero(t *testing.T) {
+func TestRelativeTimeFormatFormatEqualsAppendAndParts(t *testing.T) {
 	t.Parallel()
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{Numeric: NumericAuto})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
-
-	parts, err := format.FormatToParts(Float(math.Copysign(0, -1)), Day)
-	if err != nil {
-		t.Fatalf("FormatToParts(-0, Day) error = %v", err)
-	}
-	if got := partsText(parts); got != "0 days ago" {
-		t.Fatalf("FormatToParts(-0, Day) text = %q, want %q", got, "0 days ago")
-	}
-	if len(parts) < 1 || parts[0].Type != PartInteger || parts[0].Unit != Day {
-		t.Fatalf("FormatToParts(-0, Day) = %#v, want integer part tagged with singular day", parts)
-	}
-}
-
-func TestRelativeTimeFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
-	t.Parallel()
-
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{Numeric: stringPtr(NumericAuto)})
-	if err != nil {
-		t.Fatalf("New(en-US) error = %v", err)
-	}
-
-	tests := []struct {
-		name   string
-		format func() (string, error)
-		parts  func() ([]Part, error)
+	for _, tc := range []struct {
+		value float64
+		unit  Unit
 	}{
-		{
-			name: "int singular past",
-			format: func() (string, error) {
-				return format.Format(Int(int64(-1)), Second)
-			},
-			parts: func() ([]Part, error) {
-				return format.FormatToParts(Int(int64(-1)), Second)
-			},
-		},
-		{
-			name: "int64 auto literal",
-			format: func() (string, error) {
-				return format.Format(Int(-1), Day)
-			},
-			parts: func() ([]Part, error) {
-				return format.FormatToParts(Int(-1), Day)
-			},
-		},
-		{
-			name: "uint plural future",
-			format: func() (string, error) {
-				return format.Format(Uint(uint64(2)), Week)
-			},
-			parts: func() ([]Part, error) {
-				return format.FormatToParts(Uint(uint64(2)), Week)
-			},
-		},
-		{
-			name: "uint64 max",
-			format: func() (string, error) {
-				return format.Format(Uint(^uint64(0)), Year)
-			},
-			parts: func() ([]Part, error) {
-				return format.FormatToParts(Uint(^uint64(0)), Year)
-			},
-		},
-		{
-			name: "float fraction future",
-			format: func() (string, error) {
-				return format.Format(Float(1.5), Day)
-			},
-			parts: func() ([]Part, error) {
-				return format.FormatToParts(Float(1.5), Day)
-			},
-		},
-		{
-			name: "negative zero",
-			format: func() (string, error) {
-				return format.Format(Float(math.Copysign(0, -1)), Day)
-			},
-			parts: func() ([]Part, error) {
-				return format.FormatToParts(Float(math.Copysign(0, -1)), Day)
-			},
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := tc.format()
-			if err != nil {
-				t.Fatalf("format error = %v", err)
-			}
-			parts, err := tc.parts()
-			if err != nil {
-				t.Fatalf("parts error = %v", err)
-			}
-			if text := partsText(parts); text != got {
-				t.Fatalf("joined parts = %q, want format output %q; parts=%#v", text, got, parts)
-			}
-		})
+		{-1, Second},
+		{-1, Day},
+		{2, Week},
+		{float64(uint64(math.MaxUint64)), Year},
+		{1.5, Day},
+		{math.Copysign(0, -1), Day},
+	} {
+		got, err := format.Format(tc.value, tc.unit)
+		if err != nil {
+			t.Fatalf("Format(%v, %s) error = %v", tc.value, tc.unit, err)
+		}
+		app, err := format.AppendFormat(nil, tc.value, tc.unit)
+		if err != nil || string(app) != got {
+			t.Fatalf("AppendFormat(%v, %s) = %q, %v; want %q", tc.value, tc.unit, app, err, got)
+		}
+		parts, err := format.FormatToParts(tc.value, tc.unit)
+		if err != nil {
+			t.Fatalf("FormatToParts(%v, %s) error = %v", tc.value, tc.unit, err)
+		}
+		if text := partsText(parts); text != got {
+			t.Fatalf("joined parts = %q, want %q", text, got)
+		}
 	}
 }
 
@@ -565,7 +337,7 @@ func TestSupportedLocalesOf(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "fr-FR"), intltest.Locale(t, "en-US"), intltest.Locale(t, "zh-Hans-CN")}
-	got, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(LookupLocaleMatcher)})
+	got, err := SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
@@ -584,58 +356,30 @@ func TestRelativeTimeFormatErrors(t *testing.T) {
 	}{
 		{
 			name:         "style",
-			options:      Options{Style: stringPtr("bad")},
+			options:      Options{Style: Style("bad")},
 			wantName:     "style",
 			wantValue:    "bad",
-			wantExpected: `one of "long", "short", "narrow"`,
-		},
-		{
-			name:         "style empty",
-			options:      Options{Style: stringPtr("")},
-			wantName:     "style",
-			wantValue:    "",
 			wantExpected: `one of "long", "short", "narrow"`,
 		},
 		{
 			name:         "locale matcher",
-			options:      Options{LocaleMatcher: stringPtr("bad")},
+			options:      Options{LocaleMatcher: intl.LocaleMatcher("bad")},
 			wantName:     "localeMatcher",
 			wantValue:    "bad",
-			wantExpected: `one of "lookup", "best fit"`,
-		},
-		{
-			name:         "locale matcher empty",
-			options:      Options{LocaleMatcher: stringPtr("")},
-			wantName:     "localeMatcher",
-			wantValue:    "",
 			wantExpected: `one of "lookup", "best fit"`,
 		},
 		{
 			name:         "numeric",
-			options:      Options{Numeric: stringPtr("bad")},
+			options:      Options{Numeric: Numeric("bad")},
 			wantName:     "numeric",
 			wantValue:    "bad",
 			wantExpected: `one of "always", "auto"`,
 		},
 		{
-			name:         "numeric empty",
-			options:      Options{Numeric: stringPtr("")},
-			wantName:     "numeric",
-			wantValue:    "",
-			wantExpected: `one of "always", "auto"`,
-		},
-		{
 			name:         "numbering system",
-			options:      Options{NumberingSystem: stringPtr("bad!")},
+			options:      Options{NumberingSystem: "bad!"},
 			wantName:     "numberingSystem",
 			wantValue:    "bad!",
-			wantExpected: "a Unicode locale extension type",
-		},
-		{
-			name:         "numbering system empty",
-			options:      Options{NumberingSystem: stringPtr("")},
-			wantName:     "numberingSystem",
-			wantValue:    "",
 			wantExpected: "a Unicode locale extension type",
 		},
 	}
@@ -643,63 +387,43 @@ func TestRelativeTimeFormatErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{intltest.Locale(t, "en-US")}, tc.options)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New(%s) error = %v, want intlerr.ErrInvalidOption", tc.name, err)
+			_, err := New("en-US", tc.options)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New(%s) error = %v, want intl.ErrInvalidOption", tc.name, err)
 			}
-			testcontract.AssertOptionError(t, err, "relativetimeformat", intlerr.InvalidOption, tc.wantName, tc.wantValue, "en-US")
+			testcontract.AssertOptionError(t, err, "relativetimeformat", intl.InvalidOption, tc.wantName, tc.wantValue, "en-US")
 			testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 		})
 	}
 
-	format, err := New(locale.List{intltest.Locale(t, "en-US")}, Options{})
+	format, err := New("en-US", Options{})
 	if err != nil {
 		t.Fatalf("New(en-US) error = %v", err)
 	}
-	if _, err := format.Format(Int(int64(1)), Unit("bad")); !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("Format(invalid unit) error = %v, want intlerr.ErrInvalidValue", err)
+	if _, err := format.Format(1, Unit("bad")); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("Format(invalid unit) error = %v, want intl.ErrInvalidValue", err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "relativetimeformat", "unit", "bad", format.ResolvedOptions().Locale.String())
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "relativetimeformat", "unit", "bad", format.ResolvedOptions().Locale.String())
 		testcontract.AssertErrorExpected(t, err, `one of "second", "minute", "hour", "day", "week", "month", "quarter", "year", or their plural forms`)
 	}
-	if _, err := format.FormatToParts(Int(math.MinInt64), Day); err != nil {
-		t.Fatalf("FormatToParts(MinInt64, Day) error = %v", err)
-	}
-	if got, err := format.Format(Int(math.MinInt64), Day); err != nil {
-		t.Fatalf("Format(MinInt64, Day) error = %v", err)
-	} else if got != "9,223,372,036,854,776,000 days ago" {
-		t.Fatalf("Format(MinInt64, Day) = %q, want ECMAScript Number rounding", got)
-	}
-	if _, err := format.Format(Uint(1), Unit("bad")); !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("Format(invalid unit) error = %v, want intlerr.ErrInvalidValue", err)
-	}
-	if _, err := format.FormatToParts(Uint(1), Unit("bad")); !errors.Is(err, intlerr.ErrInvalidValue) {
-		t.Fatalf("FormatToParts(invalid unit) error = %v, want intlerr.ErrInvalidValue", err)
-	}
-	// Non-finite numbers take precedence over an invalid unit in both projections.
-	if _, err := format.FormatToParts(Float(math.Inf(1)), "bad"); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("FormatToParts(+Inf) error = %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", err)
+	if _, err := format.FormatToParts(math.Inf(1), "bad"); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+		t.Fatalf("FormatToParts(+Inf) error = %v, want intl.ErrInvalidValue and ErrInvalidDecimal", err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "relativetimeformat", "value", "+Inf", format.ResolvedOptions().Locale.String())
-		testcontract.AssertErrorExpected(t, err, "a finite numeric value")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "relativetimeformat", "value", "+Inf", format.ResolvedOptions().Locale.String())
+		testcontract.AssertErrorExpected(t, err, "a finite number")
 	}
-	if _, err := format.Format(Float(math.NaN()), "bad"); !errors.Is(err, intlerr.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
-		t.Fatalf("Format(NaN) error = %v, want intlerr.ErrInvalidValue and ErrInvalidDecimal", err)
+	if _, err := format.Format(math.NaN(), "bad"); !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, decimal.ErrInvalidDecimal) {
+		t.Fatalf("Format(NaN) error = %v, want intl.ErrInvalidValue and ErrInvalidDecimal", err)
 	} else {
-		testcontract.AssertIntlError(t, err, intlerr.InvalidValue, "relativetimeformat", "value", "NaN", format.ResolvedOptions().Locale.String())
-		testcontract.AssertErrorExpected(t, err, "a finite numeric value")
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "relativetimeformat", "value", "NaN", format.ResolvedOptions().Locale.String())
+		testcontract.AssertErrorExpected(t, err, "a finite number")
 	}
-	for _, matcher := range []string{"bad", ""} {
-		t.Run(matcher, func(t *testing.T) {
-			t.Parallel()
-			_, err := SupportedLocalesOf(nil, Options{LocaleMatcher: stringPtr(matcher)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intlerr.ErrInvalidOption", err)
-			}
-			testcontract.AssertOptionError(t, err, "relativetimeformat", intlerr.InvalidOption, "localeMatcher", matcher, "en")
-			testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
-		})
+	_, err = SupportedLocalesOf(nil, intl.LocaleMatcher("bad"))
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intl.ErrInvalidOption", err)
 	}
+	testcontract.AssertOptionError(t, err, "relativetimeformat", intl.InvalidOption, "localeMatcher", "bad", "en")
+	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }
 
 func TestRelativeTimeFormatConstructorOptionOrder(t *testing.T) {
@@ -709,18 +433,18 @@ func TestRelativeTimeFormatConstructorOptionOrder(t *testing.T) {
 		opts          Options
 		option, value string
 	}{
-		{"matcher before numbering", Options{LocaleMatcher: new("bad"), NumberingSystem: new("bad!"), Style: new("bad")}, "localeMatcher", "bad"},
-		{"numbering before style", Options{NumberingSystem: new("bad!"), Style: new("bad")}, "numberingSystem", "bad!"},
-		{"numbering before numeric", Options{NumberingSystem: new("bad!"), Numeric: new("bad")}, "numberingSystem", "bad!"},
-		{"style before numeric", Options{Style: new("bad"), Numeric: new("bad")}, "style", "bad"},
+		{"matcher before numbering", Options{LocaleMatcher: intl.LocaleMatcher("bad"), NumberingSystem: "bad!", Style: Style("bad")}, "localeMatcher", "bad"},
+		{"numbering before style", Options{NumberingSystem: "bad!", Style: Style("bad")}, "numberingSystem", "bad!"},
+		{"numbering before numeric", Options{NumberingSystem: "bad!", Numeric: Numeric("bad")}, "numberingSystem", "bad!"},
+		{"style before numeric", Options{Style: Style("bad"), Numeric: Numeric("bad")}, "style", "bad"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := New(locale.List{intltest.Locale(t, "en")}, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
+			_, err := New("en", tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
 				t.Fatalf("error = %v, want ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "relativetimeformat", intlerr.InvalidOption, tc.option, tc.value, "en")
+			testcontract.AssertOptionError(t, err, "relativetimeformat", intl.InvalidOption, tc.option, tc.value, "en")
 		})
 	}
 }

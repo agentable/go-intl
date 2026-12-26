@@ -5,8 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/agentable/go-intl/internal/intlerr"
-
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/locale"
@@ -15,11 +14,11 @@ import (
 func TestPluralRulesMinimumFractionDigitsAffectsSelection(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{MinimumFractionDigits: new(2)})
+	rules, err := New("en", Options{MinimumFractionDigits: new(2)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rules.Select(Int(int64(1))); got != Other {
+	if got := rules.SelectInt(1); got != Other {
 		t.Fatalf("SelectInt(1) = %s, want other", got)
 	}
 }
@@ -27,18 +26,17 @@ func TestPluralRulesMinimumFractionDigitsAffectsSelection(t *testing.T) {
 func TestPluralRulesMinimumSignificantDigitsDefaultsMaximum(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{MinimumSignificantDigits: new(2)})
+	rules, err := New("en", Options{MinimumSignificantDigits: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rules.Select(Int(int64(1))); got != Other {
+	if got := rules.SelectInt(1); got != Other {
 		t.Fatalf("SelectInt(1) = %s, want %s when minimumSignificantDigits formats 1 as 1.0", got, Other)
 	}
 
 	resolved := rules.ResolvedOptions()
-	if resolved.MinimumSignificantDigits == nil || resolved.MaximumSignificantDigits == nil ||
-		*resolved.MinimumSignificantDigits != 2 || *resolved.MaximumSignificantDigits != 21 {
-		t.Fatalf("ResolvedOptions() significant digits = %v/%v, want 2/21", resolved.MinimumSignificantDigits, resolved.MaximumSignificantDigits)
+	if resolved.MinimumSignificantDigits != 2 || resolved.MaximumSignificantDigits != 21 {
+		t.Fatalf("ResolvedOptions() significant digits = %d/%d, want 2/21", resolved.MinimumSignificantDigits, resolved.MaximumSignificantDigits)
 	}
 }
 
@@ -53,22 +51,22 @@ func TestPluralRulesDigitOptionsAffectOperands(t *testing.T) {
 	}{
 		{name: "maximum fraction rounds to one", opts: Options{MaximumFractionDigits: new(0)}, in: 1.4, want: One},
 		{name: "maximum fraction rounds away from one", opts: Options{MaximumFractionDigits: new(0)}, in: 1.5, want: Other},
-		{name: "minimum integer digits keeps numeric value", opts: Options{MinimumIntegerDigits: new(2)}, in: 1, want: One},
-		{name: "significant digits share numberformat rounding", opts: Options{MinimumSignificantDigits: new(1), MaximumSignificantDigits: new(1)}, in: 1.5, want: Other},
-		{name: "rounding mode truncates toward one", opts: Options{MaximumFractionDigits: new(0), RoundingMode: stringPtr(TruncRoundingMode)}, in: 1.9, want: One},
-		{name: "rounding mode half trunc resolves tie toward one", opts: Options{MaximumFractionDigits: new(0), RoundingMode: stringPtr(HalfTruncRoundingMode)}, in: 1.5, want: One},
+		{name: "minimum integer digits keeps numeric value", opts: Options{MinimumIntegerDigits: 2}, in: 1, want: One},
+		{name: "significant digits share numberformat rounding", opts: Options{MinimumSignificantDigits: 1, MaximumSignificantDigits: 1}, in: 1.5, want: Other},
+		{name: "rounding mode truncates toward one", opts: Options{MaximumFractionDigits: new(0), RoundingMode: TruncRoundingMode}, in: 1.9, want: One},
+		{name: "rounding mode half trunc resolves tie toward one", opts: Options{MaximumFractionDigits: new(0), RoundingMode: HalfTruncRoundingMode}, in: 1.5, want: One},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			rules, err := New(locale.List{intltest.Locale(t, "en")}, tc.opts)
+			rules, err := New("en", tc.opts)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := rules.Select(Float(tc.in))
+			got := rules.SelectFloat(tc.in)
 			if got != tc.want {
-				t.Fatalf("SelectFloat64(%v) = %s, want %s", tc.in, got, tc.want)
+				t.Fatalf("SelectFloat(%v) = %s, want %s", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -84,8 +82,8 @@ func TestPluralRulesInvalidDigitOptions(t *testing.T) {
 		wantValue    string
 		wantExpected string
 	}{
-		{name: "minimum integer digits zero", opts: Options{MinimumIntegerDigits: new(0)}, wantName: "minimumIntegerDigits", wantValue: "0"},
-		{name: "minimum integer digits high", opts: Options{MinimumIntegerDigits: new(22)}, wantName: "minimumIntegerDigits", wantValue: "22"},
+		{name: "minimum integer digits negative", opts: Options{MinimumIntegerDigits: -1}, wantName: "minimumIntegerDigits", wantValue: "-1"},
+		{name: "minimum integer digits high", opts: Options{MinimumIntegerDigits: 22}, wantName: "minimumIntegerDigits", wantValue: "22"},
 		{name: "minimum fraction digits low", opts: Options{MinimumFractionDigits: new(-1)}, wantName: "minimumFractionDigits", wantValue: "-1"},
 		{name: "maximum fraction digits high", opts: Options{MaximumFractionDigits: new(101)}, wantName: "maximumFractionDigits", wantValue: "101"},
 		{
@@ -95,30 +93,23 @@ func TestPluralRulesInvalidDigitOptions(t *testing.T) {
 			wantValue:    "1",
 			wantExpected: "greater than or equal to minimumFractionDigits",
 		},
-		{name: "bad notation", opts: Options{Notation: stringPtr(Notation("bad"))}, wantName: "notation", wantValue: "bad"},
-		{name: "empty notation", opts: Options{Notation: stringPtr("")}, wantName: "notation", wantValue: ""},
-		{name: "bad compact display", opts: Options{CompactDisplay: stringPtr(CompactDisplay("bad"))}, wantName: "compactDisplay", wantValue: "bad"},
-		{name: "empty compact display", opts: Options{CompactDisplay: stringPtr("")}, wantName: "compactDisplay", wantValue: ""},
-		{name: "bad type", opts: Options{Type: stringPtr(Type("bad"))}, wantName: "type", wantValue: "bad"},
-		{name: "empty type", opts: Options{Type: stringPtr("")}, wantName: "type", wantValue: ""},
-		{name: "bad rounding mode", opts: Options{RoundingMode: stringPtr(RoundingMode("bankers"))}, wantName: "roundingMode", wantValue: "bankers"},
-		{name: "empty rounding mode", opts: Options{RoundingMode: stringPtr("")}, wantName: "roundingMode", wantValue: ""},
-		{name: "bad rounding priority", opts: Options{RoundingPriority: stringPtr(RoundingPriority("bad"))}, wantName: "roundingPriority", wantValue: "bad"},
-		{name: "empty rounding priority", opts: Options{RoundingPriority: stringPtr("")}, wantName: "roundingPriority", wantValue: ""},
-		{name: "bad trailing zero display", opts: Options{TrailingZeroDisplay: stringPtr(TrailingZeroDisplay("bad"))}, wantName: "trailingZeroDisplay", wantValue: "bad"},
-		{name: "empty trailing zero display", opts: Options{TrailingZeroDisplay: stringPtr("")}, wantName: "trailingZeroDisplay", wantValue: ""},
-		{name: "rounding increment zero", opts: Options{RoundingIncrement: new(0)}, wantName: "roundingIncrement", wantValue: "0"},
-		{name: "bad rounding increment", opts: Options{RoundingIncrement: new(3)}, wantName: "roundingIncrement", wantValue: "3"},
+		{name: "bad notation", opts: Options{Notation: Notation("bad")}, wantName: "notation", wantValue: "bad"},
+		{name: "bad compact display", opts: Options{CompactDisplay: CompactDisplay("bad")}, wantName: "compactDisplay", wantValue: "bad"},
+		{name: "bad type", opts: Options{Type: Type("bad")}, wantName: "type", wantValue: "bad"},
+		{name: "bad rounding mode", opts: Options{RoundingMode: RoundingMode("bankers")}, wantName: "roundingMode", wantValue: "bankers"},
+		{name: "bad rounding priority", opts: Options{RoundingPriority: RoundingPriority("bad")}, wantName: "roundingPriority", wantValue: "bad"},
+		{name: "bad trailing zero display", opts: Options{TrailingZeroDisplay: TrailingZeroDisplay("bad")}, wantName: "trailingZeroDisplay", wantValue: "bad"},
+		{name: "bad rounding increment", opts: Options{RoundingIncrement: 3}, wantName: "roundingIncrement", wantValue: "3"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New(locale.List{intltest.Locale(t, "en")}, tc.opts)
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("New() error = %v, want intlerr.ErrInvalidOption", err)
+			_, err := New("en", tc.opts)
+			if !errors.Is(err, intl.ErrInvalidOption) {
+				t.Fatalf("New() error = %v, want intl.ErrInvalidOption", err)
 			}
-			testcontract.AssertOptionError(t, err, "pluralrules", intlerr.InvalidOption, tc.wantName, tc.wantValue, "en")
+			testcontract.AssertOptionError(t, err, "pluralrules", intl.InvalidOption, tc.wantName, tc.wantValue, "en")
 			if tc.wantExpected != "" {
 				testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 			}
@@ -129,7 +120,7 @@ func TestPluralRulesInvalidDigitOptions(t *testing.T) {
 func TestPluralRulesResolvedOptions(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,8 +133,8 @@ func TestPluralRulesResolvedOptions(t *testing.T) {
 	if got.Notation != StandardNotation || got.RoundingIncrement != 1 || got.RoundingMode != HalfExpandRoundingMode || got.RoundingPriority != AutoRoundingPriority || got.TrailingZeroDisplay != AutoTrailingZeroDisplay {
 		t.Fatalf("ResolvedOptions() rounding surface = %#v", got)
 	}
-	if got.CompactDisplay != nil {
-		t.Fatalf("ResolvedOptions().CompactDisplay = %v, want nil for standard notation", got.CompactDisplay)
+	if got.CompactDisplay != "" {
+		t.Fatalf("ResolvedOptions().CompactDisplay = %q, want empty for standard notation", got.CompactDisplay)
 	}
 	if !slices.Equal(got.PluralCategories, []Category{One, Other}) {
 		t.Fatalf("PluralCategories = %#v", got.PluralCategories)
@@ -176,7 +167,7 @@ func TestPluralRuleTypeString(t *testing.T) {
 func TestPluralRulesResolvedOptionsPluralCategoriesAreCallerOwned(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{})
+	rules, err := New("en", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,43 +186,34 @@ func TestPluralRulesResolvedOptionsPluralCategoriesAreCallerOwned(t *testing.T) 
 func TestPluralRulesResolvedOptionsOmitsCompactDisplayForStandardNotation(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{CompactDisplay: stringPtr(LongCompactDisplay)})
+	rules, err := New("en", Options{CompactDisplay: LongCompactDisplay})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rules.ResolvedOptions().CompactDisplay; got != nil {
-		t.Fatalf("ResolvedOptions().CompactDisplay = %v, want nil when notation is standard", got)
+	if got := rules.ResolvedOptions().CompactDisplay; got != "" {
+		t.Fatalf("ResolvedOptions().CompactDisplay = %q, want empty when notation is standard", got)
 	}
 }
 
 func TestPluralRulesResolvedOptionsSignificantDigits(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{
-		Notation:                 stringPtr(CompactNotation),
-		CompactDisplay:           stringPtr(LongCompactDisplay),
-		MinimumSignificantDigits: new(2), MaximumSignificantDigits: new(4),
-		RoundingMode:        stringPtr(HalfEvenRoundingMode),
-		RoundingPriority:    stringPtr(MorePrecisionRoundingPriority),
-		TrailingZeroDisplay: stringPtr(StripIfIntegerTrailingZeroDisplay),
+	rules, err := New("en", Options{
+		Notation:                 CompactNotation,
+		CompactDisplay:           LongCompactDisplay,
+		MinimumSignificantDigits: 2,
+		MaximumSignificantDigits: 4,
+		RoundingMode:             HalfEvenRoundingMode,
+		RoundingPriority:         MorePrecisionRoundingPriority,
+		TrailingZeroDisplay:      StripIfIntegerTrailingZeroDisplay,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := rules.ResolvedOptions()
-	if got.Notation != CompactNotation || got.CompactDisplay == nil || *got.CompactDisplay != LongCompactDisplay ||
-		got.MinimumSignificantDigits == nil || got.MaximumSignificantDigits == nil ||
-		*got.MinimumSignificantDigits != 2 || *got.MaximumSignificantDigits != 4 {
+	if got.Notation != CompactNotation || got.CompactDisplay != LongCompactDisplay ||
+		got.MinimumSignificantDigits != 2 || got.MaximumSignificantDigits != 4 {
 		t.Fatalf("ResolvedOptions() = %#v", got)
-	}
-	*got.CompactDisplay = ShortCompactDisplay
-	*got.MinimumSignificantDigits = 9
-	*got.MaximumSignificantDigits = 9
-	if second := rules.ResolvedOptions(); second.CompactDisplay == nil || *second.CompactDisplay != LongCompactDisplay {
-		t.Fatalf("ResolvedOptions().CompactDisplay after caller mutation = %v, want %q", second.CompactDisplay, LongCompactDisplay)
-	} else if second.MinimumSignificantDigits == nil || second.MaximumSignificantDigits == nil ||
-		*second.MinimumSignificantDigits != 2 || *second.MaximumSignificantDigits != 4 {
-		t.Fatalf("ResolvedOptions() significant digits after caller mutation = %v/%v, want 2/4", second.MinimumSignificantDigits, second.MaximumSignificantDigits)
 	}
 	if got.MinimumFractionDigits == nil || got.MaximumFractionDigits == nil ||
 		*got.MinimumFractionDigits != 0 || *got.MaximumFractionDigits != 3 {
@@ -245,9 +227,9 @@ func TestPluralRulesResolvedOptionsSignificantDigits(t *testing.T) {
 func TestPluralRulesResolvedOptionsRoundingPriorityProjectsAllResolvedDigitSlots(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "en")}, Options{
+	rules, err := New("en", Options{
 		MaximumFractionDigits: new(2),
-		RoundingPriority:      stringPtr(MorePrecisionRoundingPriority),
+		RoundingPriority:      MorePrecisionRoundingPriority,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -257,9 +239,8 @@ func TestPluralRulesResolvedOptionsRoundingPriorityProjectsAllResolvedDigitSlots
 		*got.MinimumFractionDigits != 0 || *got.MaximumFractionDigits != 2 {
 		t.Fatalf("ResolvedOptions() fraction digits = %v/%v, want 0/2", got.MinimumFractionDigits, got.MaximumFractionDigits)
 	}
-	if got.MinimumSignificantDigits == nil || got.MaximumSignificantDigits == nil ||
-		*got.MinimumSignificantDigits != 1 || *got.MaximumSignificantDigits != 21 {
-		t.Fatalf("ResolvedOptions() significant digits = %v/%v, want 1/21", got.MinimumSignificantDigits, got.MaximumSignificantDigits)
+	if got.MinimumSignificantDigits != 1 || got.MaximumSignificantDigits != 21 {
+		t.Fatalf("ResolvedOptions() significant digits = %d/%d, want 1/21", got.MinimumSignificantDigits, got.MaximumSignificantDigits)
 	}
 	if got.RoundingPriority != MorePrecisionRoundingPriority {
 		t.Fatalf("ResolvedOptions().RoundingPriority = %q, want %q", got.RoundingPriority, MorePrecisionRoundingPriority)
@@ -278,26 +259,25 @@ func TestPluralRulesResolvedOptionsPrecisionPriorityDigitSlotMatrix(t *testing.T
 		}{
 			{name: "defaults", minFrac: 0, maxFrac: 3, minSignificant: 1, maxSignificant: 21},
 			{name: "fraction only", opts: Options{MinimumFractionDigits: new(2), MaximumFractionDigits: new(4)}, minFrac: 2, maxFrac: 4, minSignificant: 1, maxSignificant: 21},
-			{name: "significant only", opts: Options{MinimumSignificantDigits: new(3), MaximumSignificantDigits: new(5)}, minFrac: 0, maxFrac: 3, minSignificant: 3, maxSignificant: 5},
-			{name: "both", opts: Options{MinimumFractionDigits: new(2), MaximumFractionDigits: new(4), MinimumSignificantDigits: new(3), MaximumSignificantDigits: new(5)}, minFrac: 2, maxFrac: 4, minSignificant: 3, maxSignificant: 5},
+			{name: "significant only", opts: Options{MinimumSignificantDigits: 3, MaximumSignificantDigits: 5}, minFrac: 0, maxFrac: 3, minSignificant: 3, maxSignificant: 5},
+			{name: "both", opts: Options{MinimumFractionDigits: new(2), MaximumFractionDigits: new(4), MinimumSignificantDigits: 3, MaximumSignificantDigits: 5}, minFrac: 2, maxFrac: 4, minSignificant: 3, maxSignificant: 5},
 		} {
 			t.Run(string(priority)+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 
-				tc.opts.RoundingPriority = stringPtr(priority)
-				rules, err := New(locale.List{intltest.Locale(t, "en")}, tc.opts)
+				tc.opts.RoundingPriority = priority
+				rules, err := New("en", tc.opts)
 				if err != nil {
 					t.Fatal(err)
 				}
 				got := rules.ResolvedOptions()
-				if got.MinimumFractionDigits == nil || got.MaximumFractionDigits == nil ||
-					got.MinimumSignificantDigits == nil || got.MaximumSignificantDigits == nil {
-					t.Fatalf("ResolvedOptions() digit slots = %#v, want all four present", got)
+				if got.MinimumFractionDigits == nil || got.MaximumFractionDigits == nil {
+					t.Fatalf("ResolvedOptions() fraction slots = %#v, want non-nil", got)
 				}
 				if *got.MinimumFractionDigits != tc.minFrac || *got.MaximumFractionDigits != tc.maxFrac ||
-					*got.MinimumSignificantDigits != tc.minSignificant || *got.MaximumSignificantDigits != tc.maxSignificant {
+					got.MinimumSignificantDigits != tc.minSignificant || got.MaximumSignificantDigits != tc.maxSignificant {
 					t.Fatalf("ResolvedOptions() digit slots = %d/%d/%d/%d, want %d/%d/%d/%d",
-						*got.MinimumFractionDigits, *got.MaximumFractionDigits, *got.MinimumSignificantDigits, *got.MaximumSignificantDigits,
+						*got.MinimumFractionDigits, *got.MaximumFractionDigits, got.MinimumSignificantDigits, got.MaximumSignificantDigits,
 						tc.minFrac, tc.maxFrac, tc.minSignificant, tc.maxSignificant)
 				}
 			})
@@ -308,7 +288,7 @@ func TestPluralRulesResolvedOptionsPrecisionPriorityDigitSlotMatrix(t *testing.T
 func TestPluralRulesResolvedOptionsArabicCategories(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "ar")}, Options{})
+	rules, err := New("ar", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +301,7 @@ func TestPluralRulesResolvedOptionsArabicCategories(t *testing.T) {
 func TestPluralRulesKeepsDataLocaleSeparateFromResolvedLocale(t *testing.T) {
 	t.Parallel()
 
-	rules, err := New(locale.List{intltest.Locale(t, "zh-HK")}, Options{LocaleMatcher: stringPtr(LookupLocaleMatcher)})
+	rules, err := New("zh-HK", Options{LocaleMatcher: intl.Lookup})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +317,7 @@ func TestSupportedLocalesOf(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "de-DE"), intltest.Locale(t, "fr-FR"), intltest.Locale(t, "en-US")}
-	got, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(LookupLocaleMatcher)})
+	got, err := SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
@@ -348,31 +328,25 @@ func TestSupportedLocalesOfErrors(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "en-US")}
-	for _, matcher := range []string{"bad", ""} {
-		t.Run(matcher, func(t *testing.T) {
-			t.Parallel()
-			_, err := SupportedLocalesOf(requested, Options{LocaleMatcher: stringPtr(matcher)})
-			if !errors.Is(err, intlerr.ErrInvalidOption) {
-				t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intlerr.ErrInvalidOption", err)
-			}
-			testcontract.AssertOptionError(t, err, "pluralrules", intlerr.InvalidOption, "localeMatcher", matcher, "en-US")
-			testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
-		})
+	_, err := SupportedLocalesOf(requested, intl.LocaleMatcher("bad"))
+	if !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("SupportedLocalesOf(invalid matcher) error = %v, want intl.ErrInvalidOption", err)
 	}
+	testcontract.AssertOptionError(t, err, "pluralrules", intl.InvalidOption, "localeMatcher", "bad", "en-US")
+	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }
 
 func TestInactiveFractionOptions(t *testing.T) {
 	t.Parallel()
-	locales := intltest.LocaleList(t, "en")
-	control, err := New(locales, Options{MaximumSignificantDigits: new(2)})
+	control, err := New("en", Options{MaximumSignificantDigits: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, digits := range [][2]int{{-1, 2}, {0, 101}, {5, 2}} {
-		for _, priority := range []string{"auto", "morePrecision", "lessPrecision"} {
-			f, err := New(locales, Options{MaximumSignificantDigits: new(2), MinimumFractionDigits: new(digits[0]), MaximumFractionDigits: new(digits[1]), RoundingPriority: new(priority)})
-			if priority != "auto" {
-				if !errors.Is(err, intlerr.ErrInvalidOption) {
+		for _, priority := range []RoundingPriority{AutoRoundingPriority, MorePrecisionRoundingPriority, LessPrecisionRoundingPriority} {
+			f, err := New("en", Options{MaximumSignificantDigits: 2, MinimumFractionDigits: new(digits[0]), MaximumFractionDigits: new(digits[1]), RoundingPriority: priority})
+			if priority != AutoRoundingPriority {
+				if !errors.Is(err, intl.ErrInvalidOption) {
 					t.Fatalf("%s %v: error = %v", priority, digits, err)
 				}
 				continue
@@ -385,7 +359,7 @@ func TestInactiveFractionOptions(t *testing.T) {
 				t.Fatal("inactive fraction slots present")
 			}
 			for _, value := range []int64{1, 12, 123} {
-				if got, want := f.Select(Int(value)), control.Select(Int(value)); got != want {
+				if got, want := f.SelectInt(value), control.SelectInt(value); got != want {
 					t.Fatalf("%v: got %v, want %v", digits, got, want)
 				}
 			}
@@ -395,9 +369,9 @@ func TestInactiveFractionOptions(t *testing.T) {
 
 func TestPluralRulesCompactDisplayPrecedesDigits(t *testing.T) {
 	t.Parallel()
-	_, err := New(intltest.LocaleList(t, "en"), Options{CompactDisplay: new("bad"), MinimumIntegerDigits: new(0)})
-	if !errors.Is(err, intlerr.ErrInvalidOption) {
+	_, err := New("en", Options{CompactDisplay: CompactDisplay("bad"), MinimumIntegerDigits: -1})
+	if !errors.Is(err, intl.ErrInvalidOption) {
 		t.Fatalf("error = %v, want ErrInvalidOption", err)
 	}
-	testcontract.AssertOptionError(t, err, "pluralrules", intlerr.InvalidOption, "compactDisplay", "bad", "en")
+	testcontract.AssertOptionError(t, err, "pluralrules", intl.InvalidOption, "compactDisplay", "bad", "en")
 }

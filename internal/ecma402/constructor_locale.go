@@ -1,6 +1,7 @@
 package ecma402
 
 import (
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
 )
@@ -33,13 +34,14 @@ type UnicodeExtensionOption struct {
 	Value string
 }
 
-// NumberingSystemExtensionOptions returns the constructor locale option value
-// for a formatter-owned numberingSystem option.
-func NumberingSystemExtensionOptions(value string) []UnicodeExtensionOption {
+// NumberingSystemExtensionOptions populates buf with a formatter-owned
+// numberingSystem override without heap allocation.
+func NumberingSystemExtensionOptions(buf *[1]UnicodeExtensionOption, value string) []UnicodeExtensionOption {
 	if value == "" {
 		return nil
 	}
-	return []UnicodeExtensionOption{{Key: UnicodeExtensionKeyNumberingSystem, Value: value}}
+	buf[0] = UnicodeExtensionOption{Key: UnicodeExtensionKeyNumberingSystem, Value: value}
+	return buf[:]
 }
 
 // ConstructorLocaleOptions carries the shared ECMA-402 locale negotiation inputs
@@ -47,15 +49,14 @@ func NumberingSystemExtensionOptions(value string) []UnicodeExtensionOption {
 type ConstructorLocaleOptions struct {
 	Locales               locale.List
 	Fallback              locale.Locale
-	LocaleMatcher         string
+	LocaleMatcher         intl.LocaleMatcher
 	Matcher               *localematcher.Matcher
 	RelevantExtensionKeys []UnicodeExtensionKey
 	OptionValues          []UnicodeExtensionOption
 	LocaleData            localematcher.LocaleDataLookup
 }
 
-// ConstructorLocaleResolution is the shared constructor locale result. Formatter
-// packages still own CLDR data fallback, option-derived fields, and errors.
+// ConstructorLocaleResolution is the shared constructor locale result.
 type ConstructorLocaleResolution struct {
 	Locale     locale.Locale
 	DataLocale string
@@ -83,7 +84,15 @@ func (r ConstructorLocaleResolution) Extension(key UnicodeExtensionKey) string {
 func ResolveConstructorLocale(opts ConstructorLocaleOptions) ConstructorLocaleResolution {
 	algorithm, _ := LocaleMatcherAlgorithm(opts.LocaleMatcher)
 	var reqBuf [1]string
-	requested := appendRequestedLocaleStrings(reqBuf[:0], opts.Locales)
+	var requested []string
+	switch len(opts.Locales) {
+	case 0:
+	case 1:
+		reqBuf[0] = opts.Locales[0].String()
+		requested = reqBuf[:]
+	default:
+		requested = RequestedLocaleStrings(opts.Locales)
+	}
 	var keyBuf [3]string
 	var keys []string
 	if len(opts.RelevantExtensionKeys) <= len(keyBuf) {
@@ -110,15 +119,15 @@ func ResolveConstructorLocale(opts ConstructorLocaleOptions) ConstructorLocaleRe
 			optionValues[i] = localematcher.Option{Key: string(option.Key), Value: option.Value}
 		}
 	}
-	result := localematcher.ResolveLocaleCompact(localematcher.ResolveOptions{
-		Algorithm:             algorithm,
-		Matcher:               opts.Matcher,
-		Requested:             requested,
-		DefaultLocale:         DefaultLocale(),
-		RelevantExtensionKeys: keys,
-		OptionValues:          optionValues,
-		LocaleData:            opts.LocaleData,
-	})
+	result := localematcher.ResolveLocaleCompact(
+		opts.Matcher,
+		algorithm,
+		DefaultLocale(),
+		requested,
+		keys,
+		optionValues,
+		opts.LocaleData,
+	)
 	resolvedLocale, reused := reuseResolvedLocale(result.Locale, opts.Locales, opts.Fallback)
 	if !reused {
 		parsed, err := locale.Parse(result.Locale)

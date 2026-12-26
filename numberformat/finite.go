@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
-	"github.com/agentable/go-intl/internal/ecma402"
 )
 
 type digitGrouping struct {
@@ -17,8 +16,8 @@ func resolveGrouping(loc cldrnumber.Locale, opts ResolvedOptions) digitGrouping 
 	pattern := loc.DecimalPattern(opts.NumberingSystem)
 	switch opts.Style {
 	case CurrencyStyle:
-		if ecma402.ResolvedScalarValue(opts.CurrencyDisplay) != CurrencyDisplayName {
-			pattern = loc.CurrencyPattern(opts.NumberingSystem, string(ecma402.ResolvedScalarValue(opts.CurrencySign)))
+		if opts.CurrencyDisplay != CurrencyDisplayName {
+			pattern = loc.CurrencyPattern(opts.NumberingSystem, string(opts.CurrencySign))
 		}
 	case PercentStyle:
 		pattern = loc.PercentPattern(opts.NumberingSystem)

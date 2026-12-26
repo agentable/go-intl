@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
 )
@@ -262,12 +263,12 @@ func TestInvalidDigitOptionErrorCarriesExpectedGuidance(t *testing.T) {
 		Value:    "3",
 		Expected: "one of 1, 2, 5",
 	}, "en-US")
-	if !errors.Is(err, ecma402.ErrInvalidOption) {
+	if !errors.Is(err, intl.ErrInvalidOption) {
 		t.Fatalf("InvalidDigitOptionError() error = %v, want ErrInvalidOption", err)
 	}
-	detail, ok := errors.AsType[*ecma402.OptionError](err)
+	detail, ok := errors.AsType[*intl.Error](err)
 	if !ok {
-		t.Fatalf("InvalidDigitOptionError() error = %T, want OptionError", err)
+		t.Fatalf("InvalidDigitOptionError() error = %T, want *intl.Error", err)
 	}
 	if detail.Owner != "numberformat" || detail.Name != "roundingIncrement" || detail.Value != "3" || detail.Locale != "en-US" {
 		t.Fatalf("OptionError = %+v, want numberformat roundingIncrement 3 en-US", detail)
@@ -280,43 +281,41 @@ func TestInvalidDigitOptionErrorCarriesExpectedGuidance(t *testing.T) {
 func TestSharedStringOptions(t *testing.T) {
 	t.Parallel()
 
-	if check, ok := ecma402.InvalidStringOption(NotationOption("compact"), CompactDisplayOption("long")); ok {
-		t.Fatalf("InvalidStringOption(shared number options) = %+v, true; want valid", check)
+	if err := ecma402.ValidateStringOption("numberformat", "en-US", "notation", "compact", true, NotationValues[:]); err != nil {
+		t.Fatalf("ValidateStringOption(notation=compact) = %v, want nil", err)
+	}
+	if err := ecma402.ValidateStringOption("numberformat", "en-US", "compactDisplay", "long", true, CompactDisplayValues[:]); err != nil {
+		t.Fatalf("ValidateStringOption(compactDisplay=long) = %v, want nil", err)
 	}
 
-	notation, ok := ecma402.InvalidStringOption(NotationOption("spellout"))
-	if !ok {
-		t.Fatal("InvalidStringOption(NotationOption(spellout)) ok = false, want true")
-	}
-	if notation.Name != "notation" || notation.Value != "spellout" || notation.Expected() != `one of "standard", "scientific", "engineering", "compact"` {
-		t.Fatalf("NotationOption invalid check = %+v, want notation spellout with shared expected values", notation)
+	err := ecma402.ValidateStringOption("numberformat", "en-US", "notation", "spellout", true, NotationValues[:])
+	detail, ok := errors.AsType[*intl.Error](err)
+	if !ok || detail.Name != "notation" || detail.Value != "spellout" || detail.Expected != `one of "standard", "scientific", "engineering", "compact"` {
+		t.Fatalf("ValidateStringOption(notation=spellout) = %+v, want notation spellout with shared expected values", detail)
 	}
 
-	compactDisplay, ok := ecma402.InvalidStringOption(CompactDisplayOption("medium"))
-	if !ok {
-		t.Fatal("InvalidStringOption(CompactDisplayOption(medium)) ok = false, want true")
-	}
-	if compactDisplay.Name != "compactDisplay" || compactDisplay.Value != "medium" || compactDisplay.Expected() != `one of "short", "long"` {
-		t.Fatalf("CompactDisplayOption invalid check = %+v, want compactDisplay medium with shared expected values", compactDisplay)
+	err = ecma402.ValidateStringOption("numberformat", "en-US", "compactDisplay", "medium", true, CompactDisplayValues[:])
+	detail, ok = errors.AsType[*intl.Error](err)
+	if !ok || detail.Name != "compactDisplay" || detail.Value != "medium" || detail.Expected != `one of "short", "long"` {
+		t.Fatalf("ValidateStringOption(compactDisplay=medium) = %+v, want compactDisplay medium with shared expected values", detail)
 	}
 }
 
 func TestDigitOptionConfigApplyOverrides(t *testing.T) {
 	t.Parallel()
 
-	minInt, minFrac, maxFrac := 2, 3, 4
-	minSig, maxSig, increment := 5, 6, 25
+	minFrac, maxFrac := 3, 4
 	cfg := DefaultDigitOptionConfig()
 	cfg.ApplyOverrides(DigitOptionOverrides{
-		MinimumIntegerDigits:     &minInt,
+		MinimumIntegerDigits:     2,
 		MinimumFractionDigits:    &minFrac,
 		MaximumFractionDigits:    &maxFrac,
-		MinimumSignificantDigits: &minSig,
-		MaximumSignificantDigits: &maxSig,
-		RoundingIncrement:        &increment,
-		RoundingMode:             stringPtr("ceil"),
-		RoundingPriority:         stringPtr("lessPrecision"),
-		TrailingZeroDisplay:      stringPtr("stripIfInteger"),
+		MinimumSignificantDigits: 5,
+		MaximumSignificantDigits: 6,
+		RoundingIncrement:        25,
+		RoundingMode:             "ceil",
+		RoundingPriority:         "lessPrecision",
+		TrailingZeroDisplay:      "stripIfInteger",
 	})
 
 	if cfg.MinimumIntegerDigits != 2 ||
@@ -338,23 +337,6 @@ func TestDigitOptionConfigApplyOverrides(t *testing.T) {
 	}
 }
 
-func TestDigitOptionConfigApplyOverridesKeepsExplicitEmptyStrings(t *testing.T) {
-	t.Parallel()
-
-	cfg := DefaultDigitOptionConfig()
-	cfg.ApplyOverrides(DigitOptionOverrides{
-		RoundingMode:        stringPtr(""),
-		RoundingPriority:    stringPtr(""),
-		TrailingZeroDisplay: stringPtr(""),
-	})
-
-	if cfg.RoundingMode != "" ||
-		cfg.RoundingPriority != "" ||
-		cfg.TrailingZeroDisplay != "" {
-		t.Fatalf("DigitOptionConfig after explicit empty string overrides = %+v, want empty values", cfg)
-	}
-}
-
 func TestDigitOptionConfigApplyOverridesKeepsOmittedDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -365,11 +347,6 @@ func TestDigitOptionConfigApplyOverridesKeepsOmittedDefaults(t *testing.T) {
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("DigitOptionConfig after empty ApplyOverrides = %+v, want %+v", cfg, want)
 	}
-}
-
-func stringPtr[T ~string](value T) *string {
-	out := string(value)
-	return &out
 }
 
 func TestResolvedDigitOptionsResolvedProperties(t *testing.T) {
@@ -392,8 +369,8 @@ func TestResolvedDigitOptionsResolvedProperties(t *testing.T) {
 			name: "significant digits",
 			typ:  RoundingTypeSignificantDigits,
 			want: ResolvedDigitProperties{
-				MinimumSignificantDigits: new(3),
-				MaximumSignificantDigits: new(5),
+				MinimumSignificantDigits: 3,
+				MaximumSignificantDigits: 5,
 			},
 		},
 		{
@@ -402,8 +379,8 @@ func TestResolvedDigitOptionsResolvedProperties(t *testing.T) {
 			want: ResolvedDigitProperties{
 				MinimumFractionDigits:    new(2),
 				MaximumFractionDigits:    new(4),
-				MinimumSignificantDigits: new(3),
-				MaximumSignificantDigits: new(5),
+				MinimumSignificantDigits: 3,
+				MaximumSignificantDigits: 5,
 			},
 		},
 	}

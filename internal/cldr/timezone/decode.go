@@ -61,7 +61,7 @@ var (
 	timeZoneFormatsByLocale map[Locale]timeZoneFormatRefs
 
 	displayKeys = sync.OnceValue(func() map[string]string {
-		r := codec.NewReader(_tzDisplayKeyBlob)
+		r := codec.NewReader(_tzDisplayKeyBlob.Get())
 		return r.InlineStringMap()
 	})
 )
@@ -124,7 +124,7 @@ func decodeMetazoneNames(r *codec.Reader) metazoneNames {
 }
 
 func loadFormats() {
-	r := codec.NewReader(_tzFormatsBlob)
+	r := codec.NewReader(_tzFormatsBlob.Get())
 	timeZoneFormatsByLocale = codec.Uint16DeltaMap[Locale, timeZoneFormatRefs](&r, func(r *codec.Reader) timeZoneFormatRefs {
 		return timeZoneFormatRefs{
 			gmtFormat:     r.InlineString(),

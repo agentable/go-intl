@@ -1,12 +1,12 @@
 package ecma402nf
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/ecma402"
-	"github.com/agentable/go-intl/internal/intlerr"
 )
 
 // RoundingType names the ECMA-402 rounding branch selected for digit options.
@@ -41,13 +41,13 @@ const (
 )
 
 var (
-	notationValues = [...]string{
+	NotationValues = [...]string{
 		notationStandard,
 		notationScientific,
 		notationEngineering,
 		notationCompact,
 	}
-	compactDisplayValues = [...]string{
+	CompactDisplayValues = [...]string{
 		compactDisplayShort,
 		compactDisplayLong,
 	}
@@ -81,18 +81,19 @@ type DigitOptionConfig struct {
 	HasMaximumSignificantDigits bool
 }
 
-// DigitOptionOverrides carries caller-provided digit options. Nil pointers mean
-// the option was omitted.
+// DigitOptionOverrides carries caller-provided digit options using Go zero
+// values for 1-based integers and string enums, and *int only for
+// MinimumFractionDigits / MaximumFractionDigits where 0 is distinct from omitted.
 type DigitOptionOverrides struct {
-	MinimumIntegerDigits     *int
+	MinimumIntegerDigits     int
 	MinimumFractionDigits    *int
 	MaximumFractionDigits    *int
-	MinimumSignificantDigits *int
-	MaximumSignificantDigits *int
-	RoundingIncrement        *int
-	RoundingMode             *string
-	RoundingPriority         *string
-	TrailingZeroDisplay      *string
+	MinimumSignificantDigits int
+	MaximumSignificantDigits int
+	RoundingIncrement        int
+	RoundingMode             string
+	RoundingPriority         string
+	TrailingZeroDisplay      string
 }
 
 // DefaultDigitOptionConfig returns the shared ECMA-402 digit option defaults
@@ -110,17 +111,39 @@ func DefaultDigitOptionConfig() DigitOptionConfig {
 }
 
 // ApplyOverrides applies caller-provided digit options while preserving
-// omitted-vs-zero state for pointer-backed fields.
+// omitted-vs-zero state for fraction digits.
 func (c *DigitOptionConfig) ApplyOverrides(opts DigitOptionOverrides) {
-	ecma402.ApplyOption(&c.MinimumIntegerDigits, opts.MinimumIntegerDigits)
-	ecma402.ApplyOptionInput(&c.MinimumFractionDigits, &c.HasMinimumFractionDigits, opts.MinimumFractionDigits)
-	ecma402.ApplyOptionInput(&c.MaximumFractionDigits, &c.HasMaximumFractionDigits, opts.MaximumFractionDigits)
-	ecma402.ApplyOptionInput(&c.MinimumSignificantDigits, &c.HasMinimumSignificantDigits, opts.MinimumSignificantDigits)
-	ecma402.ApplyOptionInput(&c.MaximumSignificantDigits, &c.HasMaximumSignificantDigits, opts.MaximumSignificantDigits)
-	ecma402.ApplyOption(&c.RoundingIncrement, opts.RoundingIncrement)
-	ecma402.ApplyOption(&c.RoundingMode, opts.RoundingMode)
-	ecma402.ApplyOption(&c.RoundingPriority, opts.RoundingPriority)
-	ecma402.ApplyOption(&c.TrailingZeroDisplay, opts.TrailingZeroDisplay)
+	if opts.MinimumIntegerDigits != 0 {
+		c.MinimumIntegerDigits = opts.MinimumIntegerDigits
+	}
+	if opts.MinimumFractionDigits != nil {
+		c.MinimumFractionDigits = *opts.MinimumFractionDigits
+		c.HasMinimumFractionDigits = true
+	}
+	if opts.MaximumFractionDigits != nil {
+		c.MaximumFractionDigits = *opts.MaximumFractionDigits
+		c.HasMaximumFractionDigits = true
+	}
+	if opts.MinimumSignificantDigits != 0 {
+		c.MinimumSignificantDigits = opts.MinimumSignificantDigits
+		c.HasMinimumSignificantDigits = true
+	}
+	if opts.MaximumSignificantDigits != 0 {
+		c.MaximumSignificantDigits = opts.MaximumSignificantDigits
+		c.HasMaximumSignificantDigits = true
+	}
+	if opts.RoundingIncrement != 0 {
+		c.RoundingIncrement = opts.RoundingIncrement
+	}
+	if opts.RoundingMode != "" {
+		c.RoundingMode = opts.RoundingMode
+	}
+	if opts.RoundingPriority != "" {
+		c.RoundingPriority = opts.RoundingPriority
+	}
+	if opts.TrailingZeroDisplay != "" {
+		c.TrailingZeroDisplay = opts.TrailingZeroDisplay
+	}
 }
 
 // ResolvedDigitOptions is the fully resolved digit state and selected rounding
@@ -135,8 +158,8 @@ type ResolvedDigitOptions struct {
 type ResolvedDigitProperties struct {
 	MinimumFractionDigits    *int
 	MaximumFractionDigits    *int
-	MinimumSignificantDigits *int
-	MaximumSignificantDigits *int
+	MinimumSignificantDigits int
+	MaximumSignificantDigits int
 }
 
 // ResolvedProperties returns the digit resolved-option properties visible for
@@ -144,11 +167,22 @@ type ResolvedDigitProperties struct {
 func (d ResolvedDigitOptions) ResolvedProperties() ResolvedDigitProperties {
 	switch d.RoundingType {
 	case RoundingTypeFractionDigits:
-		return d.resolvedFractionDigitProperties()
+		return ResolvedDigitProperties{
+			MinimumFractionDigits: new(d.MinimumFractionDigits),
+			MaximumFractionDigits: new(d.MaximumFractionDigits),
+		}
 	case RoundingTypeSignificantDigits:
-		return d.resolvedSignificantDigitProperties()
+		return ResolvedDigitProperties{
+			MinimumSignificantDigits: d.MinimumSignificantDigits,
+			MaximumSignificantDigits: d.MaximumSignificantDigits,
+		}
 	default:
-		return d.resolvedAllDigitProperties()
+		return ResolvedDigitProperties{
+			MinimumFractionDigits:    new(d.MinimumFractionDigits),
+			MaximumFractionDigits:    new(d.MaximumFractionDigits),
+			MinimumSignificantDigits: d.MinimumSignificantDigits,
+			MaximumSignificantDigits: d.MaximumSignificantDigits,
+		}
 	}
 }
 
@@ -163,59 +197,12 @@ func (d ResolvedDigitOptions) CanUseIntegerOperands(notation string) bool {
 		d.RoundingPriority == roundingPriorityAuto
 }
 
-func (d ResolvedDigitOptions) resolvedFractionDigitProperties() ResolvedDigitProperties {
-	return ResolvedDigitProperties{
-		MinimumFractionDigits: new(d.MinimumFractionDigits),
-		MaximumFractionDigits: new(d.MaximumFractionDigits),
-	}
-}
-
-func (d ResolvedDigitOptions) resolvedSignificantDigitProperties() ResolvedDigitProperties {
-	return ResolvedDigitProperties{
-		MinimumSignificantDigits: new(d.MinimumSignificantDigits),
-		MaximumSignificantDigits: new(d.MaximumSignificantDigits),
-	}
-}
-
-func (d ResolvedDigitOptions) resolvedAllDigitProperties() ResolvedDigitProperties {
-	return ResolvedDigitProperties{
-		MinimumFractionDigits:    new(d.MinimumFractionDigits),
-		MaximumFractionDigits:    new(d.MaximumFractionDigits),
-		MinimumSignificantDigits: new(d.MinimumSignificantDigits),
-		MaximumSignificantDigits: new(d.MaximumSignificantDigits),
-	}
-}
-
-// InvalidDigitOption identifies the ECMA-402 digit option that failed
-// validation.
+// InvalidDigitOption identifies the ECMA-402 digit option that failed validation.
 type InvalidDigitOption struct {
 	Name     string
 	Value    string
 	Expected string
 	cause    error
-}
-
-// NotationOption returns the shared NumberFormat-family notation option rule.
-func NotationOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("notation", value, notationValues[:]...)
-}
-
-// CompactDisplayOption returns the shared NumberFormat-family compactDisplay
-// option rule.
-func CompactDisplayOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("compactDisplay", value, compactDisplayValues[:]...)
-}
-
-func roundingModeOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("roundingMode", value, decimal.RoundingModeNames()...)
-}
-
-func roundingPriorityOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("roundingPriority", value, roundingPriorityValues[:]...)
-}
-
-func trailingZeroDisplayOption(value string) ecma402.StringOption {
-	return ecma402.RequiredStringOption("trailingZeroDisplay", value, trailingZeroDisplayValues[:]...)
 }
 
 // InvalidDigitOptionError returns an invalid-option error for a failed shared
@@ -225,7 +212,7 @@ func InvalidDigitOptionError(owner string, invalid InvalidDigitOption, loc strin
 }
 
 // SetNumberFormatDigitOptions resolves ECMA-402 digit options for NumberFormat
-// and other constructors that reuse the same abstract operation.
+// and PluralRules.
 func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault int, notation string) (ResolvedDigitOptions, InvalidDigitOption, bool) {
 	roundingMode, invalid, failed := validateDigitConfig(in)
 	if failed {
@@ -236,10 +223,12 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 	}
 
 	out := ResolvedDigitOptions{
-		MinimumIntegerDigits: in.MinimumIntegerDigits,
-		RoundingIncrement:    in.RoundingIncrement,
-		RoundingMode:         roundingMode,
-		TrailingZeroDisplay:  in.TrailingZeroDisplay,
+		DigitOptions: DigitOptions{
+			MinimumIntegerDigits: in.MinimumIntegerDigits,
+			RoundingIncrement:    in.RoundingIncrement,
+			RoundingMode:         roundingMode,
+			TrailingZeroDisplay:  in.TrailingZeroDisplay,
+		},
 	}
 
 	hasSd := in.HasMinimumSignificantDigits || in.HasMaximumSignificantDigits
@@ -253,11 +242,11 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 	}
 
 	if needSd {
-		if check, ok := ecma402.InvalidIntegerOption(
-			ecma402.IntegerOption{Name: "minimumSignificantDigits", Value: in.MinimumSignificantDigits, Min: 1, Max: 21, Set: in.HasMinimumSignificantDigits},
-			ecma402.IntegerOption{Name: "maximumSignificantDigits", Value: in.MaximumSignificantDigits, Min: 1, Max: 21, Set: in.HasMaximumSignificantDigits},
-		); ok {
-			return ResolvedDigitOptions{}, invalidIntegerDigitOption(check), true
+		if inv, bad := checkIntRange("minimumSignificantDigits", in.MinimumSignificantDigits, 1, 21, in.HasMinimumSignificantDigits); bad {
+			return ResolvedDigitOptions{}, inv, true
+		}
+		if inv, bad := checkIntRange("maximumSignificantDigits", in.MaximumSignificantDigits, 1, 21, in.HasMaximumSignificantDigits); bad {
+			return ResolvedDigitOptions{}, inv, true
 		}
 		if hasSd {
 			out.MinimumSignificantDigits = in.MinimumSignificantDigits
@@ -281,11 +270,11 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 		}
 	}
 	if needFd {
-		if check, ok := ecma402.InvalidIntegerOption(
-			ecma402.IntegerOption{Name: "minimumFractionDigits", Value: in.MinimumFractionDigits, Min: 0, Max: 100, Set: in.HasMinimumFractionDigits},
-			ecma402.IntegerOption{Name: "maximumFractionDigits", Value: in.MaximumFractionDigits, Min: 0, Max: 100, Set: in.HasMaximumFractionDigits},
-		); ok {
-			return ResolvedDigitOptions{}, invalidIntegerDigitOption(check), true
+		if inv, bad := checkIntRange("minimumFractionDigits", in.MinimumFractionDigits, 0, 100, in.HasMinimumFractionDigits); bad {
+			return ResolvedDigitOptions{}, inv, true
+		}
+		if inv, bad := checkIntRange("maximumFractionDigits", in.MaximumFractionDigits, 0, 100, in.HasMaximumFractionDigits); bad {
+			return ResolvedDigitOptions{}, inv, true
 		}
 		if hasFd {
 			mnfd, hasMnfd := in.MinimumFractionDigits, in.HasMinimumFractionDigits
@@ -334,9 +323,11 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 
 	if in.RoundingIncrement != 1 {
 		if out.RoundingType != RoundingTypeFractionDigits {
-			invalid := invalidDigitOption("roundingIncrement", strconv.Itoa(in.RoundingIncrement), "roundingIncrement 1 when not using fraction digit rounding")
-			invalid.cause = intlerr.ErrRoundingIncrementRequiresFractionDigits
-			return ResolvedDigitOptions{}, invalid, true
+			return ResolvedDigitOptions{}, invalidDigitOption(
+				"roundingIncrement",
+				strconv.Itoa(in.RoundingIncrement),
+				"roundingIncrement 1 when not using fraction digit rounding",
+			), true
 		}
 		if out.MaximumFractionDigits != out.MinimumFractionDigits {
 			return ResolvedDigitOptions{}, invalidDigitOption(
@@ -350,38 +341,37 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 }
 
 func validateDigitConfig(in DigitOptionConfig) (decimal.RoundingMode, InvalidDigitOption, bool) {
-	if check, ok := ecma402.InvalidIntegerOption(
-		ecma402.IntegerOption{Name: "minimumIntegerDigits", Value: in.MinimumIntegerDigits, Min: 1, Max: 21, Set: true},
-		ecma402.IntegerOption{Name: "roundingIncrement", Value: in.RoundingIncrement, Min: 1, Max: 5000, Set: true},
-	); ok {
-		return "", invalidIntegerDigitOption(check), true
+	if inv, bad := checkIntRange("minimumIntegerDigits", in.MinimumIntegerDigits, 1, 21, true); bad {
+		return "", inv, true
+	}
+	if inv, bad := checkIntRange("roundingIncrement", in.RoundingIncrement, 1, 5000, true); bad {
+		return "", inv, true
 	}
 	if !decimal.IsValidRoundingIncrement(in.RoundingIncrement) {
 		return "", invalidDigitOption("roundingIncrement", strconv.Itoa(in.RoundingIncrement), expectedRoundingIncrement()), true
 	}
 	mode, err := decimal.ParseRoundingMode(in.RoundingMode)
 	if err != nil {
-		return "", invalidStringDigitOption(roundingModeOption(in.RoundingMode)), true
+		return "", invalidDigitOption("roundingMode", in.RoundingMode, ecma402.ExpectedStringValues(decimal.RoundingModeNames())), true
 	}
-	if check, ok := ecma402.InvalidStringOption(
-		roundingPriorityOption(in.RoundingPriority),
-		trailingZeroDisplayOption(in.TrailingZeroDisplay),
-	); ok {
-		return "", invalidStringDigitOption(check), true
+	if !slices.Contains(roundingPriorityValues[:], in.RoundingPriority) {
+		return "", invalidDigitOption("roundingPriority", in.RoundingPriority, ecma402.ExpectedStringValues(roundingPriorityValues[:])), true
+	}
+	if !slices.Contains(trailingZeroDisplayValues[:], in.TrailingZeroDisplay) {
+		return "", invalidDigitOption("trailingZeroDisplay", in.TrailingZeroDisplay, ecma402.ExpectedStringValues(trailingZeroDisplayValues[:])), true
 	}
 	return mode, InvalidDigitOption{}, false
 }
 
+func checkIntRange(name string, value, minVal, maxVal int, set bool) (InvalidDigitOption, bool) {
+	if !set || (value >= minVal && value <= maxVal) {
+		return InvalidDigitOption{}, false
+	}
+	return invalidDigitOption(name, strconv.Itoa(value), ecma402.ExpectedIntegerRange(minVal, maxVal)), true
+}
+
 func invalidDigitOption(name, value, expected string) InvalidDigitOption {
 	return InvalidDigitOption{Name: name, Value: value, Expected: expected}
-}
-
-func invalidIntegerDigitOption(check ecma402.IntegerOption) InvalidDigitOption {
-	return invalidDigitOption(check.Name, strconv.Itoa(check.Value), check.Expected())
-}
-
-func invalidStringDigitOption(check ecma402.StringOption) InvalidDigitOption {
-	return invalidDigitOption(check.Name, check.Value, check.Expected())
 }
 
 func expectedRoundingIncrement() string {

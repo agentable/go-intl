@@ -10,21 +10,21 @@
     "errorCode": "invalid_option"
   },
   {
-    "id": "datetimeformat-manual-empty-calendar",
+    "id": "datetimeformat-manual-invalid-calendar",
     "source": "manual",
     "locale": "en-US",
     "options": {
-      "calendar": ""
+      "calendar": "bad!"
     },
     "input": "2026-05-08T12:00:00Z",
     "errorCode": "invalid_option"
   },
   {
-    "id": "datetimeformat-manual-empty-numbering-system",
+    "id": "datetimeformat-manual-invalid-numbering-system",
     "source": "manual",
     "locale": "en-US",
     "options": {
-      "numberingSystem": ""
+      "numberingSystem": "bad!"
     },
     "input": "2026-05-08T12:00:00Z",
     "errorCode": "invalid_option"
@@ -37,17 +37,7 @@
       "timeZone": "Mars/Olympus"
     },
     "input": "2026-05-08T12:00:00Z",
-    "errorCode": "unsupported_option"
-  },
-  {
-    "id": "datetimeformat-manual-empty-time-zone",
-    "source": "manual",
-    "locale": "en-US",
-    "options": {
-      "timeZone": ""
-    },
-    "input": "2026-05-08T12:00:00Z",
-    "errorCode": "unsupported_option"
+    "errorCode": "invalid_option"
   },
   {
     "id": "datetimeformat-manual-unsupported-offset-time-zone",
@@ -57,6 +47,6 @@
       "timeZone": "+24:00"
     },
     "input": "2026-05-08T12:00:00Z",
-    "errorCode": "unsupported_option"
+    "errorCode": "invalid_option"
   }
 ]

@@ -44,7 +44,7 @@ var (
 	fractions    map[string]Data
 
 	sharedCodes = sync.OnceValue(func() []string {
-		r := codec.NewReader(_currencySupportedBlob)
+		r := codec.NewReader(_currencySupportedBlob.Get())
 		return r.InlineStringSlice()
 	})
 
@@ -61,7 +61,7 @@ var (
 )
 
 func loadFractions() {
-	r := codec.NewReader(_currencyFractionBlob)
+	r := codec.NewReader(_currencyFractionBlob.Get())
 	fractions = codec.InlineStringKeyMap[Data](&r, decodeCurrencyFractionData)
 }
 
@@ -105,7 +105,7 @@ func decodeCurrencyNames(r *codec.Reader) currencyNames {
 }
 
 func loadFormats() {
-	r := codec.NewReader(_currencyFormatBlob)
+	r := codec.NewReader(_currencyFormatBlob.Get())
 	formats = codec.Uint16DeltaMap[Locale, map[string]Format](&r, func(r *codec.Reader) map[string]Format {
 		return codec.InlineStringKeyMap[Format](r, func(r *codec.Reader) Format {
 			return Format{

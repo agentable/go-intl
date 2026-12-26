@@ -1,5 +1,5 @@
 // Hand-written decode layer for the unit domain. Unit patterns and per-unit
-// patterns decode lazily per locale via codec.LazyLocaleTable.
+// patterns decode lazily per locale via chunked inline-string tables.
 
 package unit
 
@@ -46,17 +46,15 @@ var (
 	unitNameOnce sync.Once
 	unitNameIDs  map[string]uint32
 
-	unitPatternsByLocale = codec.NewLazyLocaleTable[Locale, []unitPatternRecord](
+	unitPatternsByLocale = codec.NewLazyChunkedLocaleTable[Locale, []unitPatternRecord](
 		_unitPatternIndexBlob,
-		_unitPatternBlob.Get,
-		_data.Get,
+		_unitPatternBlob.Chunk,
 		decodeUnitPatternRecords,
 	)
 
-	perUnitPatternsByLocale = codec.NewLazyLocaleTable[Locale, []unitPatternRecord](
+	perUnitPatternsByLocale = codec.NewLazyChunkedLocaleTable[Locale, []unitPatternRecord](
 		_perUnitPatternIndexBlob,
-		_perUnitPatternBlob.Get,
-		_data.Get,
+		_perUnitPatternBlob.Chunk,
 		decodeUnitPatternRecords,
 	)
 
@@ -67,7 +65,7 @@ var (
 )
 
 func loadUnitNames() {
-	r := codec.NewReader(_unitNameBlob)
+	r := codec.NewReader(_unitNameBlob.Get())
 	names := r.InlineStringSlice()
 	unitNameIDs = make(map[string]uint32, len(names))
 	for i, name := range names {
@@ -75,16 +73,15 @@ func loadUnitNames() {
 	}
 }
 
-func decodeUnitPatternRecords(r *codec.Reader, pool string) []unitPatternRecord {
+func decodeUnitPatternRecords(r *codec.Reader) []unitPatternRecord {
 	return codec.Uint32DeltaSlice[unitPatternRecord](r, func(key uint32, r *codec.Reader) unitPatternRecord {
-		return unitPatternRecord{key: key, pattern: r.StringRef(pool)}
+		return unitPatternRecord{key: key, pattern: r.InlineString()}
 	})
 }
 
 func loadCompoundUnits() {
-	pool := _data.Get()
-	r := codec.NewReader(_compoundUnitBlob)
+	r := codec.NewReader(_compoundUnitBlob.Get())
 	compoundUnitRows = codec.Uint32DeltaSlice[compoundUnitPatternRecord](&r, func(key uint32, r *codec.Reader) compoundUnitPatternRecord {
-		return compoundUnitPatternRecord{key: key, pattern: r.StringRef(pool)}
+		return compoundUnitPatternRecord{key: key, pattern: r.InlineString()}
 	})
 }
