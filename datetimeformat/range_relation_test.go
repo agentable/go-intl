@@ -270,6 +270,42 @@ func TestDateTimeFormatRangeTimeRecordUsesLocalizedSemanticValues(t *testing.T) 
 		assertRangePartsShared(t, format.FormatRangeToParts(start, end))
 	})
 
+	t.Run("repeated hour keeps the first offset", func(t *testing.T) {
+		t.Parallel()
+
+		format, err := New("en-US", Options{
+			TimeZone:     "America/New_York",
+			TimeZoneName: ShortOffsetTimeZoneName,
+			HourCycle:    H23HourCycle,
+			Hour:         TwoDigitFieldStyle,
+			Minute:       TwoDigitFieldStyle,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		early := time.Date(2026, time.November, 1, 5, 30, 0, 0, time.UTC)
+		late := early.Add(time.Hour)
+		for _, tc := range []struct {
+			start, end time.Time
+			want       string
+		}{
+			{early, late, "01:30 GMT-4"},
+			{late, early, "01:30 GMT-5"},
+		} {
+			if got := format.FormatRange(tc.start, tc.end); got != tc.want {
+				t.Errorf("FormatRange(%v, %v) = %q, want %q", tc.start, tc.end, got, tc.want)
+			}
+			if got := format.AppendFormatRange([]byte("at "), tc.start, tc.end); string(got) != "at "+tc.want {
+				t.Errorf("AppendFormatRange() = %q, want %q", got, "at "+tc.want)
+			}
+			parts := format.FormatRangeToParts(tc.start, tc.end)
+			assertRangePartsShared(t, parts)
+			if got := joinRangePartValues(parts); got != tc.want {
+				t.Errorf("joined range parts = %q, want %q", got, tc.want)
+			}
+		}
+	})
+
 	t.Run("date-time short record stops before second", func(t *testing.T) {
 		t.Parallel()
 

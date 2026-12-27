@@ -87,3 +87,29 @@ func ExampleDateTimeFormat_FormatRange() {
 	// 5/8 – 6/8
 	// 5/8 – 6/8
 }
+
+// When clocks go back, format departure and arrival separately to show both
+// offsets. Compute the travel time from the original instants.
+func ExampleDateTimeFormat_FormatRange_repeatedHour() {
+	format, err := datetimeformat.New("en-US", datetimeformat.Options{
+		TimeZone:     "America/New_York",
+		TimeZoneName: datetimeformat.ShortOffsetTimeZoneName,
+		HourCycle:    datetimeformat.H23HourCycle,
+		Hour:         datetimeformat.TwoDigitFieldStyle,
+		Minute:       datetimeformat.TwoDigitFieldStyle,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	departure := time.Date(2026, time.November, 1, 5, 30, 0, 0, time.UTC)
+	arrival := departure.Add(time.Hour)
+	fmt.Println(format.FormatRange(departure, arrival))
+	fmt.Println(format.Format(departure), "to", format.Format(arrival))
+	fmt.Println(arrival.Sub(departure))
+
+	// Output:
+	// 01:30 GMT-4
+	// 01:30 GMT-4 to 01:30 GMT-5
+	// 1h0m0s
+}

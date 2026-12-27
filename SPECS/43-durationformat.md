@@ -22,4 +22,8 @@ before the word. Its sign and direction marks carry the same unit. For
 example, a negative duration of one day and three hours in long Arabic
 places the only sign on the day.
 
-Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. Provide `Format`, `AppendFormat`, and `FormatToParts`. Embedded number parts carry their unit, including embedded literals. Digital separators and list glue are unitless. `Duration{}` is a valid zero duration controlled by display defaults. When all units are omitted from the output, `Format` returns an empty string and `FormatToParts` returns a non-nil empty slice. For example, zero seconds in `en` produces no parts with default options and displays `0:00:00` in digital style. A service locale requires unit, number, list and plural data.
+Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. A service locale requires unit, number, list and plural data.
+
+Joining the values from `FormatToParts` gives the same text as `Format` and the suffix written by `AppendFormat`. Embedded number parts carry their unit, including embedded literals. Digital separators and list connectors are unitless. Callers can modify the returned slice without affecting later calls.
+
+`Duration{}` is a valid zero duration controlled by display defaults. When all units are omitted from the output, `Format` returns an empty string and `FormatToParts` returns a non-nil empty slice. For example, zero seconds in `en` produces no parts with default options and displays `0:00:00` in digital style.

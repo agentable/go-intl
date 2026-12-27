@@ -7,6 +7,7 @@ import (
 
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/decimal"
+	"github.com/agentable/go-intl/numberformat"
 	"github.com/agentable/go-intl/pluralrules"
 )
 
@@ -43,6 +44,32 @@ func Example_options() {
 	// 2: two
 	// 3: few
 	// 4: other
+}
+
+// Use the same precision for the displayed number and its plural category.
+func ExamplePluralRules_Select_precision() {
+	count := decimal.Float(1.04)
+	for digits := range 2 {
+		numbers, err := numberformat.New("en", numberformat.Options{
+			MinimumFractionDigits: &digits,
+			MaximumFractionDigits: &digits,
+		})
+		if err != nil {
+			panic(err)
+		}
+		rules, err := pluralrules.New("en", pluralrules.Options{
+			MinimumFractionDigits: &digits,
+			MaximumFractionDigits: &digits,
+		})
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(numbers.Format(count), rules.Select(count))
+	}
+
+	// Output:
+	// 1 one
+	// 1.0 other
 }
 
 // French compact notation rounds 999,500 up to one million here.

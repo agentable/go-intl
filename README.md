@@ -121,6 +121,10 @@ Import the packages you need from `github.com/agentable/go-intl`.
 | Display elapsed time | [`durationformat`](durationformat/) | `FromStd`, `Format` |
 | Show a destination name from a region code | [`displaynames`](displaynames/) | `New`, `Of` |
 
+When clocks go back, `FormatRange` can show a single local time for two
+different instants. To show both offsets, [format departure and arrival
+separately](datetimeformat/example_test.go).
+
 ## Choose a locale
 
 Pass a tag to `New` or an ordered `locale.List` to `NewForLocales`.
