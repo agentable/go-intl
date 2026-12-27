@@ -429,3 +429,14 @@ func TestPluralRulesConcurrentSelect(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestPluralLocaleWithExplicitScript(t *testing.T) {
+	t.Parallel()
+	rules, err := New("und-Arab-FR", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rules.SelectInt(2); got != Two {
+		t.Fatalf("SelectInt(2) = %s, want two", got)
+	}
+}

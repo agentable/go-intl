@@ -1,6 +1,8 @@
 package displaynames_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/agentable/go-intl/displaynames"
@@ -73,4 +75,24 @@ func benchmarkDisplayNames(b *testing.B, typ displaynames.Type, opts displayname
 		b.Fatal(err)
 	}
 	return dn
+}
+
+func BenchmarkLanguageVariants(b *testing.B) {
+	dn := benchmarkDisplayNames(b, displaynames.Language, displaynames.Options{})
+	for _, count := range []int{1024, 2048, 4096} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			var tag strings.Builder
+			tag.WriteString("en")
+			for i := range count {
+				fmt.Fprintf(&tag, "-%05d", i)
+			}
+			code := tag.String()
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, ok, err := dn.Of(code); err != nil || !ok {
+					b.Fatalf("Of failed: ok=%v, error=%v", ok, err)
+				}
+			}
+		})
+	}
 }

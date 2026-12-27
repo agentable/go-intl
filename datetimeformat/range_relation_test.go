@@ -571,3 +571,35 @@ func TestDateTimeFormatTransitionWitnesses(t *testing.T) {
 		})
 	}
 }
+
+func TestWeekdayOnlyRange(t *testing.T) {
+	t.Parallel()
+	format, err := New("en-US", Options{Weekday: LongFieldStyle, TimeZone: "America/New_York"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	friday := time.Date(2026, time.May, 8, 23, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		end  time.Time
+		want string
+	}{
+		{friday.Add(2 * time.Hour), "Friday"},
+		{friday.AddDate(0, 0, 1), "Friday – Saturday"},
+		{friday.AddDate(0, 0, -1), "Friday – Thursday"},
+		{friday.AddDate(0, 0, 7), "Friday – Friday"},
+		{friday.AddDate(0, 1, 0), "Friday – Monday"},
+		{friday.AddDate(1, 0, 0), "Friday – Saturday"},
+	} {
+		parts := format.FormatRangeToParts(friday, tc.end)
+		got := format.FormatRange(friday, tc.end)
+		if got != tc.want || string(format.AppendFormatRange(nil, friday, tc.end)) != tc.want || joinRangePartValues(parts) != tc.want {
+			t.Errorf("range to %v = %q, parts %#v, want %q", tc.end, got, parts, tc.want)
+		}
+		if tc.want == "Friday" {
+			assertRangePartsShared(t, parts)
+		} else if len(parts) != 3 || parts[0].Type != PartWeekday || parts[2].Type != PartWeekday ||
+			parts[0].Source != intl.StartRange || parts[1].Source != intl.Shared || parts[2].Source != intl.EndRange {
+			t.Errorf("unexpected weekday range parts %#v", parts)
+		}
+	}
+}

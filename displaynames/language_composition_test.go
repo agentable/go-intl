@@ -108,3 +108,19 @@ func TestUnknownLanguageComponentFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestVariantListOrderAndDuplicates(t *testing.T) {
+	t.Parallel()
+	names, err := displaynames.New("en", displaynames.Language, displaynames.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tag = "en-00000-00001-00002-00003-00004-00005-00006-00007-00008-abcde"
+	const want = "English (00000, 00001, 00002, 00003, 00004, 00005, 00006, 00007, 00008, abcde)"
+	if got, ok, err := names.Of(tag); err != nil || !ok || got != want {
+		t.Fatalf("Of = %q, %v, %v, want %q", got, ok, err, want)
+	}
+	if _, _, err := names.Of(tag + "-ABCDE"); err == nil {
+		t.Fatal("accepted a case-insensitive duplicate variant")
+	}
+}

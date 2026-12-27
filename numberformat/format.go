@@ -187,7 +187,7 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 		unsigned := trimMinusBytes(formatted)
 		var cp compactAffixPattern
 		if entry != nil && entry.patterns[pluralop.Other].set {
-			if !d.Negative() && entry.exactOne.set && bytesEqualOne(unsigned) {
+			if !d.Negative() && entry.exactOne.set && isCompactOne(unsigned) {
 				cp = entry.exactOne
 			} else {
 				cat := state.cardinalRule(pluralop.GetBytesOperands(unsigned, entry.exponent))

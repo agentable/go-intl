@@ -2,6 +2,11 @@
 
 A message selector constructs `pluralrules.New` with cardinal or ordinal rules and digit options. `Select` returns one of zero, one, two, few, many, or other. Classification depends on the localized rounding policy. Apply it before deriving the operands. The sign does not create a new category. Nonfinite single values select other.
 
+`Category` encodes and decodes the six lowercase category names as text.
+Invalid names return `intl.ErrInvalidValue` without changing the receiver.
+JSON readers should use the quoted category name in `pluralCategories`.
+Numeric enum values are no longer accepted during JSON decoding.
+
 Compute the CLDR operands from decimal text before digit substitution. Preserve integer magnitude, the visible fraction with and without trailing zeros, and both fraction lengths. Generate read-only cardinal and ordinal functions from CLDR. An unknown data locale has no rule and cannot advertise support. Never fabricate an English fallback. Resolved categories must reflect the selected rule.
 
 CLDR `=` ranges contain integers only, including after modulo. A visible zero fraction still represents an integer. For Arabic cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding `3.5` to `4` selects `few`. The `!=` relation excludes the entire list of matching values and ranges.

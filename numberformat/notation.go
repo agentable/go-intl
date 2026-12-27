@@ -39,14 +39,18 @@ func compactPatternForFormatted(entry *compactPatternEntry, formatted string, ne
 		return compactAffixPattern{}
 	}
 	unsigned := strings.TrimPrefix(formatted, "-")
-	if !negative && entry.exactOne.set && stringEqualOne(unsigned) {
+	if !negative && entry.exactOne.set && isCompactOne(unsigned) {
 		return entry.exactOne
 	}
 	category := pluralCategoryWithExponent(cardinalRule, unsigned, entry.exponent)
 	return entry.pattern(category)
 }
 
-func stringEqualOne(unsigned string) bool {
+// Integer padding and visible fraction zeros do not affect an exact-one pattern.
+func isCompactOne[T string | []byte](unsigned T) bool {
+	for len(unsigned) > 0 && unsigned[0] == '0' {
+		unsigned = unsigned[1:]
+	}
 	if len(unsigned) == 0 || unsigned[0] != '1' {
 		return false
 	}
@@ -58,24 +62,6 @@ func stringEqualOne(unsigned string) bool {
 	}
 	for i := 2; i < len(unsigned); i++ {
 		if unsigned[i] != '0' {
-			return false
-		}
-	}
-	return true
-}
-
-func bytesEqualOne(unsigned []byte) bool {
-	if len(unsigned) == 0 || unsigned[0] != '1' {
-		return false
-	}
-	if len(unsigned) == 1 {
-		return true
-	}
-	if unsigned[1] != '.' {
-		return false
-	}
-	for _, b := range unsigned[2:] {
-		if b != '0' {
 			return false
 		}
 	}

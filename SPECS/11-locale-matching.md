@@ -4,7 +4,7 @@ A constructor negotiates over the locale data needed by that service. Preserve t
 
 Lookup removes the Unicode extension and tries the request then successively less specific candidates, dropping a singleton together with its suffix. Exhausting one request advances to the next. Constructor lookup may ultimately use its default data locale. Static `SupportedLocalesOf` returns the canonical requested entries supported by the service in request order, preserves their extensions, and omits unsupported requests. It reads only the matcher option.
 
-Best fit compiles the available locales and their maximized identities once. Prefer an exact match, then likely-subtag equivalents and truncations, then compare candidates using generated CLDR written-language matching rules, including directional rules, region variables and paradigm preferences. Apply the request-order and derived-alias penalties and the rejection threshold. Keep memoization bounded even when every incoming language list is new.
+Best fit compiles the available locales and their maximized identities once. An exact match for the first request wins immediately. Score other candidates by maximized identity using generated CLDR written-language matching rules, including directional rules, region variables and paradigm preferences. A zero distance can still tie. Apply the request-order and derived-alias penalties and the rejection threshold. Keep memoization bounded even when every incoming language list is new.
 
 Equal scores across requests favor the earlier request. For one request,
 when two directly backed locales tie, prefer the exact canonical tag after

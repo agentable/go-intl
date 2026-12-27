@@ -242,13 +242,13 @@ func unicodeLanguageIDLength(parts []string) int {
 	if i < len(parts) && IsUnicodeRegionSubtag(parts[i]) {
 		i++
 	}
-	varStart := i
+	seen := make(map[string]bool)
 	for ; i < len(parts) && IsUnicodeVariantSubtag(parts[i]); i++ {
-		for j := varStart; j < i; j++ {
-			if asciiEqualFold(parts[j], parts[i]) {
-				return 0
-			}
+		variant := asciiLower(parts[i])
+		if seen[variant] {
+			return 0
 		}
+		seen[variant] = true
 	}
 	return i
 }
@@ -547,18 +547,6 @@ func asciiLowerByte(b byte) byte {
 		return b + ('a' - 'A')
 	}
 	return b
-}
-
-func asciiEqualFold(a, b string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range len(a) {
-		if asciiLowerByte(a[i]) != asciiLowerByte(b[i]) {
-			return false
-		}
-	}
-	return true
 }
 
 func asciiLower(s string) string {

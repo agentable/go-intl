@@ -2,8 +2,12 @@ package pluralrules
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"reflect"
 	"regexp"
 	"testing"
+
+	intl "github.com/agentable/go-intl"
 )
 
 // TestResolvedOptionsJSONKeyOrder pins the marshaled key order to the ECMA-402
@@ -65,5 +69,34 @@ func TestResolvedOptionsJSONKeyOrder(t *testing.T) {
 			t.Errorf("resolvedOptions key %q out of ECMA-402 order\n got: %v\nwant order: %v", k, got, want)
 		}
 		last = idx
+	}
+}
+
+func TestResolvedPluralCategoriesRoundTrip(t *testing.T) {
+	t.Parallel()
+	for _, tag := range []string{"en", "ar"} {
+		rules, err := New(tag, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := rules.ResolvedOptions()
+		data, err := json.Marshal(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got ResolvedOptions
+		if err := json.Unmarshal(data, &got); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("round trip %s = %#v, %v, want %#v", tag, got, err, want)
+		}
+	}
+	for _, input := range []string{"", "One", "1", "unknown"} {
+		category := Few
+		if err := category.UnmarshalText([]byte(input)); !errors.Is(err, intl.ErrInvalidValue) || category != Few {
+			t.Errorf("UnmarshalText(%q) = %v, category %v", input, err, category)
+		}
+	}
+	var category Category
+	if err := json.Unmarshal([]byte("99"), &category); err == nil {
+		t.Fatal("accepted a numeric category")
 	}
 }

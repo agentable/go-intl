@@ -191,7 +191,7 @@ func (f *DateTimeFormat) appendPatternToken(dst []byte, token patternToken, t lo
 	field, width := token.field, token.width
 	switch field {
 	case 'E', 'e', 'c':
-		return append(dst, weekdayName(f.gregorian, t.Weekday, width)...), true
+		return append(dst, weekdayName(f.gregorian, t.Weekday, width, field == 'c')...), true
 	case 'M', 'L':
 		if width <= 2 {
 			return f.appendNumericField(dst, int(t.Month), width), true
@@ -282,7 +282,7 @@ func (f *DateTimeFormat) patternTokenPart(token patternToken, t localTime) (Part
 func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gregorian, digits numbering.DigitMapper) Part {
 	switch field {
 	case 'E', 'e', 'c':
-		return Part{Type: PartWeekday, Value: weekdayName(gregorian, t.Weekday, width)}
+		return Part{Type: PartWeekday, Value: weekdayName(gregorian, t.Weekday, width, field == 'c')}
 	case 'M', 'L':
 		return Part{Type: PartMonth, Value: monthName(gregorian, t.Month, width, digits, field == 'L')}
 	case 'd':

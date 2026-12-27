@@ -1,6 +1,7 @@
 package numberformat
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -39,12 +40,16 @@ func TestCompactPatternQuotedLiterals(t *testing.T) {
 
 func TestCompactExplicitOneRule(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
+	type compactCase struct {
 		name string
 		opts Options
 		val  pubdecimal.Value
 		want string
-	}{
+	}
+	padded := Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay, MinimumIntegerDigits: 2}
+	cases := []compactCase{
+		{"negative padded", padded, pubdecimal.Int(-1000), "-01 millier"},
+		{"fractional padded", padded, pubdecimal.Int(1100), "01,1 millier"},
 		{
 			name: "fr long 1000",
 			opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
@@ -76,7 +81,7 @@ func TestCompactExplicitOneRule(t *testing.T) {
 			want: "2 mille",
 		},
 	}
-	for _, tc := range cases {
+	check := func(tc compactCase) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f, err := New("fr", tc.opts)
@@ -86,10 +91,25 @@ func TestCompactExplicitOneRule(t *testing.T) {
 			if got := f.Format(tc.val); got != tc.want {
 				t.Errorf("Format = %q, want %q", got, tc.want)
 			}
+			if got := string(f.AppendFormat(nil, tc.val)); got != tc.want {
+				t.Errorf("AppendFormat = %q, want %q", got, tc.want)
+			}
 			parts := f.FormatToParts(tc.val)
+			if tc.want == "mille" && (len(parts) != 1 || parts[0].Type != PartCompact) {
+				t.Errorf("want only a compact part, got %#v", parts)
+			}
 			if got := partsText(parts); got != tc.want {
 				t.Errorf("FormatToParts text = %q, want %q (%#v)", got, tc.want, parts)
 			}
 		})
+	}
+	for _, tc := range cases {
+		check(tc)
+	}
+	for _, width := range []int{2, 21} {
+		opts := Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay, MinimumIntegerDigits: width}
+		for _, n := range []float64{999.9, 1000, 1001} {
+			check(compactCase{fmt.Sprintf("padded-%d/%g", width, n), opts, pubdecimal.Float(n), "mille"})
+		}
 	}
 }

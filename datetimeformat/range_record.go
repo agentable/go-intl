@@ -101,6 +101,9 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 			startField = dateRangeYear
 		case dateOptions.Day != "":
 			startField = dateRangeMonth
+		case dateOptions.Weekday != "":
+			// Weekday-only ranges repeat the selected weekday at each endpoint.
+			return
 		}
 	}
 	for field := startField; ; field-- {

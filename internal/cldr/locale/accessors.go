@@ -88,13 +88,13 @@ func MaximizeSubtags(language, script, region string) (lang, scr, reg string, ok
 	if langID != 0 && scriptID != 0 && regionID != 0 {
 		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, scriptID, regionID))
 	}
-	// Candidate 2: language-region
-	if !found && langID != 0 && regionID != 0 {
-		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, 0, regionID))
-	}
-	// Candidate 3: language-script
+	// Candidate 2: language-script
 	if !found && langID != 0 && scriptID != 0 {
 		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, scriptID, 0))
+	}
+	// Candidate 3: language-region
+	if !found && langID != 0 && regionID != 0 {
+		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, 0, regionID))
 	}
 	// Candidate 4: language
 	if !found && langID != 0 {

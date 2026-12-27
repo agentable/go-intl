@@ -37,6 +37,16 @@ func (c Category) MarshalText() ([]byte, error) {
 	return pluralop.Category(c).MarshalText()
 }
 
+// UnmarshalText parses a lowercase CLDR category name. Invalid input leaves c unchanged.
+func (c *Category) UnmarshalText(text []byte) error {
+	category, ok := pluralop.ParseCategory(string(text))
+	if !ok {
+		return ecma402.InvalidValueErrorExpected("pluralrules", "category", string(text), "", "zero, one, two, few, many or other", nil)
+	}
+	*c = Category(category)
+	return nil
+}
+
 // PluralRules selects locale-aware plural categories for numbers and ranges.
 // It is safe for concurrent use.
 type PluralRules struct {

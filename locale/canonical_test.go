@@ -12,6 +12,10 @@ func TestMaximize(t *testing.T) {
 		want string
 	}{
 		{in: "en", want: "en-Latn-US"},
+		{in: "und-Arab-FR", want: "ar-Arab-FR"},
+		{in: "und-Arab-FR-u-nu-latn", want: "ar-Arab-FR-u-nu-latn"},
+		{in: "und-Arab-GB", want: "ur-Arab-GB"},
+		{in: "und-Latn-FR", want: "fr-Latn-FR"},
 		{in: "zh", want: "zh-Hans-CN"},
 		{in: "zh-Hant", want: "zh-Hant-TW"},
 	}

@@ -616,3 +616,14 @@ func TestSupportedLocalesOfErrors(t *testing.T) {
 	testcontract.AssertOptionError(t, err, "numberformat", intl.InvalidOption, "localeMatcher", "bad", "en-US")
 	testcontract.AssertOptionExpected(t, err, `one of "lookup", "best fit"`)
 }
+
+func TestNumberLocaleWithExplicitScript(t *testing.T) {
+	t.Parallel()
+	f, err := New("und-Arab-FR", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ResolvedOptions().Locale.String(); got != "ar" {
+		t.Fatalf("locale = %q, want ar", got)
+	}
+}

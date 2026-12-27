@@ -94,14 +94,13 @@ func adjustFieldTypes(format skeletonFormat, opts skeletonOptions) skeletonForma
 	adjustNumericField(&format, &format.Year, opts.Year, 'y')
 	if opts.Month != "" && format.Month != opts.Month {
 		if canAdjustMonthStyle(format.Pattern, monthPatternFields, opts.Month) {
-			format.Pattern = adjustPatternFields(format.Pattern, "M", monthPatternWidth('M', opts.Month))
-			format.Pattern = adjustPatternFields(format.Pattern, "L", monthPatternWidth('L', opts.Month))
+			format.Pattern = adjustNameWidth(format.Pattern, monthPatternFields, opts.Month)
 			format.Month = opts.Month
 		}
 	}
 	adjustNumericField(&format, &format.Day, opts.Day, 'd')
 	if opts.Weekday != "" && format.Weekday != opts.Weekday {
-		format.Pattern = adjustPatternFields(format.Pattern, weekdayPatternFields, monthPatternWidth('E', MonthStyle(opts.Weekday)))
+		format.Pattern = adjustNameWidth(format.Pattern, weekdayPatternFields, MonthStyle(opts.Weekday))
 		format.Weekday = opts.Weekday
 	}
 	if opts.Era != "" && format.Era != opts.Era {
@@ -166,6 +165,16 @@ func adjustNumericField(format *skeletonFormat, current *NumericStyle, requested
 	}
 	format.Pattern = adjustPatternFields(format.Pattern, string(char), numericPatternWidthFor(char, requested))
 	*current = requested
+}
+
+// Month and weekday letters encode grammatical context independently of width.
+func adjustNameWidth(pattern, fields string, style MonthStyle) string {
+	for i := range len(fields) {
+		if strings.IndexByte(pattern, fields[i]) >= 0 {
+			pattern = adjustPatternFields(pattern, fields[i:i+1], monthPatternWidth(fields[i], style))
+		}
+	}
+	return pattern
 }
 
 func adjustPatternFields(pattern, chars, replacement string) string {

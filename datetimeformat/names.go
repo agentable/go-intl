@@ -7,14 +7,20 @@ import (
 	"github.com/agentable/go-intl/internal/numbering"
 )
 
-func weekdayName(gregorian *cldrdate.Gregorian, weekday time.Weekday, width int) string {
-	if width == 5 {
-		return gregorian.Weekdays.Narrow[int(weekday)]
+func weekdayName(gregorian *cldrdate.Gregorian, weekday time.Weekday, width int, standalone bool) string {
+	names := &gregorian.Weekdays
+	wide, abbr, narrow := &names.Wide, &names.Abbr, &names.Narrow
+	if standalone {
+		wide, abbr, narrow = &names.StandWide, &names.StandAbbr, &names.StandNarrow
 	}
-	if width == 4 {
-		return gregorian.Weekdays.Wide[int(weekday)]
+	switch width {
+	case 5:
+		return narrow[weekday]
+	case 4:
+		return wide[weekday]
+	default:
+		return abbr[weekday]
 	}
-	return gregorian.Weekdays.Abbr[int(weekday)]
 }
 
 func monthName(gregorian *cldrdate.Gregorian, month time.Month, width int, digits numbering.DigitMapper, standalone bool) string {

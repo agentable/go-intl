@@ -220,24 +220,25 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 	if len(components) == 0 {
 		return base, true
 	}
-	var joined string
-	if len(components) == 1 {
-		joined = components[0]
-	} else {
-		localeSeparator := rec.localeSeparator
-		if localeSeparator == "" {
-			localeSeparator = defaultLocaleSeparator
-		}
-		var sepBuf [128]byte
-		var curBuf [128]byte
-		cur := append(curBuf[:0], components[0]...)
-		for _, part := range components[1:] {
-			next := pattern.AppendIndexed(sepBuf[:0], localeSeparator, string(cur), part)
-			cur = append(cur[:0], next...)
-		}
-		joined = string(cur)
-	}
+	joined := joinQualifiers(components, rec.localeSeparator)
 	return applyLocalePattern(rec.localePattern, base, joined), true
+}
+
+func joinQualifiers(parts []string, separator string) string {
+	if separator == "" {
+		separator = defaultLocaleSeparator
+	}
+	// Ordinary patterns only insert a literal between each pair of names.
+	middle, prefix := strings.CutPrefix(separator, "{0}")
+	middle, suffix := strings.CutSuffix(middle, "{1}")
+	if prefix && suffix && !strings.ContainsAny(middle, "{}") {
+		return strings.Join(parts, middle)
+	}
+	joined := parts[0]
+	for _, part := range parts[1:] {
+		joined = pattern.FormatIndexed(separator, joined, part)
+	}
+	return joined
 }
 
 func splitDashInto(dst []string, s string) []string {

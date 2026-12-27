@@ -129,12 +129,15 @@ func (m *Matcher) bestFit(requested []string, defaultLocale string) Result {
 }
 
 func (m *Matcher) matchRequested(requested []string) bestMatchResult {
-	// Exact matches already avoid maximization and distance work.
+	// Only a literal first choice wins without scoring. Several resources
+	// may have the same maximized identity, even at distance zero.
+	if len(requested) > 0 {
+		if original, ok := m.exact[requested[0]]; ok {
+			return bestMatchResult{matchedSupported: original}
+		}
+	}
 	if len(requested) != 1 || len(requested[0]) > 256 {
 		return m.findBestMatch(requested, DefaultMatchingThreshold)
-	}
-	if original, ok := m.exact[requested[0]]; ok {
-		return bestMatchResult{matchedSupported: original}
 	}
 	if cached := m.lastMatch.Load(); cached != nil && cached.requested == requested[0] {
 		return cached.result
@@ -147,56 +150,6 @@ func (m *Matcher) matchRequested(requested []string) bestMatchResult {
 func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResult {
 	result := bestMatchResult{}
 	lowestDistance := math.MaxInt
-	for i, desired := range requested {
-		if original, ok := m.exact[desired]; ok {
-			result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: original, distance: i * 40}
-			if result.distance == 0 {
-				return result
-			}
-			lowestDistance = result.distance
-			break
-		}
-	}
-
-	var smallMaximized [4]string
-	maximizedRequested := smallMaximized[:]
-	if len(requested) > len(smallMaximized) {
-		maximizedRequested = make([]string, len(requested))
-	}
-	for i, desired := range requested {
-		maximized := m.maximize(desired)
-		maximizedRequested[i] = maximized
-		if maximized == desired {
-			continue
-		}
-		j := 0
-		for candidate := maximized; candidate != ""; {
-			if candidate != desired {
-				if original, ok := m.exact[candidate]; ok {
-					distance := j*10 + i*40
-					if m.maximizedByLocale[candidate] == maximized {
-						distance = i * 40
-					}
-					if distance < lowestDistance {
-						lowestDistance = distance
-						result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: original, distance: distance}
-					}
-					break
-				}
-			}
-			parent, _, found := strings.CutLast(candidate, "-")
-			if !found {
-				break
-			}
-			candidate = parent
-			j++
-		}
-	}
-	if result.matchedSupported != "" && lowestDistance == 0 {
-		return result
-	}
-
-	lowestDistance = math.MaxInt
 	bestSupportedIdx := 0
 	rules := m.distanceProfile.rules
 	for i := range requested {
@@ -204,7 +157,7 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 		if basePenalty >= lowestDistance || basePenalty >= threshold {
 			break
 		}
-		desiredMeta := m.distanceProfile.metaFor(parseLanguageScriptRegion(maximizedRequested[i]))
+		desiredMeta := m.distanceProfile.metaFor(parseLanguageScriptRegion(m.maximize(requested[i])))
 		checkCandidate := func(j int) {
 			distance := m.distanceProfile.distanceMeta(desiredMeta, m.supportedMeta[j]) + basePenalty
 			if m.derived[j] {

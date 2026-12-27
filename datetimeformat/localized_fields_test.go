@@ -10,6 +10,7 @@ import (
 
 func TestDateTimeFormatLocalizedFieldWidths(t *testing.T) {
 	t.Parallel()
+	friday := time.Date(2026, time.May, 8, 9, 7, 0, 0, time.UTC)
 
 	tests := []struct {
 		name    string
@@ -18,6 +19,11 @@ func TestDateTimeFormatLocalizedFieldWidths(t *testing.T) {
 		date    time.Time
 		want    string
 	}{
+		{"standalone weekday", "fi", Options{Weekday: LongFieldStyle, TimeZone: "UTC"}, friday, "perjantai"},
+		{"full date", "fi", Options{DateStyle: FullStyle, TimeZone: "UTC"}, friday, "perjantai 8. toukokuuta 2026"},
+		{"weekday with hour", "fi", Options{Weekday: LongFieldStyle, Hour: NumericFieldStyle, TimeZone: "UTC"}, friday, "perjantai klo 9"},
+		{"weekday with time", "fi", Options{Weekday: LongFieldStyle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, TimeZone: "UTC"}, friday, "perjantaina 9.07"},
+		{"abbreviated standalone weekday", "de", Options{Weekday: ShortFieldStyle, TimeZone: "UTC"}, friday, "Fr"},
 		{
 			name:   "abbreviated weekday and numeric month",
 			locale: "en-US-u-nu-arab",
@@ -76,11 +82,11 @@ func TestDateTimeFormatLocalizedFieldWidths(t *testing.T) {
 			if got := format.Format(tc.date); got != tc.want {
 				t.Fatalf("Format() = %q, want %q", got, tc.want)
 			}
-			parts := format.FormatToParts(tc.date)
-			var joined string
-			for _, part := range parts {
-				joined += part.Value
+			if got := string(format.AppendFormat(nil, tc.date)); got != tc.want {
+				t.Fatalf("AppendFormat() = %q, want %q", got, tc.want)
 			}
+			parts := format.FormatToParts(tc.date)
+			joined := joinPartValues(parts)
 			if joined != tc.want {
 				t.Fatalf("joined FormatToParts() = %q, want %q; parts=%#v", joined, tc.want, parts)
 			}
