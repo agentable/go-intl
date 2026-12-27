@@ -28,16 +28,14 @@ type Part struct {
 // halfExpand rounding).
 func DefaultDecimalOptions() ResolvedDigitOptions {
 	return ResolvedDigitOptions{
-		DigitOptions: DigitOptions{
-			MinimumIntegerDigits:  1,
-			MinimumFractionDigits: 0,
-			MaximumFractionDigits: 3,
-			RoundingIncrement:     1,
-			RoundingMode:          decimal.RoundHalfExpand,
-			RoundingPriority:      "auto",
-			TrailingZeroDisplay:   "auto",
-		},
-		RoundingType: RoundingTypeFractionDigits,
+		MinimumIntegerDigits:  1,
+		MinimumFractionDigits: 0,
+		MaximumFractionDigits: 3,
+		RoundingIncrement:     1,
+		RoundingMode:          decimal.RoundHalfExpand,
+		RoundingPriority:      "auto",
+		TrailingZeroDisplay:   "auto",
+		RoundingType:          RoundingTypeFractionDigits,
 	}
 }
 

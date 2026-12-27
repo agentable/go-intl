@@ -11,6 +11,9 @@ The [workspace](go.work) contains the public root module and the private
 [`tools` module](tools/go.mod). Keep the root free of external dependencies
 and preserve its published checksums.
 
+[`task help`](Taskfile.yml) lists the available tasks. `task fmt:check` checks
+formatting without rewriting Go files.
+
 | Command | Scope |
 | --- | --- |
 | `go test ./numberformat -run '^TestSupportedLocalesOf$'` | Example of a focused public API test |
@@ -34,7 +37,7 @@ changes to the generator or its inputs.
 1. Identify the ECMA-402 algorithm that owns the behavior. Start with [the specification](.references/ecma402/spec/) and the matching [project contract](SPECS/00-vision-and-scope.md).
 2. For behavior changes, compare the relevant [FormatJS implementation](.references/formatjs/) and [Node/V8 behavior](.references/node/). Treat the pinned data profile as evidence for data-driven differences.
 3. Reproduce the problem through the caller's formatter. Test observable behavior and generated data. Keep prose in `SPECS/` and avoid tests that only repeat it.
-4. Update affected contracts and examples. Record accepted differences with the constructor's fixtures. Run `task verify` once the focused test passes.
+4. Update affected contracts and examples. Record accepted differences with the constructor's fixtures. During development, run only focused checks for the affected packages or test cases. Run the full test suite and verification with `task verify` only at the end of the task, before reporting completion.
 
 ## Boundaries
 
@@ -51,6 +54,11 @@ Report a dependency defect in `reports/<dependency-name>.md` and leave the
 fix to the dependency. Include its version, trigger, expected and observed
 behavior, relevant error, and possible upstream fix.
 
-## Documentation skills
+## Agent skills
 
-Use [agent-md-writing](.agents/skills/agent-md-writing/), [readme-writing](.agents/skills/readme-writing/), and [spec-writing](.agents/skills/spec-writing/) for their respective documents.
+| Skill | When to use |
+| --- | --- |
+| [code-simplifying](.agents/skills/code-simplifying/SKILL.md) | Simplify names and control flow without changing behavior. |
+| [modernizing](.agents/skills/modernizing/SKILL.md) | Use language and standard library features supported by the module's Go version. |
+| [go-best-practices](.agents/skills/go-best-practices/SKILL.md) | Check Go naming, error handling, interfaces, and tests. |
+| [code-review](.agents/skills/code-review/SKILL.md) | Review the diff for correctness, regressions, and missing tests. |

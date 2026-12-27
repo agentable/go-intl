@@ -224,12 +224,10 @@ func SetNumberFormatDigitOptions(in DigitOptionConfig, mnfdDefault, mxfdDefault 
 	}
 
 	out := ResolvedDigitOptions{
-		DigitOptions: DigitOptions{
-			MinimumIntegerDigits: in.MinimumIntegerDigits,
-			RoundingIncrement:    in.RoundingIncrement,
-			RoundingMode:         roundingMode,
-			TrailingZeroDisplay:  in.TrailingZeroDisplay,
-		},
+		MinimumIntegerDigits: in.MinimumIntegerDigits,
+		RoundingIncrement:    in.RoundingIncrement,
+		RoundingMode:         roundingMode,
+		TrailingZeroDisplay:  in.TrailingZeroDisplay,
 	}
 
 	hasSd := in.HasMinimumSignificantDigits || in.HasMaximumSignificantDigits

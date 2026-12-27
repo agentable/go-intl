@@ -1,8 +1,11 @@
 package pluralrules_test
 
 import (
+	"errors"
 	"fmt"
+	"math"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/decimal"
 	"github.com/agentable/go-intl/pluralrules"
 )
@@ -63,4 +66,32 @@ func ExamplePluralRules_SelectRange() {
 	// Output:
 	// other
 	// many
+}
+
+// Check the error before using Other to choose a translation.
+func ExamplePluralRules_SelectRange_invalidEndpoint() {
+	rules, err := pluralrules.New("fr", pluralrules.Options{
+		Notation:              pluralrules.CompactNotation,
+		MaximumFractionDigits: new(0),
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	for _, end := range []decimal.Value{decimal.Int(1_000_000), decimal.Float(math.NaN())} {
+		category, err := rules.SelectRange(decimal.Int(1), end)
+		if err != nil {
+			detail, ok := errors.AsType[*intl.Error](err)
+			if !ok || !errors.Is(err, intl.ErrInvalidValue) {
+				panic(err)
+			}
+			fmt.Println(detail.Name, detail.Value)
+			continue
+		}
+		fmt.Println(category)
+	}
+
+	// Output:
+	// other
+	// end NaN
 }

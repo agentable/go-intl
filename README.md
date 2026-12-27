@@ -144,6 +144,9 @@ See [options and errors](SPECS/12-abstract-operations.md) and the
 
 ## Development
 
+Run [`task verify`](Taskfile.yml) for the repository checks. Review any changes
+to Go source files afterward.
+
 Run `task test` for offline race tests. The [contributor guide](Agents.md)
 covers full verification, conformance fixtures, and data generation.
 
