@@ -34,9 +34,12 @@ func gregoryLocalTimeMasked(t time.Time, mask localTimeFields) localTime {
 	lt := localTime{Time: t}
 	if mask&(localFieldDate|localFieldWeekday|localFieldClock) != 0 {
 		_, offset := t.Zone()
-		localSec := t.Unix() + int64(offset)
-		days := localSec / 86400
-		secOfDay := localSec % 86400
+		// Apply the offset to the remainder so even the Unix limits fit.
+		sec := t.Unix()
+		days := sec / 86400
+		secOfDay := sec%86400 + int64(offset)
+		days += secOfDay / 86400
+		secOfDay %= 86400
 		if secOfDay < 0 {
 			days--
 			secOfDay += 86400

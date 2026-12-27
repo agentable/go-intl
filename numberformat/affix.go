@@ -328,8 +328,7 @@ func compileAffixLiteral(text string, currency Part, symbols cldrnumber.NumberSy
 		switch r {
 		case '¤':
 			if currency.Type == PartCurrency {
-				flush()
-				out = append(out, currency)
+				appendMergedBidi(currency)
 				continue
 			}
 			literal.WriteRune(r)
@@ -531,14 +530,17 @@ func splitLeadingSign(parts []Part) (Part, []Part) {
 }
 
 func appendPatternTextParts(parts []Part, text string, typ PartType) []Part {
+	isLiteral := func(r rune) bool {
+		return unicode.IsSpace(r) || typ == PartCompact && isBidiSignMark(r)
+	}
 	for text != "" {
-		trimmed := strings.TrimLeftFunc(text, unicode.IsSpace)
+		trimmed := strings.TrimLeftFunc(text, isLiteral)
 		if len(trimmed) != len(text) {
 			parts = append(parts, Part{Type: PartLiteral, Value: text[:len(text)-len(trimmed)]})
 			text = trimmed
 			continue
 		}
-		idx := strings.IndexFunc(text, unicode.IsSpace)
+		idx := strings.IndexFunc(text, isLiteral)
 		if idx < 0 {
 			return append(parts, Part{Type: typ, Value: text})
 		}

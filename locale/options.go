@@ -1,7 +1,6 @@
 package locale
 
 import (
-	"slices"
 	"strings"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
@@ -42,11 +41,13 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 	variants := localeid.VariantSubtags(loc.tag)
 	if opts.Variants != "" {
 		variants = nil
+		seen := make(map[string]bool)
 		for value := range strings.SplitSeq(opts.Variants, "-") {
 			canonical, ok := localeid.CanonicalUnicodeVariantSubtag(value)
-			if !ok || slices.Contains(variants, canonical) {
+			if !ok || seen[canonical] {
 				return invalidLocaleOptionExpected("variants", opts.Variants, "one or more distinct Unicode variant subtags", nil)
 			}
+			seen[canonical] = true
 			variants = append(variants, canonical)
 		}
 	}

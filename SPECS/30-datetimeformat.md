@@ -16,6 +16,14 @@ The selected pattern controls weekday context. Keep stand-alone `c` distinct fro
 
 For an interval compare *semantic displayed fields*, including the relevant local date and day period. Do not infer equality solely from concatenated text. Indistinguishable endpoints collapse to shared fields. Choose a locale interval pattern for the greatest differing field when available. Fall back to a pattern distinguishing endpoints, including date context when times on different days would otherwise appear identical. Return each token as `startRange`, `endRange`, or `shared` and preserve the pattern's presentation order.
 
+For dates, compare through the finest selected field even if the locale
+has no interval pattern. Two days in March collapse to one month when
+the formatter shows only the year and month. A weekday requires day precision.
+
+For distinct local times, share a zone label only if both endpoints
+display the same label. A generic zone such as ET can stay shared, while
+a fallback to UTC−5 and UTC−4 requires both labels.
+
 A change in UTC offset alone does not distinguish endpoints. When the clock repeats an hour and the selected local fields match, the range shows the first endpoint, including its offset if requested. All parts are `shared`. For a [trip across the repeated hour](../datetimeformat/example_test.go), format each instant separately with `ShortOffsetTimeZoneName` and compute elapsed time with `end.Sub(start)`.
 
 When only the day is requested, add the month across a month boundary, the month and year across a year boundary, and the full date with era across an era boundary. For example, an `en-US` range from May 8 to June 8 in the same year reads `5/8 – 6/8`. Each month belongs to its endpoint.

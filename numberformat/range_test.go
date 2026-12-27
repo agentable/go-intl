@@ -543,6 +543,12 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			},
 		},
 		{
+			name:    "mixed percent repeats the single percent sign",
+			locale:  "en",
+			options: Options{Style: PercentStyle},
+			start:   pubdecimal.Float(-0.01), end: pubdecimal.Float(0.02), want: "-1% – 2%",
+		},
+		{
 			name:   "unit suffix collapses",
 			locale: "fr",
 			options: Options{
@@ -710,5 +716,41 @@ func TestArabicDayRangePreservesSign(t *testing.T) {
 	}
 	if got, err := f.AppendFormatRange([]byte("prefix"), start, end); err != nil || string(got) != "prefix"+text {
 		t.Errorf("AppendFormatRange = %q, %v", got, err)
+	}
+}
+
+func TestSignedRangeDistinguishesCrossingZero(t *testing.T) {
+	t.Parallel()
+	for _, tag := range []string{"ro", "hr", "mk", "sk", "my"} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			opts := Options{Style: PercentStyle}
+			start, neg, pos := pubdecimal.Float(-0.05), pubdecimal.Float(-0.02), pubdecimal.Float(0.02)
+			if tag == "my" {
+				opts = Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName}
+				start, neg, pos = pubdecimal.Int(-5), pubdecimal.Int(-2), pubdecimal.Int(2)
+			}
+			f, err := New(tag, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			both := mustFormatRange(t, f, start, neg)
+			if mixed := mustFormatRange(t, f, start, pos); both == mixed {
+				t.Errorf("negative and mixed ranges both formatted as %q", both)
+			}
+			if got, err := f.AppendFormatRange([]byte("range "), start, neg); err != nil || string(got) != "range "+both {
+				t.Errorf("AppendFormatRange = %q, %v", got, err)
+			}
+			parts := mustFormatRangeToParts(t, f, start, neg)
+			var signs []intl.RangeSource
+			for _, part := range parts {
+				if part.Type == PartMinusSign {
+					signs = append(signs, part.Source)
+				}
+			}
+			if !reflect.DeepEqual(signs, []intl.RangeSource{intl.StartRange, intl.EndRange}) || rangePartsText(parts) != both {
+				t.Errorf("wrong endpoint signs for %q: %#v", both, parts)
+			}
+		})
 	}
 }

@@ -2,7 +2,6 @@ package numberformat
 
 import (
 	"bytes"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -166,10 +165,6 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 	prefix, startParts, endParts, suffix := collapseRangeEndpointParts(startParts, endParts)
 	var sepBuf [32]byte
 	sep := appendRangeSeparator(sepBuf[:0], startParts, formatState.symbols.RangeSign)
-	for len(endParts) > 0 && endParts[0].Type == PartLiteral && strings.TrimFunc(endParts[0].Value, isBidiSignMark) == "" {
-		sep = append(sep, endParts[0].Value...)
-		endParts = endParts[1:]
-	}
 	out := make([]RangePart, len(prefix)+len(startParts)+1+len(endParts)+len(suffix))
 	n := len(prefix)
 	fillRangeParts(out[:n], prefix, intl.Shared)
@@ -222,24 +217,25 @@ func collapseRangeEndpointParts(startParts, endParts []Part) (prefix, start, end
 
 	sharedPrefix := startParts[:prefixCount]
 	sharedSuffix := endParts[len(endParts)-suffixCount:]
-	// Paired patterns wrap both endpoints with one logical affix pair. Signs
-	// share only with a paired percent suffix; units and currency names keep an
-	// identical sign on each endpoint.
-	if prefixCount > 0 && suffixCount > 0 && prefixWidth+suffixWidth > 1 &&
-		(!containsSignPart(sharedPrefix) || containsPartType(sharedSuffix, PartPercentSign)) {
+	// A single percent sign repeats on mixed-sign ranges ("-1% – 2%"),
+	// so the paired form "-1–2%" stays distinct. A wider suffix such as
+	// NBSP + % also collapses across zero and must keep both signs.
+	pairedPercent := prefixWidth == 1 && suffixWidth == 1 && containsPartType(sharedSuffix, PartPercentSign)
+	signed := prefixCount > 0 && isRangeSign(sharedPrefix[0].Type)
+	if prefixCount > 0 && suffixCount > 0 && prefixWidth+suffixWidth > 1 && (!signed || pairedPercent) {
 		return sharedPrefix, startParts[prefixCount : len(startParts)-suffixCount], endParts[prefixCount : len(endParts)-suffixCount], sharedSuffix
 	}
 	if suffixWidth > 1 || containsPartType(sharedSuffix, PartUnit) {
 		return nil, startParts[:len(startParts)-suffixCount], endParts[:len(endParts)-suffixCount], endParts[len(endParts)-suffixCount:]
 	}
-	if prefixWidth > 1 {
+	if prefixWidth > 1 && !signed {
 		return startParts[:prefixCount], startParts[prefixCount:], endParts[prefixCount:], nil
 	}
 	return nil, startParts, endParts, nil
 }
 
-func containsSignPart(parts []Part) bool {
-	return containsPartType(parts, PartMinusSign) || containsPartType(parts, PartPlusSign)
+func isRangeSign(typ PartType) bool {
+	return typ == PartMinusSign || typ == PartPlusSign
 }
 
 func containsPartType(parts []Part, typ PartType) bool {
@@ -256,6 +252,10 @@ func compatibleCollapsibleSuffixCount(startParts, endParts []Part) int {
 	for count < len(startParts) && count < len(endParts) {
 		start := startParts[len(startParts)-1-count]
 		end := endParts[len(endParts)-1-count]
+		if isRangeSign(start.Type) || isRangeSign(end.Type) {
+			// Keep the whole affix, including direction marks, with its sign.
+			return 0
+		}
 		if !isCollapsibleRangePart(start.Type) || start.Type != end.Type {
 			break
 		}
@@ -272,6 +272,12 @@ func commonCollapsiblePrefixCount(startParts, endParts []Part) int {
 	for count < len(startParts) && count < len(endParts) {
 		start := startParts[count]
 		end := endParts[count]
+		if isRangeSign(start.Type) || isRangeSign(end.Type) {
+			if count == 0 && start == end {
+				return 1
+			}
+			return 0
+		}
 		if !isCollapsibleRangePart(start.Type) || start != end {
 			break
 		}
@@ -290,9 +296,9 @@ func partWidth(parts []Part) int {
 
 func isCollapsibleRangePart(typ PartType) bool {
 	switch typ {
-	case PartUnit, PartMinusSign, PartPlusSign, PartPercentSign, PartExponentSeparator, PartExponentMinusSign, PartCurrency, PartLiteral:
+	case PartUnit, PartPercentSign, PartExponentSeparator, PartExponentMinusSign, PartCurrency, PartLiteral:
 		return true
-	case PartInteger, PartGroup, PartDecimal, PartFraction, PartNaN, PartInfinity, PartExponentInteger, PartCompact, PartApproximatelySign:
+	case PartMinusSign, PartPlusSign, PartInteger, PartGroup, PartDecimal, PartFraction, PartNaN, PartInfinity, PartExponentInteger, PartCompact, PartApproximatelySign:
 		return false
 	}
 	return false

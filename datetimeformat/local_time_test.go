@@ -1,6 +1,7 @@
 package datetimeformat
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -79,6 +80,29 @@ func TestGregoryLocalTimeMatchesStdlibAcrossErasAndZones(t *testing.T) {
 				t.Fatalf("gregoryLocalTime(%v) = %+v, want %d-%02d-%02d %02d:%02d:%02d (%v)",
 					in, got, wy, wm, wd, wh, wmin, ws, in.Weekday())
 			}
+		}
+	}
+}
+
+func TestLocalTimeOffsetAtUnixLimits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		sec    int64
+		offset int
+	}{
+		{math.MinInt64 + 3599, -3600},
+		{math.MaxInt64 - 3600, 3600},
+		{3599, -3600},
+		{-3601, 3600},
+	} {
+		at := time.Unix(tc.sec, 0).In(time.FixedZone("offset", tc.offset))
+		a, b := gregoryLocalTime(at), gregoryLocalTime(at.Add(time.Second))
+		if tc.sec == 3599 || tc.sec == -3601 {
+			if a.Year != 1969 || a.Day != 31 || a.Hour != 23 || b.Year != 1970 || b.Day != 1 || b.Hour != 0 {
+				t.Errorf("bad midnight transition: %+v to %+v", a, b)
+			}
+		} else if a.Era != b.Era || a.Year != b.Year || a.Day != b.Day || a.Hour != b.Hour || a.Minute != b.Minute || a.Second+1 != b.Second {
+			t.Errorf("discontinuous local time: %+v to %+v", a, b)
 		}
 	}
 }

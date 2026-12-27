@@ -93,10 +93,12 @@ func TestBidiSignPartitions(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantRange := []RangePart{
-				{Type: PartLiteral, Value: tc.mark, Source: intl.Shared},
-				{Type: PartMinusSign, Value: tc.minus, Source: intl.Shared},
+				{Type: PartLiteral, Value: tc.mark, Source: intl.StartRange},
+				{Type: PartMinusSign, Value: tc.minus, Source: intl.StartRange},
 				{Type: PartInteger, Value: tc.digits, Source: intl.StartRange},
-				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartLiteral, Value: " – ", Source: intl.Shared},
+				{Type: PartLiteral, Value: tc.mark, Source: intl.EndRange},
+				{Type: PartMinusSign, Value: tc.minus, Source: intl.EndRange},
 				{Type: PartInteger, Value: map[string]string{"ar-EG": "٤٥٦", "fa": "۴۵۶"}[tc.tag], Source: intl.EndRange},
 			}
 			if !reflect.DeepEqual(got, wantRange) {
@@ -149,17 +151,16 @@ func TestBidiMixedSignRanges(t *testing.T) {
 						}
 						want = append(want, RangePart{Type: PartLiteral, Value: tc.mark, Source: intl.StartRange}, RangePart{Type: typ, Value: startSign, Source: intl.StartRange})
 					}
-					want = append(want, RangePart{Type: PartInteger, Value: tc.first, Source: intl.StartRange})
-					if !negativeStart || signDisplay == AlwaysSignDisplay {
-						separator += tc.mark
-					}
-					want = append(want, RangePart{Type: PartLiteral, Value: separator, Source: intl.Shared})
+					want = append(want,
+						RangePart{Type: PartInteger, Value: tc.first, Source: intl.StartRange},
+						RangePart{Type: PartLiteral, Value: separator, Source: intl.Shared},
+					)
 					if !negativeStart || signDisplay == AlwaysSignDisplay {
 						typ := PartPlusSign
 						if !negativeStart {
 							typ = PartMinusSign
 						}
-						want = append(want, RangePart{Type: typ, Value: endSign, Source: intl.EndRange})
+						want = append(want, RangePart{Type: PartLiteral, Value: tc.mark, Source: intl.EndRange}, RangePart{Type: typ, Value: endSign, Source: intl.EndRange})
 					}
 					want = append(want, RangePart{Type: PartInteger, Value: tc.second, Source: intl.EndRange})
 					parts, err := f.FormatRangeToParts(pubdecimal.Int(start), pubdecimal.Int(end))
@@ -254,5 +255,37 @@ func TestCurrencyAffixSignPartitions(t *testing.T) {
 				t.Errorf("missing PartMinusSign in %#v", got)
 			}
 		})
+	}
+}
+
+func TestCurrencyDirectionMarksAreLiteral(t *testing.T) {
+	t.Parallel()
+	for _, notation := range []Notation{StandardNotation, CompactNotation} {
+		f, err := New("ar-EG", Options{Style: CurrencyStyle, Currency: "EGP", Notation: notation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(typ PartType, value string) {
+			if typ == PartCurrency && value != "ج.م." || typ == PartCompact && strings.ContainsRune(value, '\u200f') {
+				t.Errorf("%s: unexpected %s %q", notation, typ, value)
+			}
+		}
+		for _, v := range []int64{12, -12, 12345, -12345} {
+			parts := f.FormatToParts(pubdecimal.Int(v))
+			if got, want := partsText(parts), f.FormatInt(v); got != want || !strings.Contains(got, "ج.م.\u200f") {
+				t.Errorf("%s: got %q, want %q with currency mark", notation, got, want)
+			}
+			for _, part := range parts {
+				check(part.Type, part.Value)
+			}
+		}
+		start, end := pubdecimal.Int(12), pubdecimal.Int(13)
+		parts := mustFormatRangeToParts(t, f, start, end)
+		if got, want := rangePartsText(parts), mustFormatRange(t, f, start, end); got != want {
+			t.Errorf("range parts = %q, want %q", got, want)
+		}
+		for _, part := range parts {
+			check(part.Type, part.Value)
+		}
 	}
 }

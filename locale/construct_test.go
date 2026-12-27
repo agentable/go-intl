@@ -2,6 +2,8 @@ package locale
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -475,5 +477,23 @@ func TestVariantsOption(t *testing.T) {
 		if _, err := New("de", Options{Variants: value}); !errors.Is(err, intl.ErrInvalidOption) {
 			t.Errorf("Variants(%q): %v", value, err)
 		}
+	}
+}
+
+func BenchmarkVariantsOption(b *testing.B) {
+	for _, n := range []int{1, 1024, 2048, 4096} {
+		variants := make([]string, n)
+		for i := range variants {
+			variants[i] = fmt.Sprintf("v%04d", i)
+		}
+		opts := Options{Variants: strings.Join(variants, "-")}
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := New("de", opts); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

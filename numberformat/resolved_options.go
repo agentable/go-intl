@@ -1,8 +1,10 @@
 package numberformat
 
 import (
+	"encoding/json/v2"
 	"strconv"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/locale"
 )
 
@@ -27,6 +29,22 @@ func (g UseGrouping) MarshalJSON() ([]byte, error) {
 		return []byte("false"), nil
 	}
 	return strconv.AppendQuote(make([]byte, 0, len(g)+2), string(g)), nil
+}
+
+// UnmarshalJSON accepts false or an enabled grouping strategy.
+func (g *UseGrouping) UnmarshalJSON(data []byte) error {
+	if string(data) == "false" {
+		*g = UseGroupingFalse
+		return nil
+	}
+	var name string
+	err := json.Unmarshal(data, &name)
+	next := UseGrouping(name)
+	if err != nil || (next != UseGroupingAuto && next != UseGroupingAlways && next != UseGroupingMin2) {
+		return intl.NewError(intl.InvalidValue, numberFormatOwner, "useGrouping", name, "", `false, "auto", "always", or "min2"`, err)
+	}
+	*g = next
+	return nil
 }
 
 // Notation selects standard, scientific, engineering, or compact notation. Mirrors Intl.NumberFormat option "notation".

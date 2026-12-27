@@ -603,3 +603,64 @@ func TestWeekdayOnlyRange(t *testing.T) {
 		}
 	}
 }
+
+func TestRangePrecisionWithoutIntervalPattern(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2024, 3, 4, 0, 0, 0, 0, time.UTC)
+	for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+		f, err := New("pl", Options{
+			FormatMatcher: matcher, TimeZone: "UTC", Era: ShortFieldStyle,
+			Year: NumericFieldStyle, Month: LongMonthStyle,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := start.AddDate(0, 0, 1)
+		if got, want := f.FormatRange(start, next), f.Format(start); got != want {
+			t.Errorf("%s: range = %q, want %q", matcher, got, want)
+		}
+		assertRangePartsShared(t, f.FormatRangeToParts(start, next))
+		assertRangePartsHaveEndpoints(t, f.FormatRangeToParts(start, start.AddDate(0, 1, 0)))
+	}
+}
+
+func TestRangeSharesOnlyMatchingZoneNames(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2024, 3, 10, 6, 30, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	for _, tag := range []string{"fr", "de", "en-US"} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			f, err := New(tag, Options{
+				TimeZone: "America/New_York", TimeZoneName: ShortGenericTimeZoneName,
+				Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, pair := range [][2]time.Time{{start, end}, {end, start}} {
+				a, b := pair[0], pair[1]
+				parts := f.FormatRangeToParts(a, b)
+				text := f.FormatRange(a, b)
+				if text != joinRangePartValues(parts) || text != string(f.AppendFormatRange(nil, a, b)) {
+					t.Fatalf("inconsistent %q and %#v", text, parts)
+				}
+				var zones []intl.RangeSource
+				for _, part := range parts {
+					if part.Type == PartTimeZoneName {
+						zones = append(zones, part.Source)
+					}
+				}
+				want := []intl.RangeSource{intl.StartRange, intl.EndRange}
+				if tag == "en-US" {
+					want = []intl.RangeSource{intl.Shared}
+				} else if !strings.Contains(text, f.Format(a)) || !strings.Contains(text, f.Format(b)) {
+					t.Errorf("missing offset in %q, want %q and %q", text, f.Format(a), f.Format(b))
+				}
+				if !reflect.DeepEqual(zones, want) {
+					t.Errorf("zone sources = %v, want %v for %q", zones, want, text)
+				}
+			}
+		})
+	}
+}

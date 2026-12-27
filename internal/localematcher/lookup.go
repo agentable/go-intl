@@ -8,7 +8,7 @@ import (
 
 func truncationPosition(locale string) int {
 	pos := strings.LastIndex(locale, "-")
-	if pos >= 2 && locale[pos-2] == '-' {
+	for pos >= 2 && locale[pos-2] == '-' {
 		pos -= 2
 	}
 	return pos

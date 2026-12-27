@@ -32,6 +32,13 @@ func TestResolvedGroupingJSON(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			var decoded ResolvedOptions
+			if err := json.Unmarshal(data, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if want := f.ResolvedOptions().UseGrouping; decoded.UseGrouping != want {
+				t.Errorf("decoded grouping = %q, want %q", decoded.UseGrouping, want)
+			}
 			var record map[string]any
 			if err := json.Unmarshal(data, &record); err != nil {
 				t.Fatal(err)
@@ -43,5 +50,15 @@ func TestResolvedGroupingJSON(t *testing.T) {
 				t.Fatalf("FormatInt(1000) = %q, want %q", got, tc.text)
 			}
 		})
+	}
+}
+
+func TestGroupingJSONRejectsInvalidStrategy(t *testing.T) {
+	t.Parallel()
+	for _, data := range []string{"true", "null", `"false"`, `"none"`, "1"} {
+		got := UseGroupingMin2
+		if err := json.Unmarshal([]byte(data), &got); err == nil || got != UseGroupingMin2 {
+			t.Errorf("decoded %s to %q with error %v", data, got, err)
+		}
 	}
 }

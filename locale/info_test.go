@@ -337,3 +337,40 @@ func TestGetNumberingSystemsLookup(t *testing.T) {
 		})
 	}
 }
+
+func TestWeekInfoJSONRoundTrip(t *testing.T) {
+	t.Parallel()
+	for _, tag := range []string{"en-US", "en-GB", "ar-EG", "fa-IR"} {
+		want := MustParse(tag).WeekInfo()
+		data, err := json.Marshal(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got WeekInfo
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.FirstDay != want.FirstDay || !slices.Equal(got.Weekend, want.Weekend) {
+			t.Errorf("%s: %s decoded to %v, want %v", tag, data, got, want)
+		}
+	}
+}
+
+func TestWeekInfoJSONRejectsInvalidDay(t *testing.T) {
+	t.Parallel()
+	for _, data := range []string{
+		`{"firstDay":0,"weekend":[6,7]}`,
+		`{"firstDay":8,"weekend":[6,7]}`,
+		`{"firstDay":1,"weekend":[2,0]}`,
+		`{"firstDay":1,"weekend":[7,8]}`,
+		`{"firstDay":1,"weekend":null}`,
+	} {
+		got := WeekInfo{FirstDay: time.Friday, Weekend: []time.Weekday{time.Saturday}}
+		if err := json.Unmarshal([]byte(data), &got); err == nil {
+			t.Errorf("accepted %s", data)
+		}
+		if got.FirstDay != time.Friday || !slices.Equal(got.Weekend, []time.Weekday{time.Saturday}) {
+			t.Errorf("%s changed receiver to %v", data, got)
+		}
+	}
+}

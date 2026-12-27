@@ -25,6 +25,10 @@ Round with the same decimal engine used for plurals. Percent scales the mathemat
 
 Compile reachable affixes and plural placements at construction. Select currency-specific patterns and separators when supplied for standard symbol/code formatting, retaining independent currency digit rules. Narrow symbols fall back to ordinary symbols. Currency-name placement uses the applicable plural unit pattern, keeps the number's sign, and preserves any adjacent directional literals. Accounting consumes a negative sign only when its subpattern does so. Complete compact currency patterns own their signs and placement. Respect the locale's group sizes, minimum grouping threshold, digit substitution and numbering-system fallback.
 
+Keep direction marks at the edges of a currency symbol in `literal` parts.
+For Egyptian pounds, the `currency` part is `ج.م.` at both standard and
+compact scales. The following right-to-left mark stays in the text.
+
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 
 A unit word can express the quantity on its own, as in Arabic `يوم` for one
@@ -38,5 +42,10 @@ error names the first invalid endpoint (`start` before `end`) and reports
 only `NaN` as its value. Read `Name` to locate the endpoint. `FormatRange`
 returns an empty string, `AppendFormatRange` returns the original buffer,
 and `FormatRangeToParts` returns nil.
+
+A signed range must distinguish two negative values from a range that
+crosses zero. English uses `-1–2%` and `-1% – 2%`. When the percent suffix
+also collapses across zero, keep each sign and its direction marks with
+its endpoint. Accounting parentheses can still enclose the whole range.
 
 Preserve endpoint order and signed-zero distinctions. Compare the formatted identities before deciding whether an approximate single value or an interval pattern conveys the range. Tag every range part with its source, including shared punctuation. [Decimal arithmetic](21-number-math.md)

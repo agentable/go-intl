@@ -64,6 +64,8 @@ limits use `int` with `omitzero`. The same digit rules apply to PluralRules.
 
 `UseGrouping` always emits a property. Its disabled value marshals as Boolean
 `false`. Enabled strategies marshal as `"auto"`, `"min2"`, or `"always"`.
+Decoding accepts exactly these four values. The string `"false"` is invalid.
+An error leaves the grouping strategy unchanged.
 
 ### Intl.DateTimeFormat
 
@@ -148,6 +150,10 @@ A successful `FormatToParts` result with no parts encodes as `[]`. This includes
 | `locale.WeekInfo` | `FirstDay` | `firstDay` | Always |
 | `locale.WeekInfo` | `Weekend` | `weekend` | Always |
 | `locale.TextInfo` | `Direction` | `direction` | When the direction is known |
+
+`locale.WeekInfo` uses 1 through 7 for Monday through Sunday. Decoding
+requires `firstDay` and a `weekend` array, maps every 7 to `time.Sunday`
+and leaves the receiver unchanged if any day is invalid.
 
 `locale.Options.Variants` is a string. An empty value preserves the source
 variants. Locale JSON remains the full canonical string, including grammatical

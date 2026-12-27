@@ -21,6 +21,7 @@ type rangePatternRecord struct {
 	dateFallbacks [dateRangeFieldCount]patternProgram
 	timeFields    [timeRangeFieldCount]intervalProgram
 	periodKind    rangePeriodKind
+	dateEnd       dateRangeField
 	timeStart     timeRangeField
 	hasTime       bool
 	fallback      rangeFallbackProgram
@@ -155,6 +156,18 @@ func combineRangeEndpointPattern(dateTimePattern, datePattern, timePattern strin
 }
 
 func (r *rangePatternRecord) addDatePatterns(format skeletonFormat, intervals map[string]map[string]string) {
+	// Precision comes from the selected date fields, even when CLDR
+	// has no matching interval pattern. Weekdays represent specific days.
+	switch {
+	case format.Day != "" || format.Weekday != "":
+		r.dateEnd = dateRangeDay
+	case format.Month != "":
+		r.dateEnd = dateRangeMonth
+	case format.Year != "":
+		r.dateEnd = dateRangeYear
+	default:
+		r.dateEnd = dateRangeEra
+	}
 	patterns := intervals[format.Skeleton]
 	for field, key := range [...]string{"G", "y", "M", "d"} {
 		r.dateFields[field] = adjustedRangePattern(patterns[key], format)
@@ -209,19 +222,12 @@ func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram
 }
 
 func (r rangePatternRecord) dateRelation(start, end localTime) rangeRelation {
-	var selected intervalProgram
-	for field, program := range r.dateFields {
-		if selected != nil && program == nil {
-			break
-		}
-		if program != nil {
-			selected = program
-		}
+	for field, program := range r.dateFields[:r.dateEnd+1] {
 		if !dateRangeFieldEqual(dateRangeField(field), start, end) {
-			if selected == nil {
+			if program == nil {
 				return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
 			}
-			return rangeRelation{program: selected}
+			return rangeRelation{program: program}
 		}
 	}
 	return rangeRelation{equal: true}

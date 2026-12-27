@@ -119,6 +119,21 @@ func (f *DateTimeFormat) selectRange(start, end time.Time) normalizedRange {
 		relation = record.dateRelation(startLocal, endLocal)
 	case patternTime, patternDateTime:
 		relation = record.timeRelation(f, startLocal, endLocal)
+		// A generic zone name can fall back to an offset that changes
+		// between endpoints. In that case render both complete times.
+		for _, step := range relation.program {
+			if step.source != intl.Shared {
+				continue
+			}
+			if key := intervalFieldKey(step.token.field); key == 'v' || key == 'z' {
+				a, _ := f.patternTokenPart(step.token, startLocal)
+				b, _ := f.patternTokenPart(step.token, endLocal)
+				if a.Value != b.Value {
+					relation.program = nil
+					break
+				}
+			}
+		}
 	case patternNone:
 	}
 	return normalizedRange{

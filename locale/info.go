@@ -1,6 +1,7 @@
 package locale
 
 import (
+	"encoding/json/v2"
 	"slices"
 	"strconv"
 	"sync"
@@ -50,6 +51,30 @@ func (w WeekInfo) MarshalJSON() ([]byte, error) {
 	}
 	buf = append(buf, "]}"...)
 	return buf, nil
+}
+
+// UnmarshalJSON restores Go weekdays from the Monday=1 through Sunday=7
+// numbers emitted by MarshalJSON. Invalid data leaves w unchanged.
+func (w *WeekInfo) UnmarshalJSON(data []byte) error {
+	type record WeekInfo
+	var v record
+	if err := json.Unmarshal(data, &v); err != nil {
+		return invalidLocaleValue("weekInfo", "", err)
+	}
+	if v.FirstDay < 1 || v.FirstDay > 7 {
+		return invalidLocaleValue("firstDay", strconv.Itoa(int(v.FirstDay)), nil)
+	}
+	if v.Weekend == nil {
+		return invalidLocaleValue("weekend", "", nil)
+	}
+	for i, day := range v.Weekend {
+		if day < 1 || day > 7 {
+			return invalidLocaleValue("weekend", strconv.Itoa(int(day)), nil)
+		}
+		v.Weekend[i] = day % 7
+	}
+	*w = WeekInfo{FirstDay: v.FirstDay % 7, Weekend: v.Weekend}
+	return nil
 }
 
 var supportedCalendars = [...]string{"gregory", "iso8601"}
