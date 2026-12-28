@@ -1,11 +1,17 @@
 # go-intl
 
-Format numbers, dates, lists, durations, and names for a chosen locale.
-The Go APIs follow ECMA-402 Intl and use bundled CLDR data, so formatting works offline.
+Format numbers, dates, durations and names offline with ECMA-402 Intl APIs and bundled CLDR data
+
+## Features
+
+- **Format prices** from decimal text with locale-specific currency signs and grouping.
+- **Show dates and ranges** in the customer's time zone.
+- **Localize labels** with plural rules, list formatting and region names.
+- **Style individual parts** of a formatted value or append it to a byte buffer.
 
 ## Install
 
-Use the Go toolchain specified in the [module manifest](go.mod).
+Use [Go 1.27.5](go.mod) or later.
 
 ```sh
 go get github.com/agentable/go-intl
@@ -70,13 +76,10 @@ or `buf = prices.AppendFormat(buf, total)` to reuse a byte buffer.
 For an arbitrary-size integer, pass `decimal.BigInt(n)` directly to the
 formatter. To save and restore a value, pair `MarshalText` with `UnmarshalText`
 or use JSON strings. `decimal.Parse` applies Intl overflow rules to numeric
-strings. See [storing large integers](SPECS/73-json-records.md#decimal-values)
-before upgrading readers of saved values.
+strings. See [storing large integers](SPECS/73-json-records.md#decimal-values).
 
-If you used `decimal.Value.Int64` or `decimal.Value.Uint64`, keep the original
-integer for calculations. Both methods have been removed. For example,
-keep the item count as an `int64` and pass `decimal.Int(count)` to the
-formatter and plural rules. Existing text and JSON records need no conversion.
+Keep the original item count as an `int64` for calculations. Pass
+`decimal.Int(count)` to the formatter when rendering the receipt.
 
 ## Match a TypeScript number format
 
@@ -133,6 +136,21 @@ Pass a tag to `New` or an ordered `locale.List` to `NewForLocales`.
 Check which preferences a formatter supports with `SupportedLocalesOf`.
 Read `ResolvedOptions().Locale` to see which locale it selected.
 
+For example, add `"github.com/agentable/go-intl/locale"` to the imports
+to normalize a customer's preferences and remove duplicate tags before matching.
+
+```go
+preferences, err := locale.ParseList("en-us", "en-US", "fr-CA")
+if err != nil {
+	log.Fatal(err)
+}
+for _, tag := range locale.Canonicalize(preferences) {
+	fmt.Println(tag.String())
+}
+// en-US
+// fr-CA
+```
+
 To select one of your own translations, use the experimental
 [resource matcher](x/README.md). Your application chooses the fallback when
 no resource matches.
@@ -150,11 +168,9 @@ See [options and errors](SPECS/12-abstract-operations.md) and the
 
 ## Development
 
-Run [`task verify`](Taskfile.yml) for the repository checks. Review any changes
-to Go source files afterward.
-
-Run `task test` for offline race tests. The [contributor guide](Agents.md)
-covers full verification, conformance fixtures, and data generation.
+Run [`go test -run '^Example' .`](example_test.go) to try the formatters.
+The [Taskfile](Taskfile.yml) and [contributor guide](Agents.md) cover offline
+tests, conformance fixtures and data generation.
 
 ## License
 

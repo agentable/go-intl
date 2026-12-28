@@ -76,7 +76,8 @@ func (f *ListFormat) AppendFormat(dst []byte, list []string) []byte {
 	return f.templates.appendFormatted(dst, list)
 }
 
-// Format concatenates the values from the same partition as FormatToParts.
+// Format joins the elements with localized separators, preserving their text.
+// An empty list returns the empty string.
 func (f *ListFormat) Format(list []string) string {
 	switch len(list) {
 	case 0:
@@ -88,7 +89,8 @@ func (f *ListFormat) Format(list []string) string {
 	return string(f.templates.appendFormatted(stack[:0], list))
 }
 
-// FormatToParts returns the formatted list as a sequence of element and literal parts.
+// FormatToParts separates elements from literal text. An empty list returns
+// a non-nil empty slice. A single empty string produces one element part.
 func (f *ListFormat) FormatToParts(list []string) []Part {
 	switch len(list) {
 	case 0:

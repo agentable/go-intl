@@ -5,6 +5,8 @@ import (
 	"github.com/agentable/go-intl/internal/localeid"
 )
 
+// Maximize uses likely subtags to expand the language, script and region.
+// It preserves variants, extensions and private use.
 func (l Locale) Maximize() Locale {
 	lang, script, region, ok := cldrlocale.MaximizeSubtags(localeid.Parts(l.tag))
 	if !ok {
@@ -13,7 +15,9 @@ func (l Locale) Maximize() Locale {
 	return l.withSubtags(lang, script, region)
 }
 
-// Minimize prefers a region over a script when both preserve the maximal LSR.
+// Minimize drops redundant script and region subtags, preserving the maximized
+// language, script and region. It prefers keeping the region over the script
+// when either would suffice.
 func (l Locale) Minimize() Locale {
 	lang, script, region, ok := cldrlocale.MaximizeSubtags(localeid.Parts(l.tag))
 	if !ok {

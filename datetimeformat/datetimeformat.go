@@ -15,8 +15,9 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-// DateTimeFormat formats locale-sensitive dates, times, and intervals.
-// It is safe for concurrent use.
+// DateTimeFormat formats instants and intervals in the time zone resolved at
+// construction. Equal instants format identically regardless of their original
+// locations. A formatter is safe for concurrent use.
 type DateTimeFormat struct {
 	resolved          ResolvedOptions
 	hasHour12Resolved bool
@@ -272,7 +273,9 @@ func (f *DateTimeFormat) AppendFormat(dst []byte, t time.Time) []byte {
 	return f.pattern.appendTo(f, dst, local)
 }
 
-// Format formats t as a localized date/time string.
+// Format renders t in the formatter’s time zone, truncating sub-millisecond
+// precision toward the Unix epoch. It accepts the zero time and dates before
+// the common era.
 func (f *DateTimeFormat) Format(t time.Time) string {
 	var scratch [64]byte
 	return string(f.AppendFormat(scratch[:0], t))

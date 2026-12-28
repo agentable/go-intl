@@ -22,7 +22,8 @@ type Part struct {
 	Unit  Unit     `json:"unit,omitempty"`
 }
 
-// AppendFormat appends the formatted relative time for value and unit to dst.
+// AppendFormat appends the relative time to dst. If value is non-finite or
+// unit is invalid, it returns dst unchanged and an error.
 func (f *RelativeTimeFormat) AppendFormat(dst []byte, value float64, unit Unit) ([]byte, error) {
 	var numBuf [64]byte
 	selected, formatted, err := f.selectPatternAppend(numBuf[:0], value, unit)
@@ -42,7 +43,9 @@ func (f *RelativeTimeFormat) AppendFormat(dst []byte, value float64, unit Unit) 
 	return dst, nil
 }
 
-// Format formats value and unit as a localized relative time string.
+// Format expresses a finite value in the given unit. Numeric output uses
+// the past for negative zero and the future for positive zero. [NumericAuto]
+// looks up the same locale literal for both zeros.
 func (f *RelativeTimeFormat) Format(value float64, unit Unit) (string, error) {
 	var scratch [64]byte
 	out, err := f.AppendFormat(scratch[:0], value, unit)
@@ -52,7 +55,9 @@ func (f *RelativeTimeFormat) Format(value float64, unit Unit) (string, error) {
 	return string(out), nil
 }
 
-// FormatToParts formats value and unit as a sequence of typed parts.
+// FormatToParts sets Unit to the singular unit on every part of the embedded
+// number. Surrounding text and standalone expressions such as "yesterday"
+// leave Unit empty.
 func (f *RelativeTimeFormat) FormatToParts(value float64, unit Unit) ([]Part, error) {
 	var numBuf [64]byte
 	selected, formatted, err := f.selectPatternAppend(numBuf[:0], value, unit)

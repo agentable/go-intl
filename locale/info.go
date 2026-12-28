@@ -14,11 +14,11 @@ import (
 	tzregistry "github.com/agentable/go-intl/internal/tz/registry"
 )
 
-// WeekInfo describes locale week data. Mirrors Intl.Locale.prototype.getWeekInfo().
+// WeekInfo describes the first day of the week and the individual weekend
+// days. Go uses [time.Sunday] (0) for Sunday. JSON uses 7.
 type WeekInfo struct {
-	// FirstDay is the locale's first day of week. Mirrors getWeekInfo() field "firstDay".
 	FirstDay time.Weekday `json:"firstDay"`
-	// Weekend is the locale's weekend day range. Mirrors getWeekInfo() field "weekend".
+	// Weekend lists each day in order, including both endpoints.
 	Weekend []time.Weekday `json:"weekend"`
 }
 
@@ -32,7 +32,7 @@ const (
 	RTL TextDirection = "rtl"
 )
 
-// TextInfo describes locale text direction. Mirrors Intl.Locale.prototype.getTextInfo().
+// TextInfo describes the writing direction of a locale.
 type TextInfo struct {
 	// Direction is the locale text direction, or empty when unknown.
 	Direction TextDirection `json:"direction,omitempty"`
@@ -97,6 +97,9 @@ func (w *WeekInfo) UnmarshalJSON(data []byte) error {
 
 var supportedCalendars = [...]string{"gregory", "iso8601"}
 
+// Calendars returns the explicit calendar as a single entry when present,
+// even if a formatter lacks support for it. Otherwise it returns supported
+// regional preferences, falling back to "gregory".
 func (l Locale) Calendars() []string {
 	if value, present := l.ext.keyword("ca"); present {
 		return []string{value}
@@ -137,6 +140,8 @@ var numberingSystemMatcher = sync.OnceValue(func() *localematcher.Matcher {
 	return localematcher.NewMatcher(locales, cldrlocale.Maximize)
 })
 
+// NumberingSystems returns the explicit numbering system or the locale
+// default as a single entry. Missing default data falls back to "latn".
 func (l Locale) NumberingSystems() []string {
 	if value, present := l.ext.keyword("nu"); present {
 		return []string{value}
@@ -150,6 +155,9 @@ func (l Locale) NumberingSystems() []string {
 	return []string{"latn"}
 }
 
+// TimeZones returns a caller-owned list of zones for the explicit region.
+// It returns nil for a missing region and a non-nil empty slice for a region
+// with no known zones.
 func (l Locale) TimeZones() []string {
 	region := l.Region()
 	if region == "" {
@@ -162,6 +170,8 @@ func (l Locale) TimeZones() []string {
 	return zones
 }
 
+// WeekInfo returns regional week data. A recognized Unicode fw keyword
+// overrides the first day of the week without changing the weekend.
 func (l Locale) WeekInfo() WeekInfo {
 	preference := l.regionPreference()
 	region := preference.lookupRegion(cldrlocale.HasWeekPreference)
@@ -174,6 +184,8 @@ func (l Locale) WeekInfo() WeekInfo {
 	return WeekInfo{FirstDay: first, Weekend: weekend}
 }
 
+// TextInfo uses the likely script only when the tag omits a script.
+// An unknown script leaves Direction empty.
 func (l Locale) TextInfo() TextInfo {
 	_, script, _ := localeid.Parts(l.tag)
 	if script == "" {

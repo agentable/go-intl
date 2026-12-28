@@ -16,19 +16,23 @@ spelling, including `-0`, `NaN`, `Infinity` and `-Infinity`.
 `UnmarshalText` restores the value. It discards input scale and the
 `Int` or `Uint` constructor identity.
 
-### Migrating large integers
+### Large integer compatibility
 
-Older writers could store 10⁴⁰⁰ as `1e400`. The full integer takes 401
-bytes instead of five. Check field limits, cache keys and signatures before
-switching readers and writers. Older readers turn the full integer into
-infinity. New readers reject the overflowing exponent.
+For 10⁴⁰⁰, `decimal.BigInt` produces a string of 401 digits. The
+[decimal tests](../decimal/decimal_test.go) distinguish exact storage from
+Intl numeric input.
 
-Isolate affected records. For known old writer output, verify the canonical
-exponent, sign, significant digits and expanded length before converting
-to full integers offline within application limits. Check the result against
-the original value before switching both ends. For unknown sources or values
-already stored as `Infinity`, consult the original data. Infinity cannot
-recover lost digits. Ordinary records need no conversion.
+| Text | `Value.UnmarshalText` | `decimal.Parse` |
+| --- | --- | --- |
+| `1` followed by 400 zeros | Restores the exact integer | Positive infinity |
+| `1e400` | Returns `intl.ErrInvalidValue` and leaves the receiver unchanged | Positive infinity |
+
+Readers of stored integers must use `UnmarshalText`. For records in exponent
+notation, verify the writer's canonical spelling, sign, significant digits
+and expanded length before converting known integer values offline. Check
+field limits, cache keys and signatures when replacing five bytes of text
+with 401. Verify the result against the original value. Unknown provenance
+or a stored `Infinity` requires the original data to recover the digits.
 
 ## Resolved options
 

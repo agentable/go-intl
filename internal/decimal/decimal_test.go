@@ -1,9 +1,6 @@
 package decimal
 
-import (
-	"errors"
-	"testing"
-)
+import "testing"
 
 func TestZero(t *testing.T) {
 	t.Parallel()
@@ -74,20 +71,5 @@ func assertDecimalForm(t *testing.T, d Decimal, want Form) {
 		}
 	default:
 		t.Fatalf("unknown decimal form %v", want)
-	}
-}
-
-func TestErrors(t *testing.T) {
-	t.Parallel()
-
-	for _, err := range []error{
-		ErrInvalidDecimal,
-		ErrInvalidRoundingIncrement,
-		ErrNaNComparison,
-		ErrLog10Domain,
-	} {
-		if !errors.Is(err, err) {
-			t.Fatalf("errors.Is(%v, itself) = false", err)
-		}
 	}
 }

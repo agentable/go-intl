@@ -5,6 +5,8 @@ import (
 	"github.com/agentable/go-intl/internal/localeid"
 )
 
+// Locale is a canonical Unicode locale identifier. Its zero value represents
+// "und". Use [Locale.Equal] for comparisons and [Locale.String] for map keys.
 type Locale struct {
 	_         [0]func()
 	tag       localeid.Tag
@@ -17,6 +19,8 @@ type extensions struct {
 	keywords   []localeid.UnicodeKeyword
 }
 
+// Parse validates and canonicalizes a Unicode locale identifier. Success
+// alone does not imply that a formatter has data for this locale.
 func Parse(s string) (Locale, error) {
 	canonical, withoutUnicode, attrs, keywords, err := localeid.ParseTagWithUnicode(s, cldrlocale.MaximizeSubtags)
 	if err != nil {
@@ -51,6 +55,8 @@ func MustParse(s string) Locale {
 	return loc
 }
 
+// New parses tag and applies the explicit overrides in opts, preserving
+// unrelated extensions and private-use subtags.
 func New(tag string, opts Options) (Locale, error) {
 	loc, err := Parse(tag)
 	if err != nil {
@@ -85,6 +91,8 @@ func (l *Locale) freeze() {
 	l.canonical = l.formatString()
 }
 
+// BaseName returns the language identifier, including variants but excluding
+// extensions and private-use subtags.
 func (l Locale) BaseName() string {
 	return localeid.BaseName(l.tag)
 }
@@ -105,6 +113,8 @@ func (l Locale) CaseFirst() string {
 	return l.ext.keywordValue("kf")
 }
 
+// Numeric reports whether the Unicode kn keyword enables numeric collation.
+// Both an absent keyword and an explicit false return false.
 func (l Locale) Numeric() bool {
 	value, present := l.ext.keyword("kn")
 	return present && value == ""
@@ -137,6 +147,7 @@ func (l Locale) Variants() []string {
 	return localeid.VariantSubtags(l.tag)
 }
 
+// Equal compares canonical tags, including extensions and private use.
 func (l Locale) Equal(other Locale) bool {
 	return l.String() == other.String()
 }
@@ -145,6 +156,7 @@ func (l Locale) MarshalText() ([]byte, error) {
 	return []byte(l.String()), nil
 }
 
+// UnmarshalText replaces l with the parsed locale. An error leaves l unchanged.
 func (l *Locale) UnmarshalText(text []byte) error {
 	loc, err := Parse(string(text))
 	if err != nil {

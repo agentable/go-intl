@@ -5,7 +5,9 @@ package locale
 // A nil or empty List represents omitted locales at constructor boundaries.
 type List []Locale
 
-// ParseList parses locale identifiers into an ordered request list.
+// ParseList preserves tag order and duplicates. An invalid tag, including an
+// empty string, causes the entire call to fail. Use [Canonicalize] to remove
+// duplicates after parsing.
 func ParseList(tags ...string) (List, error) {
 	out := make(List, len(tags))
 	for i, tag := range tags {
@@ -28,9 +30,8 @@ func MustParseList(tags ...string) List {
 	return list
 }
 
-// Canonicalize implements ECMA-402 Intl.getCanonicalLocales over parsed locales,
-// preserving request order while keeping only the first occurrence of each
-// canonical identifier.
+// Canonicalize returns a new list containing the first occurrence of each
+// canonical identifier in request order, as in Intl.getCanonicalLocales.
 func Canonicalize(locales List) List {
 	if len(locales) == 0 {
 		return List{}

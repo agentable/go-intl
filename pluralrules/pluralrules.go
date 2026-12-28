@@ -121,14 +121,17 @@ func (f *PluralRules) SelectInt(n int64) Category {
 	return category
 }
 
-// SelectFloat returns the plural category for a float64.
+// SelectFloat returns the plural category after rounding. NaN and either
+// infinity select [Other].
 func (f *PluralRules) SelectFloat(v float64) Category {
 	var scratch [64]byte
 	_, _, category := f.resolveDecimalAppend(scratch[:0], decimal.FromFloat64(v))
 	return category
 }
 
-// Select returns the plural category for an exact numeric value.
+// Select applies the configured rounding before determining the plural
+// category. Visible trailing zeros can affect the result. Non-finite values
+// select [Other].
 func (f *PluralRules) Select(v pubdecimal.Value) Category {
 	input := decimal.Input(v)
 	if f.integerOperands {

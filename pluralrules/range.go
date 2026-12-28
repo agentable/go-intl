@@ -10,9 +10,9 @@ import (
 	pluralop "github.com/agentable/go-intl/internal/plural"
 )
 
-// SelectRange returns the plural category for a numeric range. Equal absolute
-// values after rounding use the start category. In compact notation both the mantissa
-// and the exponent must match after rounding.
+// SelectRange uses the endpoints in the supplied order. Equal magnitudes
+// after rounding use the start category. Compact ranges require both the
+// rounded mantissas and their exponents to match.
 // A NaN endpoint returns [Other] and an intl.ErrInvalidValue error naming
 // the first invalid endpoint, "start" or "end".
 func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error) {
