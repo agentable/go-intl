@@ -165,5 +165,5 @@ func loadTimezoneTestInput(t *testing.T) extract.Metazones {
 	t.Helper()
 
 	input := loadRoundTripSource(t)
-	return extract.ExtractMetazones(input.source.Metazones, input.profile)
+	return extract.ExtractMetazones(input.source.Metazones, input.source.Available)
 }

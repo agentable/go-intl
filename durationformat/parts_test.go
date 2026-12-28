@@ -98,3 +98,37 @@ func TestFormatToPartsTypedConstants(t *testing.T) {
 		t.Fatalf("expected at least one PartInteger in parts: %+v", parts)
 	}
 }
+
+func TestDigitalMinutesBeforeTruncatedSeconds(t *testing.T) {
+	t.Parallel()
+	f, err := New("en", Options{
+		Style: DigitalStyle, MinutesDisplay: AutoDisplay, SecondsDisplay: AutoDisplay, FractionalDigits: new(0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hour := []Part{{PartMinusSign, "-", Hour}, {PartInteger, "1", Hour}}
+	zeroHour := []Part{{PartMinusSign, "-", Hour}, {PartInteger, "0", Hour}}
+	dayHour := []Part{
+		{PartMinusSign, "-", Day}, {PartInteger, "1", Day}, {PartLiteral, " ", Day}, {PartUnit, "day", Day},
+		{PartLiteral, ", ", ""}, {PartInteger, "1", Hour},
+	}
+	tail := []Part{{PartLiteral, ":", ""}, {PartInteger, "00", Minute}, {PartLiteral, ":", ""}, {PartInteger, "00", Second}}
+	for _, tc := range []struct {
+		d     Duration
+		want  string
+		parts []Part
+	}{
+		{Duration{Hours: -1, Nanoseconds: -1}, "-1:00:00", slices.Concat(hour, tail)},
+		{Duration{Nanoseconds: -1}, "-0:00:00", slices.Concat(zeroHour, tail)},
+		{Duration{Hours: -1}, "-1", hour},
+		{Duration{Days: -1, Hours: -1, Nanoseconds: -1}, "-1 day, 1:00:00", slices.Concat(dayHour, tail)},
+	} {
+		if got, err := f.Format(tc.d); err != nil || got != tc.want {
+			t.Errorf("Format(%+v) = %q, %v, want %q", tc.d, got, err, tc.want)
+		}
+		if got, err := f.FormatToParts(tc.d); err != nil || !slices.Equal(got, tc.parts) {
+			t.Errorf("FormatToParts(%+v) = %v, %v, want %v", tc.d, got, err, tc.parts)
+		}
+	}
+}

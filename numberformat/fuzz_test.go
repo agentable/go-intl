@@ -16,9 +16,12 @@ import (
 
 func FuzzNumberFormatPartition(f *testing.F) {
 	for _, value := range []float64{0, math.Copysign(0, -1), 1.005, -1.005, 999.995, 9007199254740992, math.NaN(), math.Inf(1), math.Inf(-1), 1e100} {
-		for scenario := range uint8(6) {
+		for scenario := range uint8(7) {
 			f.Add(math.Float64bits(value), math.Float64bits(-value), scenario, uint8(0), scenario, uint8(2), uint8(6))
 		}
+	}
+	for _, start := range []float64{0, 2} {
+		f.Add(math.Float64bits(start), math.Float64bits(1), uint8(6), uint8(0), uint8(0), uint8(0), uint8(6))
 	}
 	for bridge := uint8(1); bridge < 5; bridge++ {
 		f.Add(uint64(9007199254740993), uint64(17), uint8(0), bridge, uint8(0), uint8(0), uint8(8))
@@ -29,7 +32,7 @@ func FuzzNumberFormatPartition(f *testing.F) {
 		modes := []RoundingMode{"ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven", "invalid"}
 		mode := modes[int(rounding)%len(modes)]
 		opts := Options{MaximumFractionDigits: new(digits), RoundingMode: mode}
-		switch scenario % 6 {
+		switch scenario % 7 {
 		case 1:
 			opts.Style, opts.Currency = CurrencyStyle, "USD"
 		case 2:
@@ -40,6 +43,9 @@ func FuzzNumberFormatPartition(f *testing.F) {
 			opts.Notation = ScientificNotation
 		case 5:
 			opts.NumberingSystem = "arab"
+		case 6:
+			tag = "ne"
+			opts.Style, opts.Unit, opts.UnitDisplay = UnitStyle, "mile", LongUnitDisplay
 		}
 		if precision&8 != 0 {
 			opts.MinimumFractionDigits = new(digits)
@@ -67,15 +73,16 @@ func FuzzNumberFormatPartition(f *testing.F) {
 		for _, part := range format.FormatToParts(input) {
 			joined.WriteString(part.Value)
 		}
-		if got := format.Format(input); got != joined.String() {
-			t.Fatalf("text %q != parts %q", got, joined.String())
+		startText := format.Format(input)
+		if startText != joined.String() {
+			t.Fatalf("text %q != parts %q", startText, joined.String())
 		}
 		if bridges%5 == 1 {
 			exact, err := pubdecimal.Parse(strconv.FormatInt(int64(a), 10))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if format.Format(input) != format.Format(pubdecimal.BigInt(big.NewInt(int64(a)))) || format.Format(input) != format.Format(exact) {
+			if startText != format.Format(pubdecimal.BigInt(big.NewInt(int64(a)))) || startText != format.Format(exact) {
 				t.Fatal("exact integer bridges disagree")
 			}
 		}
@@ -90,11 +97,21 @@ func FuzzNumberFormatPartition(f *testing.F) {
 				t.Fatalf("valid range errors = %v, %v", err, partsErr)
 			}
 			joined.Reset()
+			var hasStart, hasEnd bool
 			for _, part := range parts {
-				if part.Source != intl.StartRange && part.Source != intl.EndRange && part.Source != intl.Shared {
+				switch part.Source {
+				case intl.StartRange:
+					hasStart = true
+				case intl.EndRange:
+					hasEnd = true
+				case intl.Shared:
+				default:
 					t.Fatalf("invalid source %q", part.Source)
 				}
 				joined.WriteString(part.Value)
+			}
+			if (!hasStart || !hasEnd) && startText != format.Format(endpoint) {
+				t.Fatalf("distinct endpoints lost in range %q: %#v", text, parts)
 			}
 			if text != joined.String() {
 				t.Fatalf("range %q != parts %q", text, joined.String())

@@ -8,6 +8,7 @@ import (
 
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
+	"github.com/agentable/go-intl/tools/gen-cldr/tzdb"
 )
 
 type RuntimeInput struct {
@@ -21,6 +22,7 @@ type RuntimeInput struct {
 	Preferences         cldr.PreferenceData
 	Metazones           extract.Metazones
 	TimeZoneDisplayKeys map[string]string
+	TimeZoneRegions     []tzdb.Region
 	Units               extract.Units
 	ListPatterns        extract.ListPatterns
 	RelativeTime        extract.RelativeTimeFields

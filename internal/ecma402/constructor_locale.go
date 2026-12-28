@@ -83,16 +83,7 @@ func (r ConstructorLocaleResolution) Extension(key UnicodeExtensionKey) string {
 // service constructors after each formatter has validated its typed options.
 func ResolveConstructorLocale(opts ConstructorLocaleOptions) ConstructorLocaleResolution {
 	algorithm, _ := LocaleMatcherAlgorithm(opts.LocaleMatcher)
-	var reqBuf [1]string
-	var requested []string
-	switch len(opts.Locales) {
-	case 0:
-	case 1:
-		reqBuf[0] = opts.Locales[0].String()
-		requested = reqBuf[:]
-	default:
-		requested = RequestedLocaleStrings(opts.Locales)
-	}
+	matched := MatchLocales(opts.Matcher, opts.Locales, DefaultLocale(), algorithm)
 	var keyBuf [3]string
 	var keys []string
 	if len(opts.RelevantExtensionKeys) <= len(keyBuf) {
@@ -119,15 +110,7 @@ func ResolveConstructorLocale(opts ConstructorLocaleOptions) ConstructorLocaleRe
 			optionValues[i] = localematcher.Option{Key: string(option.Key), Value: option.Value}
 		}
 	}
-	result := localematcher.ResolveLocaleCompact(
-		opts.Matcher,
-		algorithm,
-		DefaultLocale(),
-		requested,
-		keys,
-		optionValues,
-		opts.LocaleData,
-	)
+	result := localematcher.ResolveLocaleCompact(matched, keys, optionValues, opts.LocaleData)
 	resolvedLocale, reused := reuseResolvedLocale(result.Locale, opts.Locales, opts.Fallback)
 	if !reused {
 		parsed, err := locale.Parse(result.Locale)

@@ -54,20 +54,11 @@ func currencyDisplayValue(loc cldrcurrency.Locale, opts ResolvedOptions, plural 
 	return code
 }
 
-func pluralCategory(cardinalRule pluralRuleFunc, formatted string) pluralop.Category {
-	return pluralCategoryWithExponent(cardinalRule, formatted, 0)
-}
-
 func pluralCategoryForNotation(cardinalRule pluralRuleFunc, formatted string, exponent int) pluralop.Category {
 	if exponent == 0 {
 		return cardinalRule(pluralop.GetOperands(formatted, 0))
 	}
 	return cardinalRule(pluralop.GetShiftedBytesOperands([]byte(formatted), exponent))
-}
-
-func pluralCategoryWithExponent(cardinalRule pluralRuleFunc, formatted string, exponent int) pluralop.Category {
-	ops := pluralop.GetOperands(formatted, exponent)
-	return cardinalRule(ops)
 }
 
 const numberPluralCategoryCount = int(pluralop.Other) + 1
@@ -385,7 +376,7 @@ func resolveUnitPatterns(loc cldrlocale.Locale, opts ResolvedOptions, cardinalRu
 	if compoundPattern == "" {
 		return nil, fmt.Errorf("numberformat: compound unit pattern missing for locale %q and width %q", localeName, width)
 	}
-	denominatorPattern := denominatorPatterns[pluralCategory(cardinalRule, "1")]
+	denominatorPattern := denominatorPatterns[cardinalRule(pluralop.GetIntegerOperands(1))]
 	denominatorText := strings.TrimSpace(strings.Replace(denominatorPattern, "{0}", "", 1))
 	for _, category := range numberPluralCategories {
 		pattern := strings.Replace(compoundPattern, "{0}", numeratorPatterns[category], 1)

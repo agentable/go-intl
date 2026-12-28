@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 	"github.com/agentable/go-intl/internal/unitid"
 )
 
@@ -80,7 +81,10 @@ func loadUnits(root string, locales []string) (map[string]Units, error) {
 				}
 				patterns, err := unitPluralPatterns(fields)
 				if err != nil {
-					return nil, fmt.Errorf("parse %s %s: %w", width, key, err)
+					return nil, fmt.Errorf("parse %s %s %s: %w", path, width, key, err)
+				}
+				if unitLoaderSanctionedKeys[key] && patterns["other"] == "" {
+					return nil, fmt.Errorf("parse %s %s %s: unitPattern-count-other missing", path, width, key)
 				}
 				data := units[unit]
 				if data.Patterns == nil {
@@ -91,8 +95,8 @@ func loadUnits(root string, locales []string) (map[string]Units, error) {
 				}
 				data.Patterns[width][unit] = patterns
 				if perUnit, ok := fields["perUnitPattern"]; ok {
-					if err := validatePatternPlaceholders("perUnitPattern", perUnit, "{0}"); err != nil {
-						return nil, fmt.Errorf("parse %s %s: %w", width, key, err)
+					if !validUnitPlaceholder(perUnit) {
+						return nil, fmt.Errorf("parse %s %s %s: perUnitPattern requires exactly one {0} in %q", path, width, key, perUnit)
 					}
 					if data.PerUnit == nil {
 						data.PerUnit = make(map[string]string)
@@ -127,24 +131,16 @@ func parseUnitWidth(raw jsontext.Value) (map[string]map[string]string, error) {
 }
 
 func unitCompoundPattern(widthUnits map[string]map[string]string) (string, error) {
-	fields := widthUnits["per"]
-	pattern := fields["compoundUnitPattern"]
-	if pattern == "" {
-		return "", fmt.Errorf("compoundUnitPattern missing")
-	}
-	if err := validatePatternPlaceholders("compoundUnitPattern", pattern, "{0}", "{1}"); err != nil {
-		return "", err
+	pattern := widthUnits["per"]["compoundUnitPattern"]
+	if _, err := cldrpattern.PartitionList(pattern); err != nil {
+		return "", fmt.Errorf("per.compoundUnitPattern: %w", err)
 	}
 	return pattern, nil
 }
 
-func validatePatternPlaceholders(name, pattern string, placeholders ...string) error {
-	for _, placeholder := range placeholders {
-		if count := strings.Count(pattern, placeholder); count != 1 {
-			return fmt.Errorf("%s expected exactly one %s placeholder, got %d in %q", name, placeholder, count, pattern)
-		}
-	}
-	return nil
+func validUnitPlaceholder(pattern string) bool {
+	before, after, ok := strings.Cut(pattern, "{0}")
+	return ok && !strings.ContainsAny(before, "{}") && !strings.ContainsAny(after, "{}")
 }
 
 func unitPluralPatterns(fields map[string]string) (map[string]string, error) {
@@ -160,6 +156,10 @@ func unitPluralPatterns(fields map[string]string) (map[string]string, error) {
 		}
 		if value == "" {
 			return nil, fmt.Errorf("%s empty", field)
+		}
+		// Some singular and dual forms express the quantity in words.
+		if strings.ContainsAny(value, "{}") && !validUnitPlaceholder(value) {
+			return nil, fmt.Errorf("%s allows only a single {0} placeholder, got %q", field, value)
 		}
 		patterns[plural] = value
 	}

@@ -12,6 +12,18 @@ Lookup tries each exact request first. After a truncation, skip all consecutive
 trailing singletons before the next lookup. For example, `en-x-shop-a-b-app`
 falls back to `en-x-shop` in one step. Given only de-DE, a request for de cannot fabricate a German parent resource. Requested Unicode extensions never become part of the returned resource tag. Best fit reuses the same CLDR language-matching profile and rejection threshold as service negotiation. Only service availability may expand derived locale aliases. The resource matcher compiles the exact supplied set.
 
+Best fit treats `und` and `und-x-*` as exact resource identifiers after
+removing the Unicode extension. For example, `und-x-archive` matches
+`und-u-nu-thai-x-archive`, while `en` and `und-x-app` both miss that resource.
+A supplied `und` can match `und` with a true presence flag. Lookup retains
+its usual prefix behavior, so it can also match `und-x-app` to `und`.
+
+Sharing a script and region can bring different languages below the
+distance threshold. For example, `de-CH` can select `fr-CH`, while `fr-FR`
+is too distant. Use lookup when only prefix matches are acceptable.
+The request-order penalty limits best fit to the first 21 distinct
+preferences. If none qualifies, `Match` returns a false presence flag.
+
 For resources `en` and `en-US`, preferences `ko, en-US-u-nu-thai` select
 `en-US` in either resource order. The second preference wins and its exact
 tag breaks the tie. For resources `fr` and `en`, preferences `fr-CA, en`

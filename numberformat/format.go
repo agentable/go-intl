@@ -63,12 +63,16 @@ func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
 	if state.currency.hasSpacing() {
 		var scratch [16]Part
 		parts := formatDecimalToPartsAppend(scratch[:0], d, state)
-		for _, part := range parts {
-			dst = append(dst, part.Value...)
-		}
-		return dst
+		return appendPartsText(dst, parts)
 	}
 	return appendDecimalDirect(dst, d, state)
+}
+
+func appendPartsText(dst []byte, parts []Part) []byte {
+	for _, p := range parts {
+		dst = append(dst, p.Value...)
+	}
+	return dst
 }
 
 type decimalFormatState struct {
@@ -186,26 +190,20 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 		entry := state.compact.patternForMagnitude(magnitude)
 		unsigned := trimMinusBytes(formatted)
 		var cp compactAffixPattern
-		if entry != nil && entry.patterns[pluralop.Other].set {
-			if !d.Negative() && entry.exactOne.set && isCompactOne(unsigned) {
-				cp = entry.exactOne
-			} else {
-				cat := state.cardinalRule(pluralop.GetBytesOperands(unsigned, entry.exponent))
-				cp = entry.pattern(cat)
-			}
-			pluralExp = entry.exponent
-		}
+		cp, pluralExp = entry.forValue(unsigned, d.Negative(), state.cardinalRule)
 		s, hasSign := displaySign(resolved.SignDisplay, d.Negative(), bytesAreZero(unsigned), false)
 		if hasSign {
 			sign = s
 		}
 		if cp.set {
-			body = append(bodyBuf[:0], cp.prefixText...)
+			var affix numberAffixPattern
+			affix, sign = cp.forSign(sign)
+			body = append(bodyBuf[:0], affix.prefixText...)
 			if cp.hasNumber {
 				intPart, fracPart := splitDecimalBytes(unsigned)
 				body = appendGroupedDigits(body, intPart, fracPart, 0, state.grouping, symbols, state.digits)
 			}
-			body = append(body, cp.suffixText...)
+			body = append(body, affix.suffixText...)
 			hasCurrency = cp.hasCurrency
 		} else {
 			intPart, fracPart := splitDecimalBytes(unsigned)
@@ -359,7 +357,8 @@ func bytesAreZero(b []byte) bool {
 
 func formatDecimalToPartsAppend(parts []Part, d decimal.Decimal, state *decimalFormatState) []Part {
 	parts, operand := formatDecimalOperandToPartsAppend(parts, d, state)
-	return applyStylePattern(parts, operand, state)
+	parts, _ = applyStylePattern(parts, operand, state)
+	return parts
 }
 
 func formatDecimalOperandToPartsAppend(parts []Part, d decimal.Decimal, state *decimalFormatState) ([]Part, stylePluralOperand) {
@@ -402,12 +401,12 @@ type stylePluralOperand struct {
 	finite    bool
 }
 
-func applyStylePattern(parts []Part, operand stylePluralOperand, state *decimalFormatState) []Part {
+func applyStylePattern(parts []Part, operand stylePluralOperand, state *decimalFormatState) ([]Part, pluralop.Category) {
 	category := pluralop.Other
 	if styleUsesPluralCategory(state.resolved) {
 		category = stylePluralCategory(operand, state.cardinalRule)
 	}
-	return applyStylePatternForPlural(parts, category, state)
+	return applyStylePatternForPlural(parts, category, state), category
 }
 
 func styleUsesPluralCategory(resolved ResolvedOptions) bool {

@@ -37,10 +37,19 @@ func main() {
 Use `MustParseList` for known, fixed tags and `ParseList` for user input.
 Construct the matcher once and share it across requests.
 
-`Options{}` selects best fit. For prefix lookup, import the root `intl`
-package and set `Algorithm: intl.Lookup`. Available locales must omit
-Unicode `u` extensions. The matcher ignores these extensions on requested
-tags and returns only a canonical locale from the available set.
+Available locales must omit Unicode `u` extensions. The matcher ignores
+these extensions on requested tags and returns only a canonical locale
+from the available set.
+
+`Options{}` selects best fit. With `fr-CH` and `es` available, a `de-CH`
+request can select `fr-CH` because the script and region match. Best fit
+scores at most 21 distinct preferences. To require prefix matches across
+the whole list, import the root `intl` package and pass
+`localematcher.Options{Algorithm: intl.Lookup}`.
+
+Best fit matches `und` and `und-x-*` only to the same identifier. For
+example, a zero-valued `locale.Locale` followed by `fr` now selects French
+when your application ships English and French.
 
 When two translations score equally for one preference, best fit chooses
 the exact requested tag first, then uses the available order. For example,

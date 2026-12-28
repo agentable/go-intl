@@ -401,6 +401,22 @@ func TestLoadUnitsRejectsMalformedCompositionPatterns(t *testing.T) {
 			wantFields: []string{"en", "long", "compoundUnitPattern", "{1}"},
 		},
 		{
+			name:       "generic extra index",
+			compound:   "{0} per {1} {2}",
+			wantFields: []string{"units.json", "long", "per", "compoundUnitPattern"},
+		},
+		{
+			name:       "generic unmatched brace",
+			compound:   "{0} per {1}}",
+			wantFields: []string{"units.json", "long", "per", "compoundUnitPattern"},
+		},
+		{
+			name:       "per-unit extra index",
+			compound:   "{0} per {1}",
+			perUnit:    "{0} per meter {1}",
+			wantFields: []string{"units.json", "long", "length-meter", "perUnitPattern"},
+		},
+		{
 			name:       "per-unit missing value",
 			compound:   "{0} per {1}",
 			perUnit:    "per meter",
@@ -418,7 +434,7 @@ func TestLoadUnitsRejectsMalformedCompositionPatterns(t *testing.T) {
 			t.Parallel()
 
 			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "cldr-units-full", "main", "en", "units.json"), unitCompositionFixture(tc.compound, tc.perUnit))
+			mustWriteFile(t, filepath.Join(root, "cldr-units-full", "main", "en", "units.json"), unitCompositionFixture(tc.compound, tc.perUnit, `"unitPattern-count-other":"{0} meters"`))
 
 			_, err := loadUnits(root, []string{"en"})
 			if err == nil {
@@ -433,17 +449,50 @@ func TestLoadUnitsRejectsMalformedCompositionPatterns(t *testing.T) {
 	}
 }
 
+func TestLoadUnitsRejectsInvalidPluralPatterns(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, field, value string }{
+		{"missing fallback", "one", "{0} meter"},
+		{"wrong index", "other", "{1} meters"},
+		{"repeated index", "other", "{0} {0} meters"},
+		{"opening brace", "other", "{0 meters"},
+		{"closing brace", "other", "{0} meters}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			path := filepath.Join(root, "cldr-units-full", "main", "en", "units.json")
+			body := unitCompositionFixture("{0}/{1}", "", `"unitPattern-count-`+tc.field+`":`+strconv.Quote(tc.value))
+			mustWriteFile(t, path, body)
+			_, err := loadUnits(root, []string{"en"})
+			if err == nil {
+				t.Fatal("loadUnits() accepted invalid pattern")
+			}
+			for _, field := range []string{path, "long", "length-meter", "unitPattern-count-other"} {
+				if !strings.Contains(err.Error(), field) {
+					t.Errorf("loadUnits() error = %q, want field %q", err, field)
+				}
+			}
+		})
+	}
+}
+
 func TestLoadUnitsAllowsMissingPerUnitPattern(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "cldr-units-full", "main", "en", "units.json"), unitCompositionFixture("{0} per {1}", ""))
+	body := unitCompositionFixture("{1}/{0}", "", `"unitPattern-count-one":"meter","unitPattern-count-other":"{0} meters"`)
+	mustWriteFile(t, filepath.Join(root, "cldr-units-full", "main", "en", "units.json"), body)
 
 	got, err := loadUnits(root, []string{"en"})
 	if err != nil {
 		t.Fatalf("loadUnits() error = %v", err)
 	}
-	if got := got["en"]["meter"].PerUnit; got != nil {
+	data := got["en"]["meter"]
+	if data.Compound["long"] != "{1}/{0}" || data.Patterns["long"]["meter"]["one"] != "meter" {
+		t.Fatalf("loadUnits() lost reversed or numberless pattern: %#v", data)
+	}
+	if got := data.PerUnit; got != nil {
 		t.Fatalf("loadUnits() meter PerUnit = %#v, want nil", got)
 	}
 }
@@ -541,13 +590,13 @@ func wantUnitCompound() map[string]string {
 	}
 }
 
-func unitCompositionFixture(compound, perUnit string) string {
+func unitCompositionFixture(compound, perUnit, forms string) string {
 	perUnitField := ""
 	if perUnit != "" {
 		perUnitField = `,"perUnitPattern":` + strconv.Quote(perUnit)
 	}
 	return `{"main":{"en":{"units":{` +
-		`"long":{"per":{"compoundUnitPattern":` + strconv.Quote(compound) + `},"length-meter":{"unitPattern-count-other":"{0} meters"` + perUnitField + `}},` +
+		`"long":{"per":{"compoundUnitPattern":` + strconv.Quote(compound) + `},"length-meter":{` + forms + perUnitField + `}},` +
 		`"short":{"per":{"compoundUnitPattern":"{0}/{1}"},"length-meter":{"unitPattern-count-other":"{0} m"}},` +
 		`"narrow":{"per":{"compoundUnitPattern":"{0}/{1}"},"length-meter":{"unitPattern-count-other":"{0}m"}}` +
 		`}}}}`

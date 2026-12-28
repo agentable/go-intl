@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Declarative Node Intl witness verifier for go-intl conformance suites.
-// Reports active Node/ICU/CLDR versions and verifies node-v26 fixture files.
+// Check fixture files for the active Node major without running Intl.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,8 +27,12 @@ for (const pkg of packages) {
     console.error(`missing witness directory: ${dir}`);
     process.exit(1);
   }
-  for (const name of fs.readdirSync(dir).sort()) {
-    if (!name.endsWith(".json")) continue;
+  const names = fs.readdirSync(dir).filter((name) => name.endsWith(".json"));
+  if (names.length === 0) {
+    console.error(`no JSON witness files in ${dir}`);
+    process.exit(1);
+  }
+  for (const name of names.sort()) {
     const full = path.join(dir, name);
     const items = JSON.parse(fs.readFileSync(full, "utf8"));
     if (!Array.isArray(items) || items.length === 0) {
@@ -41,4 +44,4 @@ for (const pkg of packages) {
   }
 }
 
-console.log(`verified ${files} witness files (${fixtures} fixtures) for node-${major}`);
+console.log(`parsed ${files} witness files (${fixtures} fixtures) for node-${major} without running Intl`);

@@ -7,16 +7,24 @@ Resolve long, short, narrow or digital style and per-unit style/display from lar
 `ResolveStyle(base, unit, style, display, previous)` checks a single unit
 before the caller reads the next. Use plural option names from `years` to
 `nanoseconds`. Start with an empty previous style and pass each result to
-the next call. Numeric hours make omitted minutes resolve to `2-digit` and
-reject long minutes. Numeric subseconds return `fractional` for the next
-call's `previous` argument. The corresponding option and `ResolvedOptions`
-use `numeric`. Check the base style, unit name, previous style and current
-options in that order. Invalid combinations return the empty style and
+the next call. After a numeric or two-digit clock unit, minutes and seconds
+resolve to `2-digit` whether omitted or set to `numeric` or `2-digit`.
+For subseconds following a numeric clock or another numeric subsecond unit,
+use `numeric` and omit the display option or set it to `auto`. Numeric
+subseconds return `fractional` for the next call's `previous` argument.
+The corresponding option and `ResolvedOptions` use `numeric`.
+
+Check the base style, unit name, previous style and current options in
+that order. Invalid combinations return the empty style and
 an error matching `intl.ErrInvalidOption` with the offending option name.
 For an unknown previous style the error names `previous`, records the
 rejected value and leaves the locale empty.
 
-Roll smaller fractional units into the selected larger unit in exact decimal arithmetic. Truncate only at the selected final precision. The first displayed component owns the sign, including when leading zero components are present.
+Roll smaller fractional units into the selected larger unit in exact
+decimal arithmetic. Decide whether to display seconds before truncating
+to the selected final precision. Keep zero minutes between displayed hours
+and seconds even when `MinutesDisplay` is `auto`. The first displayed
+component owns the sign, including when leading zero components are present.
 When a unit word expresses the count without digits, keep the minus sign
 before the word. Its sign and direction marks carry the same unit. For
 example, a negative duration of one day and three hours in long Arabic

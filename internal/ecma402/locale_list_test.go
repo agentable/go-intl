@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	intl "github.com/agentable/go-intl"
+	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
+	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
@@ -155,5 +157,47 @@ func TestSupportedLocalesOfAppliesLocaleMatcherOption(t *testing.T) {
 	}
 	if optErr.Owner != "testformat" || optErr.Name != "localeMatcher" || optErr.Value != "fast" || optErr.Locale != "en-US" || optErr.Expected != `one of "lookup", "best fit"` {
 		t.Fatalf(`intl.Error = %+v, want testformat localeMatcher fast en-US expected one of "lookup", "best fit"`, optErr)
+	}
+}
+
+func TestUndeterminedLocalePreferences(t *testing.T) {
+	t.Parallel()
+	matcher := localematcher.NewMatcher([]string{"en", "fr"}, cldrlocale.Maximize)
+	requested := locale.List{{}, locale.MustParse("und-u-nu-thai"), locale.MustParse("und-x-app"), locale.MustParse("fr"), locale.MustParse("en")}
+	got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: matcher, Requested: requested})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Strings(), []string{"fr", "en"}) {
+		t.Errorf("SupportedLocalesOf(%v) = %v, want [fr en]", requested, got)
+	}
+	resolved := ResolveConstructorLocale(ConstructorLocaleOptions{Matcher: matcher, Locales: requested})
+	if resolved.Locale.String() != "fr" || resolved.DataLocale != "fr" {
+		t.Errorf("ResolveConstructorLocale(%v) = %s, data %s, want fr", requested, resolved.Locale, resolved.DataLocale)
+	}
+}
+
+func TestExactFirstPreferenceKeepsDataAndExtension(t *testing.T) {
+	t.Parallel()
+	matcher := localematcher.NewMatcher([]string{"en", "fr"}, cldrlocale.Maximize)
+	requested := locale.MustParseList("fr-FR-u-nu-thai", "en", "fr-FR-u-nu-thai")
+	for _, algorithm := range []intl.LocaleMatcher{intl.BestFit, intl.Lookup} {
+		resolved := ResolveConstructorLocale(ConstructorLocaleOptions{
+			Matcher:               matcher,
+			Locales:               requested,
+			LocaleMatcher:         algorithm,
+			RelevantExtensionKeys: NumberingSystemExtensionKeys(),
+			LocaleData:            cldrnumber.NumberLocaleData{},
+		})
+		if resolved.Locale.String() != "fr-FR-u-nu-thai" || resolved.DataLocale != "fr" || resolved.Extension(UnicodeExtensionKeyNumberingSystem) != "thai" {
+			t.Errorf("%s: ResolveConstructorLocale = %#v, want fr-FR-u-nu-thai with fr data", algorithm, resolved)
+		}
+		got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: matcher, Requested: requested, LocaleMatcher: algorithm})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got.Strings(), []string{"fr-FR-u-nu-thai", "en"}) {
+			t.Errorf("%s: SupportedLocalesOf = %v, want [fr-FR-u-nu-thai en]", algorithm, got)
+		}
 	}
 }

@@ -38,13 +38,13 @@ func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved 
 	timeStyle := resolved.TimeStyle
 	if dateStyle != "" && timeStyle != "" {
 		datePattern := dateStylePattern(gregorian, dateStyle)
-		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
+		timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
 		sp := patterns.style(dateStyle)
 		return selectedPattern{
 			kind:            patternDateTime,
 			dateStyle:       dateStyle,
 			date:            datePattern,
-			time:            timePattern,
+			time:            timeFormat.Pattern,
 			dateTime:        dateTimeStylePattern(gregorian, dateStyle),
 			dateProgram:     sp.dateProgram,
 			dateTimeProgram: sp.dateTimeProgram,
@@ -62,10 +62,10 @@ func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved 
 		}
 	}
 	if timeStyle != "" {
-		timePattern, timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
+		timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
 		return selectedPattern{
 			kind:       patternTime,
-			time:       timePattern,
+			time:       timeFormat.Pattern,
 			timeFormat: timeFormat,
 		}
 	}
@@ -160,7 +160,11 @@ func matchCombinedPattern(patterns *patternData, matcher FormatMatcher, opts ske
 	candidates := append([]skeletonFormat(nil), patterns.combinedCandidates...)
 	if matcher != BasicFormatMatcher {
 		for i, candidate := range candidates {
-			candidates[i] = effectiveFormat(adjustFieldTypes(candidate, opts))
+			// Check the original pattern before width adjustment can turn an
+			// automatic AM/PM marker into B while retaining an h interval key.
+			if matchesClock(opts, candidate) {
+				candidates[i] = effectiveFormat(adjustFieldTypes(candidate, opts))
+			}
 		}
 	}
 
@@ -169,12 +173,7 @@ func matchCombinedPattern(patterns *patternData, matcher FormatMatcher, opts ske
 	// zero-padded patterns like dd/MM/y against numeric options).
 	fallbackFormat := mergeCombinedFallbackFormat(combined, fallback.dateFormat, fallback.timeFormat)
 	candidates = append(candidates, fallbackFormat)
-	var best skeletonFormat
-	if matcher == BasicFormatMatcher {
-		best = matchBasic(opts, candidates)
-	} else {
-		best = selectBestFitFormat(opts, candidates)
-	}
+	best := selectFormat(matcher, opts, candidates)
 	if best.Skeleton == "" {
 		return fallback
 	}
@@ -295,30 +294,34 @@ func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher F
 	return format
 }
 
-func resolvedTimeStyle(patterns *patternData, style Style, matcher FormatMatcher, cycle HourCycle) (string, skeletonFormat) {
-	gregorian := patterns.gregorian
-	raw := timeStylePattern(gregorian, style)
-	opts := patterns.style(style).timeOptions
-	sameFamily := opts.Hour12 != nil && *opts.Hour12 == *hourCycleImpliesHour12(cycle)
+func resolvedTimeStyle(patterns *patternData, style Style, matcher FormatMatcher, cycle HourCycle) skeletonFormat {
+	styleFormat := patterns.style(style).timeFormat
+	opts := formatOptions(styleFormat)
+	opts.DayPeriod = ""
 	opts.HourCycle = cycle
 	opts.Hour12 = hourCycleImpliesHour12(cycle)
-	format, _ := matchComponentPattern(matcher, opts, patterns.timePatternCandidates(opts.FractionalSecondDigits), gregorian.AppendItems)
-	if sameFamily {
-		parsed := parseSkeleton(raw, raw, "")
-		return adjustHourCycle(parsed, cycle).Pattern, format
+	format, _ := matchComponentPattern(matcher, opts, patterns.timePatternCandidates(opts.FractionalSecondDigits), patterns.gregorian.AppendItems)
+	if hourCycleIs12Hour(styleFormat.HourCycle) != hourCycleIs12Hour(cycle) {
+		return format
 	}
-	// A different clock family needs the locale's complete alternative pattern,
-	// including the day-period position and its surrounding literals.
-	return format.Pattern, format
+	// The style itself determines displayed precision. Only reuse the matched
+	// interval skeleton if it covers the same fields as the style.
+	styleFormat = adjustHourCycle(styleFormat, cycle)
+	if sameTimeFields(styleFormat, format) {
+		styleFormat.Skeleton = format.Skeleton
+	} else {
+		styleFormat.Skeleton = ""
+	}
+	return styleFormat
 }
 
-func timeStylePatternOptions(pattern string) skeletonOptions {
-	opts := stylePatternOptions(pattern)
-	opts.DayPeriod = ""
-	if implied := hourCycleImpliesHour12(opts.HourCycle); implied != nil {
-		opts.Hour12 = implied
-	}
-	return opts
+func sameTimeFields(a, b skeletonFormat) bool {
+	return (a.Hour == "") == (b.Hour == "") &&
+		(a.Minute == "") == (b.Minute == "") &&
+		(a.Second == "") == (b.Second == "") &&
+		(a.DayPeriod == "") == (b.DayPeriod == "") &&
+		(a.TimeZoneName == "") == (b.TimeZoneName == "") &&
+		a.FractionalSecondDigits == b.FractionalSecondDigits
 }
 
 func stylePatternOptions(pattern string) skeletonOptions {
@@ -420,8 +423,7 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, ca
 	}
 	var format skeletonFormat
 	if formatMatcher == BasicFormatMatcher {
-		format = matchBasic(opts, candidates)
-		format = basicHourCyclePattern(format, opts.HourCycle, candidates)
+		format = selectFormat(formatMatcher, opts, candidates)
 	} else {
 		format = matchBestFit(opts, candidates)
 	}
@@ -431,30 +433,6 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, ca
 	format = adjustHourCycle(format, opts.HourCycle)
 	format = effectiveFormat(format)
 	return format, format.Pattern != ""
-}
-
-// Basic scores components independently of the clock family. Resolve the
-// selected skeleton's complete clock variant before compiling it: replacing H
-// with h alone cannot supply the locale's day-period position and literals.
-func basicHourCyclePattern(format skeletonFormat, cycle HourCycle, candidates []skeletonFormat) skeletonFormat {
-	// Flexible day periods are selected components, not automatic AM/PM marks.
-	// Keep their pattern and interval skeleton when changing the hour character.
-	if format.DayPeriod != "" {
-		return format
-	}
-	want12 := hourCycleImpliesHour12(cycle)
-	have12 := hourCycleImpliesHour12(format.HourCycle)
-	if want12 == nil || have12 == nil || *want12 == *have12 {
-		return format
-	}
-	variants := filterFormats(candidates, func(candidate skeletonFormat) bool {
-		family := hourCycleImpliesHour12(candidate.HourCycle)
-		return family != nil && *family == *want12
-	})
-	opts := formatOptions(format)
-	opts.HourCycle = cycle
-	opts.Hour12 = want12
-	return matchBasic(opts, variants)
 }
 
 func effectiveFormat(format skeletonFormat) skeletonFormat {

@@ -39,9 +39,9 @@ func NewMatcher(supported []string, maximizer Maximizer) *Matcher {
 
 func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 	m := &Matcher{
-		supported:             make([]string, len(available)),
-		supportedMeta:         make([]localeDistanceMeta, len(available)),
-		derived:               make([]bool, len(available)),
+		supported:             make([]string, 0, len(available)),
+		supportedMeta:         make([]localeDistanceMeta, 0, len(available)),
+		derived:               make([]bool, 0, len(available)),
 		byLanguage:            make(map[string][]int, len(available)),
 		exact:                 make(map[string]string, len(available)),
 		dataLocaleByAvailable: make(map[string]string, len(available)),
@@ -49,19 +49,36 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 		maximizer:             maximizer,
 	}
 	m.distanceProfile = compileDefaultLanguageMatchingProfile(m.maximizer)
-	for i, loc := range available {
+	for _, loc := range available {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
-		maximizedLocale := m.maximizer(noExtensionLocale)
-		lsr := parseLanguageScriptRegion(maximizedLocale)
-		m.supported[i] = loc.locale
-		m.supportedMeta[i] = m.distanceProfile.metaFor(lsr)
-		m.derived[i] = loc.derived
-		m.byLanguage[lsr.language] = append(m.byLanguage[lsr.language], i)
 		m.exact[noExtensionLocale] = loc.locale
 		m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
+		if isBareOrPrivateUnd(noExtensionLocale) {
+			continue
+		}
+		i := len(m.supported)
+		maximizedLocale := m.maximizer(noExtensionLocale)
+		lsr := parseLanguageScriptRegion(maximizedLocale)
+		m.supported = append(m.supported, loc.locale)
+		m.supportedMeta = append(m.supportedMeta, m.distanceProfile.metaFor(lsr))
+		m.derived = append(m.derived, loc.derived)
+		m.byLanguage[lsr.language] = append(m.byLanguage[lsr.language], i)
 		m.maximizedByLocale[noExtensionLocale] = maximizedLocale
 	}
 	return m
+}
+
+// MatchExact checks a single request without scoring or prefix fallback.
+func (m *Matcher) MatchExact(tag string) (Result, bool) {
+	if m == nil {
+		return Result{}, false
+	}
+	base, extension := removeUnicodeExtension(tag)
+	available, ok := m.exact[base]
+	if !ok {
+		return Result{}, false
+	}
+	return Result{Locale: available, DataLocale: m.dataLocale(available), Extension: extension}, true
 }
 
 func (m *Matcher) Match(requested []string, defaultLocale string, alg Algorithm) Result {
@@ -156,6 +173,13 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 		basePenalty := i * 40
 		if basePenalty >= lowestDistance || basePenalty >= threshold {
 			break
+		}
+		if isBareOrPrivateUnd(requested[i]) {
+			if exact, ok := m.exact[requested[i]]; ok {
+				// The order penalty alone already beats every earlier choice.
+				return bestMatchResult{matchedDesiredIndex: i, matchedSupported: exact, distance: basePenalty}
+			}
+			continue
 		}
 		desiredMeta := m.distanceProfile.metaFor(parseLanguageScriptRegion(m.maximize(requested[i])))
 		checkCandidate := func(j int) {

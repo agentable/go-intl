@@ -25,7 +25,7 @@ func TestUnitRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	input := loadRoundTripSource(t)
-	units := extract.ExtractUnits(input.source.Units, input.profile)
+	units := extract.ExtractUnits(input.source.Units, input.source.Available)
 
 	// Simple unit patterns.
 	for _, localeTag := range sortedLocaleKeys(units) {

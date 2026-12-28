@@ -2,6 +2,7 @@ package relativetimeformat
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,9 +13,20 @@ func TestFormatAmountPlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ pattern, want string }{
-		{"a few days", "a few days"},
-		{"{0} days ({0})", "1,234.5 days (1,234.5)"},
+	number := []Part{
+		{Type: PartInteger, Value: "1", Unit: Day},
+		{Type: PartGroup, Value: ",", Unit: Day},
+		{Type: PartInteger, Value: "234", Unit: Day},
+		{Type: PartDecimal, Value: ".", Unit: Day},
+		{Type: PartFraction, Value: "5", Unit: Day},
+	}
+	for _, tc := range []struct {
+		pattern string
+		parts   []Part
+	}{
+		{"a few days", []Part{{Type: PartLiteral, Value: "a few days"}}},
+		{"{0} days ({0})", slices.Concat(number, []Part{{Type: PartLiteral, Value: " days ("}},
+			number, []Part{{Type: PartLiteral, Value: ")"}})},
 	} {
 		patterns, err := compilePatternSet(map[string]string{"other": tc.pattern})
 		if err != nil {
@@ -25,12 +37,12 @@ func TestFormatAmountPlaceholders(t *testing.T) {
 		fields[dayIdx] = compiledField{future: patterns}
 		f.fields = &fields
 		got, err := f.Format(1234.5, Day)
-		if err != nil || got != tc.want {
-			t.Fatalf("Format with %q = %q, %v, want %q", tc.pattern, got, err, tc.want)
+		if want := partsText(tc.parts); err != nil || got != want {
+			t.Fatalf("Format with %q = %q, %v, want %q", tc.pattern, got, err, want)
 		}
-		parts, err := f.FormatToParts(1234.5, Day)
-		if err != nil || partsText(parts) != got {
-			t.Fatalf("FormatToParts with %q = %#v, %v, want text %q", tc.pattern, parts, err, got)
+		parts, err := f.FormatToParts(1234.5, "days")
+		if err != nil || !slices.Equal(parts, tc.parts) {
+			t.Fatalf("FormatToParts with %q = %#v, %v, want %#v", tc.pattern, parts, err, tc.parts)
 		}
 	}
 }

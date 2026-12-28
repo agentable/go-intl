@@ -1,6 +1,7 @@
 package locale
 
 import (
+	"encoding/json/v2"
 	"testing"
 )
 
@@ -16,8 +17,11 @@ func TestMaximize(t *testing.T) {
 		{in: "und-Arab-FR-u-nu-latn", want: "ar-Arab-FR-u-nu-latn"},
 		{in: "und-Arab-GB", want: "ur-Arab-GB"},
 		{in: "und-Latn-FR", want: "fr-Latn-FR"},
+		{in: "und-CN-guoyu-u-nu-arab-x-abc", want: "zh-Hans-CN-u-nu-arab-x-abc"},
 		{in: "zh", want: "zh-Hans-CN"},
 		{in: "zh-Hant", want: "zh-Hant-TW"},
+		{in: "qaa", want: "qaa"},
+		{in: "sgn-fonipa", want: "sgn-fonipa"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.in, func(t *testing.T) {
@@ -41,9 +45,12 @@ func TestMinimize(t *testing.T) {
 		{in: "zh-Hant-TW", want: "zh-TW"},
 		{in: "zh-Hant", want: "zh-TW"},
 		{in: "und-Armn-SU", want: "hy"},
+		{in: "und-CN-guoyu-u-nu-arab-x-abc", want: "zh-u-nu-arab-x-abc"},
 		{in: "und", want: "en"},
 		{in: "en-Latn-ZZ", want: "en"},
 		{in: "en-Latn-XX", want: "en-XX"},
+		{in: "qaa-Arab", want: "qaa-Arab"},
+		{in: "qaa-Latn-US", want: "qaa-Latn-US"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.in, func(t *testing.T) {
@@ -52,6 +59,35 @@ func TestMinimize(t *testing.T) {
 				t.Fatalf("Minimize() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestLikelySubtagsCanonicalizeNewAliases(t *testing.T) {
+	t.Parallel()
+
+	const suffix = "-t-he-m0-prprname-u-nu-arab-x-keep"
+	loc := MustParse("und-CN-fonipa-guoyu-t-iw-m0-names-u-nu-arab-x-keep")
+	for _, tc := range []struct {
+		got  Locale
+		want string
+	}{
+		{loc.Maximize(), "zh-Hans-CN-fonipa" + suffix},
+		{loc.Minimize(), "zh-fonipa" + suffix},
+	} {
+		if tc.got.String() != tc.want || tc.got.NumberingSystem() != "arab" {
+			t.Errorf("projection = %q, want %q with arab numbering", tc.got, tc.want)
+		}
+		data, err := json.Marshal(tc.got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored Locale
+		if err := json.Unmarshal(data, &restored); err != nil {
+			t.Fatal(err)
+		}
+		if !tc.got.Equal(restored) || len(Canonicalize(List{tc.got, restored})) != 1 {
+			t.Errorf("JSON round trip changed identity from %q to %q", tc.got, restored)
+		}
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 )
 
 type DisplayNames struct {
+	Parent          string // Nearest bundled parent, empty at the root.
 	Languages       StyledNames
 	Territories     StyledNames
 	Scripts         StyledNames
@@ -40,7 +41,82 @@ func loadDisplayNames(root string, locales []string) (map[string]DisplayNames, e
 			loaded[locale] = data
 		}
 	}
-	return inheritedLocaleData(locales, loaded), nil
+	parents, err := readDisplayNameParents(root)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]DisplayNames, len(locales))
+	for _, tag := range locales {
+		if tag == undefinedLocale {
+			continue
+		}
+		parent := parents.next(tag)
+		for parent != "" {
+			if _, ok := loaded[parent]; ok {
+				break
+			}
+			parent = parents.next(parent)
+		}
+		data, ok := loaded[tag]
+		if !ok {
+			data, ok = loaded[parent]
+		}
+		if ok {
+			data.Parent = parent
+			out[tag] = data
+		}
+	}
+	return out, nil
+}
+
+// Only the ordinary CLDR parent map applies to display names. An explicit
+// parent of und ends inheritance even if a shorter tag has data.
+type displayNameParents map[string]string
+
+func (parents displayNameParents) next(tag string) string {
+	parent, ok := parents[tag]
+	if !ok {
+		return parentLocale(tag)
+	}
+	if parent == undefinedLocale {
+		return ""
+	}
+	return parent
+}
+
+func readDisplayNameParents(root string) (displayNameParents, error) {
+	path := filepath.Join(root, "cldr-core", "supplemental", "parentLocales.json")
+	raw, err := readRequiredFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Supplemental struct {
+			ParentLocales struct {
+				ParentLocale displayNameParents `json:"parentLocale"`
+			} `json:"parentLocales"`
+		} `json:"supplemental"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	parents := doc.Supplemental.ParentLocales.ParentLocale
+	if len(parents) == 0 {
+		return nil, fmt.Errorf("%s missing parentLocale map", path)
+	}
+	for child, parent := range parents {
+		if child == "" || parent == "" {
+			return nil, fmt.Errorf("%s invalid parent locale %q for %q", path, parent, child)
+		}
+		seen := make(map[string]bool)
+		for tag := child; tag != ""; tag = parents.next(tag) {
+			if seen[tag] {
+				return nil, fmt.Errorf("%s parent locale cycle at %q", path, tag)
+			}
+			seen[tag] = true
+		}
+	}
+	return parents, nil
 }
 
 func readDisplayNamesLocale(root, locale string) (DisplayNames, bool, error) {

@@ -23,9 +23,10 @@ type Metazones struct {
 }
 
 type MetazonePeriod struct {
-	Metazone string
-	Start    int64
-	End      int64
+	Metazone                           string
+	Start                              int64
+	End                                int64
+	StandardOffsetMs, DaylightOffsetMs int64
 }
 
 type MetazoneNames struct {
@@ -57,11 +58,37 @@ type timeZoneNamesPayload struct {
 		Long  metazoneWidth `json:"long"`
 		Short metazoneWidth `json:"short"`
 	} `json:"metazone"`
-	Zone map[string]map[string]struct {
-		ExemplarCity string        `json:"exemplarCity"`
-		Long         metazoneWidth `json:"long"`
-		Short        metazoneWidth `json:"short"`
-	} `json:"zone"`
+	Zone map[string]zoneNameNode `json:"zone"`
+}
+
+type zoneNameNode struct {
+	ExemplarCity string                    `json:"exemplarCity"`
+	Long         metazoneWidth             `json:"long"`
+	Short        metazoneWidth             `json:"short"`
+	Children     map[string]jsontext.Value `json:",embed"`
+}
+
+func (node zoneNameNode) collect(key string, names map[string]MetazoneNames, cities map[string]string) error {
+	if value := metazoneNamesFromWidths(node.Long, node.Short); value != (MetazoneNames{}) {
+		names[key] = value
+	}
+	if node.ExemplarCity != "" {
+		cities[key] = node.ExemplarCity
+	}
+	for segment, raw := range node.Children {
+		if raw.Kind() != '{' { // Ignore scalar metadata such as _type.
+			continue
+		}
+		path := key + "/" + segment
+		var child zoneNameNode
+		if err := json.Unmarshal(raw, &child); err != nil {
+			return fmt.Errorf("parse time zone %s: %w", path, err)
+		}
+		if err := child.collect(path, names, cities); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 const (
@@ -72,9 +99,11 @@ const (
 
 type metazoneUse struct {
 	UsesMetazone struct {
-		Mzone string `json:"_mzone"`
-		From  string `json:"_from"`
-		To    string `json:"_to"`
+		Mzone          string `json:"_mzone"`
+		From           string `json:"_from"`
+		To             string `json:"_to"`
+		StandardOffset string `json:"_stdOffset"`
+		DaylightOffset string `json:"_dstOffset"`
 	} `json:"usesMetazone"`
 }
 
@@ -181,21 +210,51 @@ func appendMetazoneHistory(out map[string][]MetazonePeriod, name string, history
 		return fmt.Errorf("metazone history empty for %s", name)
 	}
 	for _, item := range history {
-		metazone := item.UsesMetazone.Mzone
-		if metazone == "" {
+		use := item.UsesMetazone
+		if use.Mzone == "" {
 			return fmt.Errorf("metazone missing for %s", name)
 		}
-		start, err := parseMetazoneBoundary(item.UsesMetazone.From, openMetazoneStart)
+		start, err := parseMetazoneBoundary(use.From, openMetazoneStart)
 		if err != nil {
-			return fmt.Errorf("parse metazone from %q for %s: %w", item.UsesMetazone.From, name, err)
+			return fmt.Errorf("parse metazone from %q for %s: %w", use.From, name, err)
 		}
-		end, err := parseMetazoneBoundary(item.UsesMetazone.To, openMetazoneEnd)
+		end, err := parseMetazoneBoundary(use.To, openMetazoneEnd)
 		if err != nil {
-			return fmt.Errorf("parse metazone to %q for %s: %w", item.UsesMetazone.To, name, err)
+			return fmt.Errorf("parse metazone to %q for %s: %w", use.To, name, err)
 		}
-		out[name] = append(out[name], MetazonePeriod{Metazone: metazone, Start: start, End: end})
+		period := MetazonePeriod{Metazone: use.Mzone, Start: start, End: end}
+		if use.StandardOffset != "" && use.DaylightOffset != "" {
+			period.StandardOffsetMs, err = parseMetazoneOffset(use.StandardOffset)
+			if err != nil {
+				return fmt.Errorf("parse standard offset for %s: %w", name, err)
+			}
+			period.DaylightOffsetMs, err = parseMetazoneOffset(use.DaylightOffset)
+			if err != nil {
+				return fmt.Errorf("parse daylight offset for %s: %w", name, err)
+			}
+		}
+		out[name] = append(out[name], period)
 	}
 	return nil
+}
+
+func parseMetazoneOffset(value string) (int64, error) {
+	if len(value) == 3 {
+		value += ":00"
+	}
+	if len(value) != 6 || (value[0] != '+' && value[0] != '-') {
+		return 0, fmt.Errorf("invalid offset %q", value)
+	}
+	// Parsing as a clock rejects the hour 24 and minute 60 accepted by -07:00.
+	t, err := time.Parse("15:04", value[1:])
+	if err != nil {
+		return 0, err
+	}
+	offset := int64(t.Hour()*60+t.Minute()) * time.Minute.Milliseconds()
+	if value[0] == '-' {
+		offset = -offset
+	}
+	return offset, nil
 }
 
 func parseMetazoneBoundary(value string, fallback int64) (int64, error) {
@@ -256,16 +315,9 @@ func loadTimeZoneNames(root string, locales []string) (map[string]map[string]Met
 		}
 		localeZoneNames := make(map[string]MetazoneNames)
 		localeCities := make(map[string]string)
-		for area, byZone := range timeZoneNames.Zone {
-			for zone, value := range byZone {
-				key := area + "/" + zone
-				names := metazoneNamesFromWidths(value.Long, value.Short)
-				if names != (MetazoneNames{}) {
-					localeZoneNames[key] = names
-				}
-				if value.ExemplarCity != "" {
-					localeCities[key] = value.ExemplarCity
-				}
+		for area, node := range timeZoneNames.Zone {
+			if err := node.collect(area, localeZoneNames, localeCities); err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("parse %s: %w", path, err)
 			}
 		}
 		if len(localeZoneNames) > 0 {

@@ -20,8 +20,9 @@ type metazoneNames struct {
 }
 
 type metazonePeriod struct {
-	metazone   string
-	start, end int64
+	metazone                           string
+	start, end                         int64
+	standardOffsetMs, daylightOffsetMs int64
 }
 
 type timeZoneFormatRefs struct {
@@ -31,7 +32,7 @@ type timeZoneFormatRefs struct {
 const (
 	tzParentMetazone uint8 = 1 << 0
 	tzParentZone     uint8 = 1 << 1
-	tzParentCity     uint8 = 1 << 2
+	tzParentLocation uint8 = 1 << 2
 )
 
 type localizedNamesRecord struct {
@@ -39,7 +40,7 @@ type localizedNamesRecord struct {
 	parent      Locale
 	metazone    map[string]metazoneNames
 	timeZone    map[string]metazoneNames
-	cities      map[string]string
+	locations   map[string]string
 }
 
 var (
@@ -70,11 +71,15 @@ func loadMetazonePeriods() {
 	r := codec.NewReader(_tzMetazonePeriodBlob.Get())
 	zoneToMetazones = codec.InlineStringKeyMap[[]metazonePeriod](&r, func(r *codec.Reader) []metazonePeriod {
 		return codec.CountedSlice[metazonePeriod](r, func(r *codec.Reader) metazonePeriod {
-			return metazonePeriod{
-				metazone: r.InlineString(),
-				start:    r.Zigzag(),
-				end:      r.Zigzag(),
+			period := metazonePeriod{metazone: r.InlineString()}
+			if period.metazone == "" { // Explicit standard and daylight offsets precede the name.
+				period.standardOffsetMs = r.Zigzag()
+				period.daylightOffsetMs = r.Zigzag()
+				period.metazone = r.InlineString()
 			}
+			period.start = r.Zigzag()
+			period.end = r.Zigzag()
+			return period
 		})
 	})
 }
@@ -91,7 +96,7 @@ func decodeLocalizedNamesRecord(r *codec.Reader) localizedNamesRecord {
 		parent:      parent,
 		metazone:    decodeMetazoneNameMap(r, keys),
 		timeZone:    decodeMetazoneNameMap(r, keys),
-		cities:      codec.IndexedStringMap(r, keys),
+		locations:   codec.IndexedStringMap(r, keys),
 	}
 }
 

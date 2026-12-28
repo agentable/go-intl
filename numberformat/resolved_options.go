@@ -1,6 +1,8 @@
 package numberformat
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"strconv"
 
@@ -33,6 +35,7 @@ func (g UseGrouping) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON accepts false or an enabled grouping strategy.
 func (g *UseGrouping) UnmarshalJSON(data []byte) error {
+	data = bytes.Trim(data, " \t\r\n")
 	if string(data) == "false" {
 		*g = UseGroupingFalse
 		return nil
@@ -41,6 +44,16 @@ func (g *UseGrouping) UnmarshalJSON(data []byte) error {
 	err := json.Unmarshal(data, &name)
 	next := UseGrouping(name)
 	if err != nil || (next != UseGroupingAuto && next != UseGroupingAlways && next != UseGroupingMin2) {
+		switch jsontext.Value(data).Kind() {
+		case 't', 'n', '0':
+			name = string(data)
+		case '{':
+			name = "object"
+		case '[':
+			name = "array"
+		default:
+			// Keep the decoded string and any syntax error.
+		}
 		return intl.NewError(intl.InvalidValue, numberFormatOwner, "useGrouping", name, "", `false, "auto", "always", or "min2"`, err)
 	}
 	*g = next

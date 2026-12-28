@@ -46,3 +46,41 @@ func TestErrorCategoriesAndContext(t *testing.T) {
 		t.Errorf("distinct *Error values should not match via errors.Is")
 	}
 }
+
+type countingError struct{ visits int }
+
+func (*countingError) Error() string { return "cause" }
+
+func (e *countingError) Is(error) bool {
+	e.visits++
+	return false
+}
+
+func TestErrorIsVisitsCauseOnce(t *testing.T) {
+	t.Parallel()
+
+	cause := new(countingError)
+	var err error = cause
+	for range 12 {
+		err = NewError(InvalidOption, "receipt", "style", "bad", "en", "", err)
+	}
+	cause.visits = 0
+	if errors.Is(err, ErrInvalidValue) || cause.visits != 1 {
+		t.Errorf("unmatched errors.Is visited cause %d times, want 1", cause.visits)
+	}
+}
+
+func TestErrorNestedCategories(t *testing.T) {
+	t.Parallel()
+
+	inner := NewError(UnsupportedOption, "numberformat", "style", "bad", "en", "", nil)
+	outer := NewError(InvalidOption, "receipt", "style", "bad", "en", "", inner)
+	for _, target := range []error{ErrInvalidOption, ErrUnsupportedOption, errors.ErrUnsupported} {
+		if !errors.Is(outer, target) {
+			t.Errorf("errors.Is(outer, %v) = false", target)
+		}
+	}
+	if detail, ok := errors.AsType[*Error](outer); !ok || detail.Kind != InvalidOption {
+		t.Errorf("errors.AsType[*Error](outer) = %v, %v, want outer error", detail, ok)
+	}
+}

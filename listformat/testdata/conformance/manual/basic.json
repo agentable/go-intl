@@ -15,6 +15,37 @@
     ]
   },
   {
+    "id": "listformat-manual-empty-elements",
+    "source": "manual:listformat-basic",
+    "locale": "en-US",
+    "options": {},
+    "input": ["a", "", "a", ""],
+    "expected": "a, , a, and ",
+    "expectedParts": [
+      {"type": "element", "value": "a"},
+      {"type": "literal", "value": ", "},
+      {"type": "element", "value": ""},
+      {"type": "literal", "value": ", "},
+      {"type": "element", "value": "a"},
+      {"type": "literal", "value": ", and "},
+      {"type": "element", "value": ""}
+    ]
+  },
+  {
+    "id": "listformat-manual-empty-elements-narrow-unit",
+    "source": "manual:listformat-basic",
+    "locale": "ja",
+    "options": {"type": "unit", "style": "narrow"},
+    "input": ["a", "", "a", ""],
+    "expected": "aa",
+    "expectedParts": [
+      {"type": "element", "value": "a"},
+      {"type": "element", "value": ""},
+      {"type": "element", "value": "a"},
+      {"type": "element", "value": ""}
+    ]
+  },
+  {
     "id": "listformat-manual-disjunction-short",
     "source": "manual:listformat-basic",
     "locale": "en-US",

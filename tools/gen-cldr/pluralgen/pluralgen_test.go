@@ -32,6 +32,23 @@ func TestParsePluralRulesJSON(t *testing.T) {
 	}
 }
 
+func TestActiveRulesPreservesRegionalOverride(t *testing.T) {
+	t.Parallel()
+	rules := map[string][]Rule{
+		"pt":    {{Category: categoryOne, Expr: "i = 0,1"}},
+		"pt-PT": {{Category: categoryOne, Expr: "i = 1 and v = 0"}},
+	}
+	active, err := activeRules(cardinalRuleKind, rules, []string{"pt", "pt-BR", "pt-PT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for locale, want := range map[string]string{"pt": "pt", "pt-BR": "pt", "pt-PT": "pt-PT"} {
+		if got := active[locale][0]; got.Locale != locale || got.Expr != rules[want][0].Expr {
+			t.Errorf("active rule for %q = %+v, want rule from %q", locale, got, want)
+		}
+	}
+}
+
 func TestParsePluralRulesRejectsMissingActiveLocale(t *testing.T) {
 	t.Parallel()
 
@@ -235,19 +252,14 @@ func TestParsePluralRangesRejectsInvalidDataShape(t *testing.T) {
 	}
 }
 
-func TestRunGeneratesPluralRuleFiles(t *testing.T) {
+func TestRenderGeneratesPluralRuleFiles(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	writePluralRuleFixtures(t, dir)
 	out := filepath.Join(dir, "out")
 
-	err := run([]string{
-		"-plurals", filepath.Join(dir, "plurals.json"),
-		"-ranges", filepath.Join(dir, "pluralRanges.json"),
-		"-out", out,
-		"-profile", writeLocaleProfileFixture(t, dir),
-	})
+	err := Render(filepath.Join(dir, "plurals.json"), filepath.Join(dir, "pluralRanges.json"), out, testPluralLocales())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,16 +446,6 @@ func writeTestFile(t *testing.T, path, data string) {
 
 func testPluralLocales() []string {
 	return []string{"ar", "en", "en-US", "fr", "pl", "zh", "zh-Hans", "zh-Hans-CN"}
-}
-
-func writeLocaleProfileFixture(t *testing.T, dir string) string {
-	t.Helper()
-	path := filepath.Join(dir, "locale-profile.json")
-	profile := `{"locales":["ar","en","en-US","fr","pl","zh","zh-Hans","zh-Hans-CN"]}`
-	if err := os.WriteFile(path, []byte(profile), 0o666); err != nil {
-		t.Fatalf("write locale profile: %v", err)
-	}
-	return path
 }
 
 func containsAll(s string, needles ...string) bool {

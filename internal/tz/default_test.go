@@ -40,21 +40,19 @@ func TestDefaultLocationFallsBackToUTCForNilLocal(t *testing.T) {
 	}
 }
 
-func TestDefaultLocationReturnsUsableLocationForLocal(t *testing.T) {
+func TestDefaultLocationResolvesNamedZone(t *testing.T) {
 	t.Parallel()
 
-	name, loc, err := defaultLocation(time.Local)
+	const zone = "Asia/Tokyo"
+	name, loc, err := defaultLocation(time.FixedZone(zone, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name == "" {
-		t.Fatal("defaultLocation(Local) name is empty")
+	if name != zone || loc == nil {
+		t.Fatalf("defaultLocation(%q) = %q, %v, want %q and a location", zone, name, loc, zone)
 	}
-	if loc == nil {
-		t.Fatal("defaultLocation(Local) location is nil")
-	}
-	if info := LookupAt(loc, time.Now().UTC()); info.Name == "" {
-		t.Fatal("LookupAt(default local) name is empty")
+	if got := LookupAt(loc, time.Unix(0, 0)).OffsetMs; got != 9*3600*1000 {
+		t.Fatalf("defaultLocation(%q) offset = %d, want JST", zone, got)
 	}
 }
 
@@ -90,7 +88,7 @@ func TestDefaultLocationUsesFixedOffsetName(t *testing.T) {
 
 func TestDefaultLocationRejectsInvalidNamedLocation(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"Mars/Phobos", "+24:00"} {
+	for _, name := range []string{"Mars/Phobos", "+24:00", "/usr/share/zoneinfo/Asia/Tokyo"} {
 		got, loc, err := defaultLocation(time.FixedZone(name, 1234))
 		if got != name || loc != nil || !errors.Is(err, ErrInvalidTimeZone) {
 			t.Errorf("defaultLocation(%q) = %q, %v, %v", name, got, loc, err)

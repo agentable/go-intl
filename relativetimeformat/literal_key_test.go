@@ -19,6 +19,7 @@ func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 		{name: "float positive zero", value: 0, want: "today"},
 		{name: "rounds to zero only for display", value: 0.0003, want: "in 0 days"},
 		{name: "float one", value: 1, want: "tomorrow"},
+		{name: "near one", value: 1.001, want: "in 1.001 days"},
 		{name: "float negative one", value: -1, want: "yesterday"},
 	}
 

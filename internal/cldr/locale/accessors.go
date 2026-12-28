@@ -60,13 +60,22 @@ func IntersectSupportedLocales(primary []string, required ...[]string) []string 
 	return out
 }
 
-// Maximize adds likely subtags to tag using the kernel maximize data.
+// Maximize fills missing subtags for matching, using und as a last resort.
 func Maximize(tag string) string {
-	return localeid.Maximize(tag, MaximizeSubtags)
+	return localeid.Maximize(tag, maximizeForMatching)
 }
 
-// MaximizeSubtags applies the CLDR Add Likely Subtags fallback order and
-// preserves subtags already supplied by the caller.
+func maximizeForMatching(language, script, region string) (lang, scr, reg string, ok bool) {
+	lang, scr, reg, ok = MaximizeSubtags(language, script, region)
+	if ok || language == "und" {
+		return lang, scr, reg, ok
+	}
+	_, scr, reg, ok = MaximizeSubtags("und", script, region)
+	return language, scr, reg, ok
+}
+
+// MaximizeSubtags infers locale identity only from rows for the given language.
+// An explicit und may select an und row, but an unlisted language cannot.
 func MaximizeSubtags(language, script, region string) (lang, scr, reg string, ok bool) {
 	// Unknown subtags are missing inputs to likely-subtag inference, but remain
 	// explicit values in Locale identity and information getters.
@@ -77,40 +86,30 @@ func MaximizeSubtags(language, script, region string) (lang, scr, reg string, ok
 		region = ""
 	}
 	langID := lookupFixedDict(_likelyLangDict.Get(), 3, language)
+	if langID == 0 {
+		return "", "", "", false
+	}
 	scriptID := lookupFixedDict(_likelyScriptDict.Get(), 4, script)
 	regionID := lookupFixedDict(_likelyRegionDict.Get(), 3, region)
-	undID := lookupFixedDict(_likelyLangDict.Get(), 3, "und")
 
 	var maxL, maxS, maxR uint32
 	found := false
 
 	// Candidate 1: language-script-region
-	if langID != 0 && scriptID != 0 && regionID != 0 {
+	if scriptID != 0 && regionID != 0 {
 		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, scriptID, regionID))
 	}
 	// Candidate 2: language-script
-	if !found && langID != 0 && scriptID != 0 {
+	if !found && scriptID != 0 {
 		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, scriptID, 0))
 	}
 	// Candidate 3: language-region
-	if !found && langID != 0 && regionID != 0 {
+	if !found && regionID != 0 {
 		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(langID, 0, regionID))
 	}
 	// Candidate 4: language
-	if !found && langID != 0 {
+	if !found {
 		maxL, maxS, maxR, found = lookupBareLikely(langID)
-	}
-	// Candidate 5: und-script
-	if !found && undID != 0 && scriptID != 0 && langID != undID {
-		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(undID, scriptID, 0))
-	}
-	// Candidate 6: und-region
-	if !found && undID != 0 && regionID != 0 && langID != undID {
-		maxL, maxS, maxR, found = lookupCompoundLikely(packLSR(undID, 0, regionID))
-	}
-	// Candidate 7: und
-	if !found && undID != 0 && langID != undID {
-		maxL, maxS, maxR, found = lookupBareLikely(undID)
 	}
 	if !found {
 		return "", "", "", false

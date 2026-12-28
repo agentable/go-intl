@@ -274,6 +274,20 @@ func main() {
 }`,
 		},
 		directFormatterCase("numberformat", "numberformat"),
+		{
+			name: "numberformat-render",
+			source: `package main
+
+import "github.com/agentable/go-intl/numberformat"
+
+func main() {
+	f, err := numberformat.New("en", numberformat.Options{})
+	if err != nil {
+		panic(err)
+	}
+	println(f.FormatFloat(1234.5))
+}`,
+		},
 		directFormatterCase("datetimeformat", "datetimeformat"),
 		directFormatterCase("pluralrules", "pluralrules"),
 		directFormatterCase("listformat", "listformat"),

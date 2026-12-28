@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -69,7 +70,11 @@ type nodeWitnessCoverageTopic struct {
 func ValidateNodeWitnessCoverage(packageRoots []string) error {
 	rootsByPackage := make(map[string]string, len(packageRoots))
 	for _, root := range packageRoots {
-		rootsByPackage[filepath.Base(filepath.Clean(root))] = root
+		absolute, err := filepath.Abs(root)
+		if err != nil {
+			return err
+		}
+		rootsByPackage[filepath.Base(absolute)] = absolute
 	}
 	suites := make(map[string]runSuite, len(rootsByPackage))
 
@@ -147,8 +152,8 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("datetimeformat", "smoke format", nodeWitnessHasExpected(nodeSourceDateTimeFormat)),
 		requiredNodeTopic("datetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceDateTimeFormatErrors)),
 		requiredNodeTopic("datetimeformat", "calendar option rejection", nodeWitnessHasErrorForID(nodeSourceDateTimeFormatErrors, "calendar")),
-		requiredNodeTopic("datetimeformat", "offset timezone edge", dateTimeEdgeExpected("offset-timezone")),
-		requiredNodeTopic("datetimeformat", "offset timezone boundary", dateTimeEdgeExpected("offset-timezone-boundary")),
+		requiredNodeTopic("datetimeformat", "offset timezone edge", offsetTimeZoneExpected("offsetTimeZone", "+05:30")),
+		requiredNodeTopic("datetimeformat", "offset timezone boundary", offsetTimeZoneExpected("offsetTimeZoneBoundary", "+23:59")),
 		requiredNodeTopic("datetimeformat", "day-period time-zone-name spacing", dateTimeEdgeExpected("day-period-time-zone-name-spacing")),
 		requiredNodeTopic("datetimeformat", "hour12/hourCycle precedence", dateTimeEdgeExpected("hour12-overrides-hour-cycle")),
 		requiredNodeTopic("datetimeformat", "dateStyle/timeStyle range parts", nodeWitnessHasExpectedRangePartsResolvedForID(nodeSourceDateTimeFormatEdge, "date-time-style-range-parts")),
@@ -158,7 +163,7 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("pluralrules", "constructor error/refusal", nodeWitnessHasError(nodeSourcePluralRulesErrors)),
 		requiredNodeTopic("listformat", "smoke format", nodeWitnessHasExpected(nodeSourceListFormat)),
 		requiredNodeTopic("listformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceListFormatErrors)),
-		requiredNodeTopic("relativetimeformat", "numeric auto literal", nodeWitnessHasExpected(nodeSourceRelativeTimeFormat)),
+		requiredNodeTopic("relativetimeformat", "numeric auto literal", nodeWitnessFixtureMatcher(nodeSourceRelativeTimeFormat, relativeAutoLiteral)),
 		requiredNodeTopic("relativetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceRelativeTimeFormatErrors)),
 		requiredNodeTopic("durationformat", "smoke format", nodeWitnessHasExpected(nodeSourceDurationFormat)),
 		requiredNodeTopic("durationformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceDurationFormatErrors)),
@@ -265,6 +270,32 @@ func localeInfoExpected(idPart string) func(Fixture) bool {
 	return nodeWitnessFixtureMatcherForID(nodeSourceLocaleInfo, idPart, func(f Fixture) bool {
 		return fixtureHasNodeFeature(f, nodeFeatureWeekInfo) && nodeWitnessFixtureHasResolved(f)
 	})
+}
+
+func offsetTimeZoneExpected(feature nodeFixtureFeature, zone string) func(Fixture) bool {
+	return nodeWitnessFixtureMatcherForFeature(nodeSourceDateTimeFormatEdge, feature, func(f Fixture) bool {
+		var options, resolved struct {
+			TimeZone string `json:"timeZone"`
+		}
+		return nodeWitnessFixtureHasExpectedPartsResolved(f) && f.ErrorCode == "" &&
+			json.Unmarshal(f.Options, &options) == nil && options.TimeZone == zone &&
+			json.Unmarshal(f.ExpectedResolved, &resolved) == nil && resolved.TimeZone == zone
+	})
+}
+
+func relativeAutoLiteral(f Fixture) bool {
+	var options struct {
+		Numeric string `json:"numeric"`
+	}
+	var input struct {
+		Unit  string  `json:"unit"`
+		Value float64 `json:"value"`
+	}
+	// This locale has a direct literal for yesterday. Other auto inputs can
+	// fall through to the same numeric pattern as numeric=always.
+	return f.Expected != nil && f.ErrorCode == "" && f.Locale == "en-US" &&
+		json.Unmarshal(f.Options, &options) == nil && options.Numeric == "auto" &&
+		json.Unmarshal(f.Input, &input) == nil && input.Unit == "day" && input.Value == -1
 }
 
 func dateTimeEdgeExpected(idPart string) func(Fixture) bool {

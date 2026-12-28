@@ -16,7 +16,8 @@ func TestGenerationFailurePreservesTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(repo, "tools", "gen-cldr", ".cldr-json", "node_modules", "cldr-core", "supplemental", "plurals.json")); os.IsNotExist(err) {
+	core := filepath.Join(repo, "tools", "gen-cldr", ".cldr-json", "node_modules", "cldr-core")
+	if _, err := os.Stat(filepath.Join(core, "supplemental", "plurals.json")); os.IsNotExist(err) {
 		t.Skip("pinned CLDR inputs are required by task modules:verify")
 	}
 	for _, mode := range []string{"auxiliary", "missing plural", "malformed plural"} {
@@ -27,15 +28,19 @@ func TestGenerationFailurePreservesTargets(t *testing.T) {
 				t.Fatal(err)
 			}
 			stage := t.TempDir()
-			plurals := filepath.Join(repo, "tools", "gen-cldr", ".cldr-json", "node_modules", "cldr-core", "supplemental", "plurals.json")
-			switch mode {
-			case "auxiliary":
+			plurals := filepath.Join(core, "supplemental", "plurals.json")
+			if mode == "auxiliary" {
 				writeTestFile(t, filepath.Join(stage, "internal", "localeid"), "blocked")
-			case "missing plural":
-				plurals = filepath.Join(t.TempDir(), "missing.json")
-			case "malformed plural":
-				plurals = filepath.Join(t.TempDir(), "plurals.json")
-				writeTestFile(t, plurals, "{")
+			} else {
+				// Keep version checks valid so the generator reaches the bad input.
+				dir := t.TempDir()
+				if err := os.Symlink(filepath.Join(core, "package.json"), filepath.Join(dir, "package.json")); err != nil {
+					t.Fatal(err)
+				}
+				plurals = filepath.Join(dir, "plurals.json")
+				if mode == "malformed plural" {
+					writeTestFile(t, plurals, "{")
+				}
 			}
 			if err := generate(t.Context(), root, stage, plurals); err == nil {
 				t.Fatal("generation unexpectedly succeeded")
@@ -47,9 +52,13 @@ func TestGenerationFailurePreservesTargets(t *testing.T) {
 			if !maps.EqualFunc(before, after, bytes.Equal) {
 				t.Fatal("failed generation changed target paths or bytes")
 			}
-			// The failure was reached after CLDR runtime output had been generated.
-			if _, err := os.Stat(filepath.Join(stage, "internal", "cldr", "number", "data.go")); err != nil {
-				t.Fatal(err)
+			if mode == "auxiliary" {
+				// A late write failure must exercise a partially populated stage.
+				if _, err := os.Stat(filepath.Join(stage, "internal", "cldr", "number", "data.go")); err != nil {
+					t.Fatal(err)
+				}
+			} else if entries, err := os.ReadDir(stage); err != nil || len(entries) != 0 {
+				t.Fatalf("invalid plural input should leave the stage empty, got %v, %v", entries, err)
 			}
 		})
 	}

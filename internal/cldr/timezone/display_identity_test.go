@@ -24,10 +24,9 @@ func TestDisplayIdentityFacts(t *testing.T) {
 		if a, b := rec.timeZone[displayKey(pair[0])], rec.timeZone[displayKey(pair[1])]; a != b {
 			t.Errorf("zone names %v = %v/%v", pair, a, b)
 		}
-		if a, b := exemplarCity(loc, displayKey(pair[0])), exemplarCity(loc, displayKey(pair[1])); a != b {
-			t.Errorf("cities %v = %q/%q", pair, a, b)
+		if a, b := locationName(loc, displayKey(pair[0])), locationName(loc, displayKey(pair[1])); a != b {
+			t.Errorf("locations %v = %q/%q", pair, a, b)
 		}
-		metazonePeriodOnce.Do(loadMetazonePeriods)
 		if !reflect.DeepEqual(metazonePeriodsForZone(displayKey(pair[0])), metazonePeriodsForZone(displayKey(pair[1]))) {
 			t.Errorf("historical periods differ for %v", pair)
 		}

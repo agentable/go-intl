@@ -146,6 +146,7 @@ func TestRelativeTimeFormatFloatInputUsesNumberValue(t *testing.T) {
 	}{
 		{name: "integer", input: 1, want: "in 1 day"},
 		{name: "fraction", input: 1.5, want: "in 1.5 days"},
+		{name: "half expand", input: 1.0005, want: "in 1.001 days"},
 		{name: "negative zero", input: math.Copysign(0, -1), want: "0 days ago"},
 	}
 	for _, tc := range tests {

@@ -23,6 +23,11 @@ var (
 		return r.InlineStringSlice()
 	})
 
+	parentByLocale = sync.OnceValue(func() map[string]string {
+		r := codec.NewReader(_dnParentBlob.Get())
+		return r.InlineStringMap()
+	})
+
 	languageByLocale = codec.NewLazyChunkedTagTable[languageRecord](
 		_dnLanguageIndexBlob, _dnLanguageBlob.Chunk, decodeLanguageRecord,
 	)

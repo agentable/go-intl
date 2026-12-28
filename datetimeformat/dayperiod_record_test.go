@@ -241,3 +241,37 @@ func TestDayPeriodSelectedFieldsAndLocales(t *testing.T) {
 		}
 	}
 }
+
+func TestWeekdayFlexibleDayPeriodRange(t *testing.T) {
+	t.Parallel()
+	f, err := New("lo", Options{
+		TimeZone: "UTC", HourCycle: H23HourCycle, Weekday: ShortFieldStyle,
+		Hour: TwoDigitFieldStyle, DayPeriod: ShortFieldStyle,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := time.Date(2026, 5, 8, 15, 0, 0, 0, time.UTC)
+	b := a.Add(2 * time.Hour)
+	for _, tc := range []struct {
+		start, end  time.Time
+		first, last string
+	}{
+		{a, b, "ຕອນບ່າຍ", "ຕອນແລງ"},
+		{b, a, "ຕອນແລງ", "ຕອນບ່າຍ"},
+	} {
+		var got []RangePart
+		for _, p := range f.FormatRangeToParts(tc.start, tc.end) {
+			if p.Type == PartDayPeriod {
+				got = append(got, p)
+			}
+		}
+		want := []RangePart{
+			{Type: PartDayPeriod, Value: tc.first, Source: intl.StartRange},
+			{Type: PartDayPeriod, Value: tc.last, Source: intl.EndRange},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("periods in %q = %v, want %v", f.FormatRange(tc.start, tc.end), got, want)
+		}
+	}
+}

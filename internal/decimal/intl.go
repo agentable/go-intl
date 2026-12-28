@@ -192,6 +192,14 @@ func radixDigitValue(c byte) int {
 	}
 }
 
+func scanDecimalDigits(s string, i int) (string, int) {
+	start := i
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return s[start:i], i
+}
+
 func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 	i := 0
 	negative := false
@@ -199,35 +207,13 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 		negative = s[0] == '-'
 		i++
 	}
-	var stackBuf [64]byte
-	var digits []byte
-	if len(s) <= len(stackBuf) {
-		digits = stackBuf[:0]
-	} else {
-		digits = make([]byte, 0, len(s))
-	}
-	var exp int64
-	sawDigit := false
-	for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-		sawDigit = true
-		if len(digits) > 0 || s[i] != '0' {
-			digits = append(digits, s[i])
-			exp++
-		}
-	}
+	integer, i := scanDecimalDigits(s, i)
 	plainInteger := i == len(s)
+	var fraction string
 	if i < len(s) && s[i] == '.' {
-		i++
-		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			sawDigit = true
-			if len(digits) > 0 || s[i] != '0' {
-				digits = append(digits, s[i])
-			} else {
-				exp--
-			}
-		}
+		fraction, i = scanDecimalDigits(s, i+1)
 	}
-	if !sawDigit {
+	if integer == "" && fraction == "" {
 		return Decimal{}, ErrInvalidDecimal
 	}
 	var parsedExp int64
@@ -256,20 +242,34 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 	if i != len(s) {
 		return Decimal{}, ErrInvalidDecimal
 	}
-	for len(digits) > 0 && digits[len(digits)-1] == '0' {
-		digits = digits[:len(digits)-1]
-	}
-	if len(digits) == 0 {
+
+	// Only the significant digits need storage, regardless of the input length.
+	integer = strings.TrimLeft(integer, "0")
+	fraction = strings.TrimRight(fraction, "0")
+	if integer == "" && fraction == "" {
 		return WithSign(Zero, negative), nil
 	}
-	totalExp := exp + parsedExp
+	totalExp := parsedExp + int64(len(integer))
+	if integer == "" {
+		trimmed := strings.TrimLeft(fraction, "0")
+		totalExp -= int64(len(fraction) - len(trimmed))
+		fraction = trimmed
+	} else if fraction == "" {
+		integer = strings.TrimRight(integer, "0")
+	}
+	d := Decimal{negative: negative}
+	digits := d.makeDigits(len(integer) + len(fraction))
+	copy(digits, integer)
+	copy(digits[len(integer):], fraction)
+
 	// Only full decimal digits can justify expanding a stored value beyond
 	// the Intl range. A short exponent must never allocate its expanded form.
 	if mode == exactDecimal || (mode == storedNumber && plainInteger) {
 		if totalExp > math.MaxInt32 || totalExp < math.MinInt32 {
 			return Decimal{}, ErrInvalidDecimal
 		}
-		return FromDigits(negative, digits, int32(totalExp)), nil
+		d.exp = int32(totalExp)
+		return d, nil
 	}
 	if overflowsIntl(totalExp, digits) {
 		if mode == storedNumber {
@@ -285,7 +285,8 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 			return WithSign(Zero, negative), nil
 		}
 	}
-	return FromDigits(negative, digits, int32(totalExp)), nil // #nosec G115 -- bounded to [-323, 309].
+	d.exp = int32(totalExp) // #nosec G115 -- bounded to [-323, 309].
+	return d, nil
 }
 
 func overflowsIntl(exp int64, digits []byte) bool {

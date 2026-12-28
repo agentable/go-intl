@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 
@@ -14,6 +15,8 @@ import (
 // and 6-bit field presence masks.
 func encodeTimezone(input RuntimeInput) (payloadOutput, error) {
 	data := input.Metazones
+	// Generic location fallback needs just one localized string per zone.
+	data.ExemplarCities = timeZoneLocations(input)
 	localeIndex := localeIndexMap(input.Locales)
 
 	allKeys := collectTimeZoneKeys(data)
@@ -43,6 +46,37 @@ func encodeTimezone(input RuntimeInput) (payloadOutput, error) {
 	)
 }
 
+// timeZoneLocations prefers the territory only when its sole primary zone
+// belongs to no other territory. Keep the CLDR city if translation is missing.
+func timeZoneLocations(input RuntimeInput) map[string]map[string]string {
+	regions := make(map[string]string)
+	for _, region := range input.TimeZoneRegions {
+		for _, zone := range region.Zones {
+			key := cmp.Or(input.TimeZoneDisplayKeys[zone], zone)
+			if _, seen := regions[key]; seen || len(region.Zones) != 1 {
+				regions[key] = ""
+			} else {
+				regions[key] = region.Code
+			}
+		}
+	}
+
+	locations := make(map[string]map[string]string)
+	maps.Copy(locations, input.Metazones.ExemplarCities)
+	for tag := range input.Metazones.Formats {
+		territories := input.DisplayNames[tag].Territories.Long
+		names := make(map[string]string)
+		maps.Copy(names, locations[tag])
+		for zone, region := range regions {
+			if name := territories[region]; name != "" {
+				names[zone] = name
+			}
+		}
+		locations[tag] = names
+	}
+	return locations
+}
+
 func collectTimeZoneKeys(data extract.Metazones) []string {
 	seen := make(map[string]struct{}, 700)
 	for _, m := range data.Names {
@@ -67,6 +101,12 @@ func encodeMetazonePeriods(data extract.Metazones) blobEncoder {
 	var e blobEncoder
 	appendInlineStringKeyMap(&e, data.ZoneToMetazones, func(periods []cldr.MetazonePeriod) {
 		appendCountedSlice(&e, periods, func(period cldr.MetazonePeriod) {
+			// An empty metazone is reserved for the rare explicit offset pair.
+			if period.StandardOffsetMs != period.DaylightOffsetMs {
+				e.appendInlineString("")
+				e.appendZigzag(period.StandardOffsetMs)
+				e.appendZigzag(period.DaylightOffsetMs)
+			}
 			e.appendInlineString(period.Metazone)
 			e.appendZigzag(period.Start)
 			e.appendZigzag(period.End)

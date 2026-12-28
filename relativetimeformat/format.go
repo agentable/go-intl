@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 
 	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
@@ -166,8 +167,9 @@ func cachedCompiledFields(loc cldrrelativetime.Locale, style Style) (*[len(units
 	if err != nil {
 		return nil, err
 	}
-	ptr := &compiled
-	actual, _ := compiledFieldsCache.LoadOrStore(key, ptr)
+	// The cached style may be a substring of a much larger request.
+	key.style = Style(strings.Clone(string(style)))
+	actual, _ := compiledFieldsCache.LoadOrStore(key, &compiled)
 	return actual.(*[len(units)]compiledField), nil
 }
 

@@ -20,6 +20,12 @@ For dates, compare through the finest selected field even if the locale
 has no interval pattern. Two days in March collapse to one month when
 the formatter shows only the year and month. A weekday requires day precision.
 
+Share a date field only when its local calendar value matches at both
+endpoints. If the interval pattern would share different values, use the
+locale's fallback pattern with both formatted endpoints. For example, a
+Swahili range from May 8 to May 12 can share `Mei`, while a range from
+May 8 to June 12 must show both `Mei` and `Jun`.
+
 For distinct local times, share a zone label only if both endpoints
 display the same label. A generic zone such as ET can stay shared, while
 a fallback to UTC−5 and UTC−4 requires both labels.

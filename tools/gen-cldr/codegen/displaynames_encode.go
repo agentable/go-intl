@@ -24,8 +24,8 @@ func encodeDisplayNames(input RuntimeInput) (payloadOutput, error) {
 	langIndex, langData, err := appendChunkedTagBlobs(locales, func(e *blobEncoder, tag string) {
 		cur := data[tag]
 		langs := cur.Languages
-		if parentTag, ok := immediateParentIn(tag, data); ok && styledNamesIsSuperset(langs, data[parentTag].Languages) {
-			langs = stripParentIdenticalStyledNames(langs, data[parentTag].Languages)
+		if parent, ok := data[cur.Parent]; ok {
+			langs = stripParentIdenticalStyledNames(langs, parent.Languages)
 		}
 		encodeIndexedStyledNames(e, langs, keyIndex)
 		e.appendInlineString(cur.LocalePattern)
@@ -56,6 +56,10 @@ func encodeDisplayNames(input RuntimeInput) (payloadOutput, error) {
 		return payloadOutput{}, err
 	}
 
+	var parents blobEncoder
+	appendInlineStringKeyMap(&parents, data, func(d cldr.DisplayNames) {
+		parents.appendInlineString(d.Parent)
+	})
 	var supported blobEncoder
 	supported.appendInlineStringSlice(locales)
 
@@ -73,6 +77,7 @@ func encodeDisplayNames(input RuntimeInput) (payloadOutput, error) {
 		payloadBlob{name: "_dnCalendarBlob", bytes: calendarData, chunked: true},
 		payloadBlob{name: "_dnDateTimeFieldIndexBlob", bytes: fieldIndex},
 		payloadBlob{name: "_dnDateTimeFieldBlob", bytes: fieldData, chunked: true},
+		payloadBlob{name: "_dnParentBlob", bytes: parents.bytes()},
 		payloadBlob{name: "_dnSupportedBlob", bytes: supported.bytes()},
 	)
 }
@@ -103,43 +108,13 @@ func collectDisplayNameKeys(data map[string]cldr.DisplayNames) []string {
 
 func encodeStyledLocalesDelta(locales []string, data map[string]cldr.DisplayNames, keyIndex map[string]uint64, pick func(cldr.DisplayNames) cldr.StyledNames) ([]byte, []byte, error) {
 	return appendChunkedTagBlobs(locales, func(e *blobEncoder, tag string) {
-		cur := pick(data[tag])
-		if parentTag, ok := immediateParentIn(tag, data); ok {
-			cur = stripParentIdenticalStyledNames(cur, pick(data[parentTag]))
+		d := data[tag]
+		cur := pick(d)
+		if parent, ok := data[d.Parent]; ok {
+			cur = stripParentIdenticalStyledNames(cur, pick(parent))
 		}
 		encodeIndexedStyledNames(e, cur, keyIndex)
 	})
-}
-
-func styledNamesIsSuperset(child, parent cldr.StyledNames) bool {
-	for code := range parent.Long {
-		if _, ok := child.Long[code]; !ok {
-			if _, ok := child.Short[code]; !ok {
-				if _, ok := child.Narrow[code]; !ok {
-					return false
-				}
-			}
-		}
-	}
-	for code := range parent.Short {
-		if _, ok := child.Short[code]; !ok {
-			if _, ok := child.Long[code]; !ok {
-				if _, ok := child.Narrow[code]; !ok {
-					return false
-				}
-			}
-		}
-	}
-	for code := range parent.Narrow {
-		if _, ok := child.Narrow[code]; !ok {
-			if _, ok := child.Short[code]; !ok {
-				if _, ok := child.Long[code]; !ok {
-					return false
-				}
-			}
-		}
-	}
-	return true
 }
 
 func immediateParentIn[V any](tag string, data map[string]V) (string, bool) {

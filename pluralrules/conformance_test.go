@@ -2,8 +2,6 @@ package pluralrules
 
 import (
 	"encoding/json/v2"
-	"fmt"
-	"strconv"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -51,19 +49,30 @@ func runPluralConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	}
 	var input any
 	if err := json.Unmarshal(fixture.Input, &input); err != nil {
-		t.Fatal(err)
+		t.Fatalf("fixture %s: input: %v", fixture.ID, err)
 	}
-	if fixture.ErrorCode != "" && fixture.Feature != "selectRange" {
-		t.Fatalf("unsupported pluralrules runtime feature %q", fixture.Feature)
-	}
-	got, err := pluralFixtureValue(rules, fixture.Feature, input)
-	if testcontract.AssertErrorCode(t, "SelectRange()", err, fixture.ErrorCode, func(code string) error {
-		return testcontract.IntlErrorCode(t, "pluralrules runtime", code, "invalid_value")
-	}) {
-		return
-	}
-	if err != nil {
-		t.Fatal(err)
+	var got Category
+	if fixture.Feature == "selectRange" {
+		values, ok := input.(map[string]any)
+		if !ok {
+			t.Fatalf("fixture %s: input must be an object, got %T", fixture.ID, input)
+		}
+		start := decimalFixtureValue(t, fixture.ID, "input.start", values["start"])
+		end := decimalFixtureValue(t, fixture.ID, "input.end", values["end"])
+		got, err = rules.SelectRange(start, end)
+		if testcontract.AssertErrorCode(t, "SelectRange()", err, fixture.ErrorCode, func(code string) error {
+			return testcontract.IntlErrorCode(t, "pluralrules runtime", code, "invalid_value")
+		}) {
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if fixture.ErrorCode != "" {
+			t.Fatalf("unsupported pluralrules runtime feature %q", fixture.Feature)
+		}
+		got = rules.Select(decimalFixtureValue(t, fixture.ID, "input", input))
 	}
 	want := fixture.RequiredExpected(t)
 	if got.String() != want {
@@ -77,53 +86,24 @@ func conformancePluralError(t testing.TB, code string) error {
 	return testcontract.IntlErrorCode(t, "pluralrules", code, "invalid_option")
 }
 
-func pluralFixtureValue(rules *PluralRules, feature string, input any) (Category, error) {
-	switch feature {
-	case "", "select":
-		return selectFixtureValue(rules, input)
-	case "selectRange":
-		return selectRangeFixtureValue(rules, input)
-	default:
-		return Other, fmt.Errorf("pluralrules fixture feature %q: %w", feature, intl.ErrInvalidValue)
-	}
-}
+func decimalFixtureValue(t testing.TB, id, field string, value any) pubdecimal.Value {
+	t.Helper()
 
-func selectFixtureValue(rules *PluralRules, input any) (Category, error) {
-	switch value := input.(type) {
-	case float64:
-		return rules.Select(pubdecimal.Float(value)), nil
-	case string:
-		return rules.Select(decimalValue(value)), nil
-	default:
-		return Other, fmt.Errorf("pluralrules fixture input %T: %w", input, intl.ErrInvalidValue)
-	}
-}
-
-func selectRangeFixtureValue(rules *PluralRules, input any) (Category, error) {
-	values, ok := input.(map[string]any)
-	if !ok {
-		return Other, fmt.Errorf("pluralrules selectRange fixture input %T: %w", input, intl.ErrInvalidValue)
-	}
-	start, err := decimalFixtureValue(values["start"])
-	if err != nil {
-		return Other, err
-	}
-	end, err := decimalFixtureValue(values["end"])
-	if err != nil {
-		return Other, err
-	}
-	return rules.SelectRange(decimalValue(start), decimalValue(end))
-}
-
-func decimalFixtureValue(value any) (string, error) {
 	switch value := value.(type) {
+	case nil:
+		t.Fatalf("fixture %s: %s is missing or null", id, field)
 	case float64:
-		return strconv.FormatFloat(value, 'g', -1, 64), nil
+		return pubdecimal.Float(value)
 	case string:
-		return value, nil
+		v, err := pubdecimal.Parse(value)
+		if err != nil {
+			t.Fatalf("fixture %s: %s: %v", id, field, err)
+		}
+		return v
 	default:
-		return "", fmt.Errorf("pluralrules decimal fixture value %T: %w", value, intl.ErrInvalidValue)
+		t.Fatalf("fixture %s: %s must be a number or numeric string, got %T", id, field, value)
 	}
+	return pubdecimal.Value{}
 }
 
 func conformancePluralOptions(t testing.TB, fixture conformance.Fixture) Options {

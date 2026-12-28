@@ -21,10 +21,28 @@ outside the table's millisecond range, use the nearest covered key from
 `MinInt64` through `MaxInt64 - 1`. The original instant still determines
 the date, offset and daylight saving status.
 
-Use the instant to select the zone's metazone interval and transition. Specific standard/daylight names and generic names follow their distinct CLDR fallbacks. For ambiguous generic names consult exemplar city, territory and region format when appropriate. Localized GMT offsets preserve width, numbering-system digits, sign, direction marks and historical seconds. Never use the host abbreviation as a localized display name.
+For a specific name, use the active metazone period's CLDR standard and
+daylight offsets when both are present and exactly one matches the actual
+offset. Otherwise use the transition's DST flag. This keeps Dublin on
+Greenwich Mean Time at +00:00 and Irish Standard Time at +01:00 even when
+the host models winter as negative daylight saving. The choice affects only
+the name. Keep the local clock, offset and transition data unchanged.
+
+Try the zone-specific name before the metazone name. Missing specific names
+fall back to localized GMT. Preserve offset width, numbering-system digits,
+sign, direction marks and historical seconds. Never use the host abbreviation
+as a localized display name.
 
 Gregorian pattern data supplies month/weekday context, eras, clock and calendar fields. ISO dates can share Gregorian backing where ECMA-402 requires it. Flexible day periods use locale-specific point rules before half-open ranges, including ranges wrapping midnight. Read at the pattern's displayed precision.
 
 A zone-specific generic name takes precedence. Where a metazone exists and no DST period intersects the 184-day window on either side of the instant, a distinct available standard name may precede the metazone generic name. Traverse transition boundaries within that window. A nonadvancing synthetic end at a leap-year boundary must still allow progress into the next year. Primary-to-display aliases select the CLDR display key independently of the primary identifier reported to callers.
+
+If no generic or eligible standard name is available, apply the locale's
+`regionFormat` to the translated territory when it has a single primary zone
+and the zone belongs to that territory alone. Otherwise, or if the translation
+is missing, use the exemplar city from the full CLDR zone path, including
+subregions such as `America/Argentina/Rio_Gallegos`. Fall back to localized
+GMT if neither location is available. Generate the location labels with the
+time zone data so formatting does not load the DisplayNames tables.
 
 Short GMT offsets use one-digit hours, long offsets two digits. Minute and second fields use two digits. For a whole-hour short form remove the entire minute separator. Preserve locale signs and literal bytes when substituting digits. For historical second offsets repeat the hour/minute separator to introduce the seconds.

@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,7 +46,10 @@ func TestValidateNodeWitnessCoverageRequiresMatrixTopics(t *testing.T) {
 	if err := ValidateNodeWitnessCoverage([]string{packageDir}); err != nil {
 		t.Fatalf("ValidateNodeWitnessCoverage() error = %v, want nil", err)
 	}
-	writeDivergenceFile(t, packageDir, "id: numberformat-node-v26-smoke\nsource: node:v26.0.0:numberformat\nowner: numberformat\nstatus: accepted\nreason: broken smoke\nreview_after: 2999-01-01\nremoval_path: test\n")
+	writeCoverageFixtureFile(t, packageDir, "manual/adopted.json", `[
+		{"id":"adopted","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}}
+	]`)
+	writeDivergenceFile(t, packageDir, "id: numberformat-node-v26-smoke\nsource: node:v26.0.0:numberformat\nowner: numberformat\nstatus: accepted\nreason: broken smoke\nadopted_fixture: adopted\nreview_after: 2999-01-01\nremoval_path: test\n")
 	if err := ValidateNodeWitnessCoverage([]string{packageDir}); !errors.Is(err, errMissingNodeWitnessCoverage) {
 		t.Fatalf("skipped smoke counts as witness: %v", err)
 	}
@@ -191,13 +195,13 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		},
 		{
 			name:  "datetime edge",
-			match: dateTimeEdgeExpected("offset-timezone"),
-			valid: Fixture{ID: "datetimeformat-node-v26-offset-timezone", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
+			match: dateTimeEdgeExpected("day-period-time-zone-name-spacing"),
+			valid: Fixture{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
 			invalids: []Fixture{
 				{ID: "datetimeformat-node-v26-time-zone-name", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-offset-timezone", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedParts: parts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-offset-timezone", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-offset-timezone", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts},
+				{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedParts: parts, ExpectedResolved: resolved},
+				{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedResolved: resolved},
+				{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts},
 			},
 		},
 		{
@@ -292,4 +296,47 @@ func TestNodeWitnessCoverageIntentionalGapsHaveReasons(t *testing.T) {
 			t.Fatalf("%s %s intentional gap missing reason", topic.Package, topic.Topic)
 		}
 	}
+}
+
+func TestNodeWitnessCoverageChecksRequestedBehavior(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "datetimeformat")
+	writeCoverageFixtureFile(t, root, "node/smoke.json", `[
+		{"id":"date","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2021-01-10T00:00:00Z","expected":"1/10/2021"}
+	]`)
+	writeCoverageFixtureFile(t, root, "node/errors.json", `[
+		{"id":"invalid-calendar","source":"node:v26.0.0:datetimeformat:errors","locale":"en","options":{"calendar":"bad!"},"input":"2021-01-10T00:00:00Z","errorCode":"invalid_option"}
+	]`)
+	const boundary = `[{"id":"datetimeformat-node-v26-offset-timezone-boundary","source":"node:v26.15.0:datetimeformat:edge","locale":"en-US",
+		"feature":"offsetTimeZoneBoundary","options":{"timeZone":"+23:59"},"input":"2021-01-10T00:00:00Z","expected":"23:59",
+		"expectedParts":[{"type":"hour","value":"23"}],"expectedResolvedOptions":{"timeZone":"+23:59"}}]`
+	ordinary := strings.NewReplacer("offset-timezone-boundary", "any-id", "offsetTimeZoneBoundary", "offsetTimeZone", "+23:59", "+05:30").Replace(boundary)
+	check := func(root, topic string) {
+		t.Helper()
+
+		err := ValidateNodeWitnessCoverage([]string{root})
+		if !errors.Is(err, errMissingNodeWitnessCoverage) || !strings.Contains(err.Error(), topic) {
+			t.Errorf("ValidateNodeWitnessCoverage() = %v, want missing %q", err, topic)
+		}
+	}
+	writeCoverageFixtureFile(t, root, "node/edge.json", boundary)
+	check(root, "offset timezone edge")
+	writeCoverageFixtureFile(t, root, "node/edge.json", strings.ReplaceAll(ordinary, "+05:30", "+23:59"))
+	check(root, "offset timezone edge")
+	writeCoverageFixtureFile(t, root, "node/edge.json", ordinary)
+	check(root, "offset timezone boundary")
+
+	relative := filepath.Join(t.TempDir(), "relativetimeformat")
+	const literal = `[{"id":"any-id","source":"node:v26.15.0:relativetimeformat","locale":"en-US",
+		"options":{"numeric":"auto"},"input":{"unit":"day","value":-1},"expected":"yesterday"}]`
+	for _, data := range []string{
+		strings.NewReplacer("auto", "always", "yesterday", "1 day ago").Replace(literal),
+		strings.NewReplacer("-1", "-7", "yesterday", "7 days ago").Replace(literal),
+	} {
+		writeCoverageFixtureFile(t, relative, "node/smoke.json", data)
+		check(relative, "numeric auto literal")
+	}
+	writeCoverageFixtureFile(t, relative, "node/smoke.json", literal)
+	check(relative, "constructor error/refusal")
 }

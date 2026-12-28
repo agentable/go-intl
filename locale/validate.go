@@ -21,8 +21,9 @@ const (
 	localeFirstDayExpected           = "a Unicode locale type or weekday number from 0 through 7"
 )
 
-func invalidLocaleOptionExpected(name, value, expected string, err error) error {
-	return intl.NewError(intl.InvalidOption, "locale", name, value, "", expected, err)
+func (l Locale) invalidOption(name, value, expected string, err error) error {
+	// New keeps the parsed request in canonical until all overrides succeed.
+	return intl.NewError(intl.InvalidOption, "locale", name, value, l.canonical, expected, err)
 }
 
 func invalidLocaleValue(name, value string, err error) error {

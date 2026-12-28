@@ -29,8 +29,7 @@ const (
 // fallbackCode controls whether language-with-region composition can use the
 // region code when no localized region name exists.
 //
-// When data for the requested locale is unavailable, the lookup walks the
-// truncation parent chain (e.g. en-US -> en).
+// Missing names follow the same CLDR parent chain used to compress the tables.
 func Of(dataLocale, kind, style, languageDisplay, code string, fallbackCode bool) (string, bool) {
 	if kind == "calendar" {
 		code = calendarLookupCode(code)
@@ -73,6 +72,10 @@ func SupportedLocales() []string {
 }
 
 func parentTag(tag string) string {
+	if parent, ok := parentByLocale()[tag]; ok {
+		return parent
+	}
+	// Only unbundled input tags need truncation to reach a data locale.
 	parent, _, found := strings.CutLast(tag, "-")
 	if !found {
 		return ""

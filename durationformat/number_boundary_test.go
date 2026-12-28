@@ -146,6 +146,45 @@ func TestDurationFormatRejectsNormalizedSecondsLimit(t *testing.T) {
 	assertDurationInvalidValue(t, err, "duration", "normalized seconds", "en", expectedDurationNormalizedSeconds)
 }
 
+func TestDurationFormatNanosecondCarry(t *testing.T) {
+	t.Parallel()
+	f, err := New("en", Options{Style: DigitalStyle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sign := range []int64{1, -1} {
+		d := Duration{Seconds: sign * (1<<53 - 1), Milliseconds: sign * 999, Microseconds: sign * 999, Nanoseconds: sign * 999}
+		want := "0:00:9007199254740991.999999999"
+		if sign < 0 {
+			want = "-" + want
+		}
+		if got, err := f.Format(d); err != nil || got != want {
+			t.Errorf("Format(%+v) = %q, %v, want %q", d, got, err, want)
+		}
+		if got, err := f.AppendFormat([]byte("+"), d); err != nil || string(got) != "+"+want {
+			t.Errorf("AppendFormat(%+v) = %q, %v, want %q", d, got, err, "+"+want)
+		}
+		parts, err := f.FormatToParts(d)
+		fraction := Part{Type: PartFraction, Value: "999999999", Unit: Second}
+		if err != nil || durationPartsText(parts) != want || parts[len(parts)-1] != fraction {
+			t.Errorf("FormatToParts(%+v) = %v, %v, want %q ending in %v", d, parts, err, want, fraction)
+		}
+
+		for _, ns := range []int64{1000, 1001} {
+			d.Nanoseconds = sign * ns
+			if got, err := f.Format(d); !errors.Is(err, intl.ErrInvalidValue) || got != "" {
+				t.Errorf("Format(%+v) = %q, %v, want empty text and ErrInvalidValue", d, got, err)
+			}
+			if got, err := f.AppendFormat([]byte("+"), d); !errors.Is(err, intl.ErrInvalidValue) || string(got) != "+" {
+				t.Errorf("AppendFormat(%+v) = %q, %v, want unchanged prefix and ErrInvalidValue", d, got, err)
+			}
+			if got, err := f.FormatToParts(d); !errors.Is(err, intl.ErrInvalidValue) || got != nil {
+				t.Errorf("FormatToParts(%+v) = %v, %v, want nil and ErrInvalidValue", d, got, err)
+			}
+		}
+	}
+}
+
 func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 	t.Parallel()
 

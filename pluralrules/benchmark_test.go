@@ -1,6 +1,9 @@
 package pluralrules
 
 import (
+	"math/big"
+	"strconv"
+	"strings"
 	"testing"
 
 	pubdecimal "github.com/agentable/go-intl/decimal"
@@ -33,6 +36,26 @@ func BenchmarkPluralRules_Ordinal_Cached(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = rules.SelectInt(2)
+	}
+}
+
+func BenchmarkPluralRules_Ordinal_BigInt(b *testing.B) {
+	rules, err := New("az", Options{Type: Ordinal})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, digits := range []int{19, 21, 1000, 10000} {
+		b.Run(strconv.Itoa(digits), func(b *testing.B) {
+			n, ok := new(big.Int).SetString(strings.Repeat("9", digits), 10)
+			if !ok {
+				b.Fatal("invalid benchmark integer")
+			}
+			v := pubdecimal.BigInt(n)
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = rules.Select(v)
+			}
+		})
 	}
 }
 

@@ -20,8 +20,9 @@ formatting without rewriting Go files.
 | `task test` | Run offline race tests for the root module |
 | `task lint` | Check manifests and run the pinned linter on both modules |
 | `task modules:verify` | Check tidy diffs, vet, and test both modules. Run root checks with `GOWORK=off` and root tests with `-race` |
+| `task build:size` | Compare binary sizes for constructors and a NumberFormat rendering example |
 | `task conformance:verify` | Check fixture coverage, recorded differences, and Node v26 fixtures in Go |
-| `task conformance:witness` | Use Node to check fixture files for the active Node major version |
+| `task conformance:witness` | Check files for the active Node major version without replaying Intl calls |
 | `task data:contract` | Test the bundled data without regenerating it |
 | `task data:verify` | Regenerate data in a temporary directory and compare it byte for byte with committed files |
 | `task verify` | Format code, then run lint, module checks, conformance, data contracts, and vulnerability checks |
@@ -31,6 +32,14 @@ Use `task data` to replace the generated tables. Both `task data` and
 `task data:verify` fetch pinned CLDR packages through npm and verify the IANA
 archive against its SHA-256 digest. Run `task data:verify` separately after
 changes to the generator or its inputs.
+
+For offline vulnerability checks, set `GOVULNDB` to the `file://` URL of a
+trusted, current Go vulnerability database. The default is `https://vuln.go.dev`.
+
+Before tagging a release, confirm that [Go CI](.github/workflows/ci.yml)
+succeeded on the exact commit to tag. If a run is missing or skipped,
+dispatch the workflow on that branch and check the resulting commit SHA
+and conclusion before proceeding.
 
 ## Workflow
 

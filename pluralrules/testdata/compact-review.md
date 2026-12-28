@@ -40,12 +40,10 @@ the million exponent `e=6`; the pinned French rule's `e != 0..5` branch returns
 `tools/gen-cldr/.cldr-json/node_modules/cldr-core/supplemental/plurals.json`
 (CLDR 48.1.0), generated into `internal/cldr/plural/cardinal_rules.go`.
 
-The selected contract follows `ResolvePlural` / `PluralRuleSelect` in
-`.references/ecma402/spec/pluralrules.html`: notation participates in category
-selection. A successful go-intl compact constructor owns its required data;
-it does not reproduce the reference test's optional-data fallback. This is an
-intentional reference-environment difference, not missing product functionality.
-The previous XFAIL reason about compact display decimals was incorrect.
+ECMA-402 `ResolvePlural` passes notation to `PluralRuleSelect`. A successful
+go-intl compact constructor loads the required data, so the old reference
+test's optional-data fallback never applies. See the current compact policy
+below for differences in rounding.
 
 ## Independent witness
 
@@ -69,7 +67,7 @@ the existing v26.0.0 witnesses and are not labelled as a v26.0.0 replay. FormatJ
 was inspected at the pinned source revision, not executed as a built polyfill:
 its generated test locale modules are absent from the source checkout.
 
-## Revisit
+## Original review plan (superseded by the source refresh)
 
 Keep the three original assertions under explicit accepted divergences while
 their test setup deliberately lacks compact data. Recheck on a FormatJS
@@ -86,13 +84,36 @@ adds rounded-magnitude cases. The three original assertions no longer exist;
 their ledger records are resolved history, not exemptions for newly numbered
 fixtures. Native compact witnesses retain their original version and values.
 
-## Rounded-source determinism
+## Historical rounded-source policy
 
-The compact exponent is selected from the integer magnitude of the rounded,
-unscaled `FormatNumericToString` result. It is not recomputed by independently
-rounding a scaled raw input. Thus French short/long compact values 999499.6 and
-999500.4 at maximumFractionDigits=0 both classify as `other`, and their ranges
-are order-independent. 999999.6 rounds across the million boundary and selects
-`many`. `pluralrules/range_test.go:TestCompactRoundedSourceDeterminesCategory`
-records this policy independently of host Node versions, which can disagree at
-these thresholds. Existing native snapshots are retained as historical evidence.
+The previous review used the unscaled `FormatNumericToString` result for
+compact selection. This follows the inputs to ECMA-402 `ResolvePlural` and
+`ResolvePluralRange` in `.references/ecma402/spec/pluralrules.html`. FormatJS
+also derives the exponent from that rounded text in
+`packages/ecma402-abstract/PluralRules/ResolvePlural.ts`. At zero maximum
+fraction digits, French 999499.6 and 999500.4 both round to 999500 under
+that policy, so both would select `other`.
+
+## Current compact policy
+
+The [project contract](../../SPECS/40-pluralrules.md) shares NumberFormat's
+compact rounding. In both short and long French notation, 999499.6 rounds
+to 999 thousand (`other`), while 999500.4 carries to 1 million (`many`).
+Equal unsigned mantissas and exponents give the start category in a range.
+`TestCompactRoundingCarry` covers both endpoint orders.
+
+V8 passes ICU a formatted number or range in
+`deps/v8/src/objects/js-plural-rules-internal.cc`. Node 26.15.0 with ICU 79.1
+and CLDR 49.0 agreed on the two individual categories above. These cases
+differed with maximumFractionDigits=0 and both compact widths.
+
+| Locale | Rounding increment | Operation | go-intl | Node |
+| --- | ---: | --- | --- | --- |
+| `fr` | 1 | `selectRange(999500.4, 1000000)` | `many` | `other` |
+| `fr`, `pt` | 5 | `select(1000000)` | `one` | `many` |
+
+With increment 5, the mantissa rounds to zero and the exponent stays 6.
+The pinned French and Brazilian Portuguese rules match `one` on I=0
+before testing `many` on E=6. European Portuguese requires I=1 for `one`
+and selects `many` here in both implementations. `TestCompactRoundingIncrement`
+checks signed inputs, ordinary zero and the half-increment boundary.

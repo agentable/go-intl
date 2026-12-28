@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -123,6 +124,11 @@ type runSuite struct {
 }
 
 func loadRunSuite(root string) (runSuite, error) {
+	// Package tests pass ".", while the checker passes a package path.
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return runSuite{}, err
+	}
 	if err := validatePackageRoot(root); err != nil {
 		return runSuite{}, err
 	}
@@ -134,18 +140,12 @@ func loadRunSuite(root string) (runSuite, error) {
 	if err != nil {
 		return runSuite{}, err
 	}
-	if err := validateDivergenceEntries(divergenceLedgerPath(root), fixtures, divergences); err != nil {
+	if err := validateDivergenceEntries(root, fixtures, divergences); err != nil {
 		return runSuite{}, err
 	}
 	reasons := make(map[string]string, len(divergences))
 	for id := range divergences {
 		reasons[id] = "divergence listed in " + divergenceLedgerRelativePath()
-	}
-	index := fixturesByID(fixtures)
-	for _, divergence := range divergences {
-		if err := validateDivergenceNativeWitness(divergenceLedgerPath(root), divergence, index, reasons); err != nil {
-			return runSuite{}, err
-		}
 	}
 	return runSuite{fixtures: fixtures, skipReasons: reasons}, nil
 }

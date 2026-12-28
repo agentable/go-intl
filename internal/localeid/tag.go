@@ -391,16 +391,7 @@ func Join(lang, script, region string) string {
 		return lang + "-" + region
 	}
 }
-func languageSubtags(lang, script, region string) []string {
-	parts := []string{lang}
-	if script != "" {
-		parts = append(parts, script)
-	}
-	if region != "" {
-		parts = append(parts, region)
-	}
-	return parts
-}
+
 func BaseName(tag Tag) string {
 	text := tag.String()
 	offset := 0
@@ -441,15 +432,15 @@ func VariantSubtags(tag Tag) []string {
 	return strings.Split(rest, "-")
 }
 
-// ReplaceLanguageSubtags projects already canonical LSR values, retaining the suffix.
-func ReplaceLanguageSubtags(tag Tag, lang, script, region string) Tag {
-	base := BaseName(tag)
-	return Tag(strings.Join(append(languageSubtags(lang, script, region), VariantSubtags(tag)...), "-") + strings.TrimPrefix(tag.String(), base))
-}
+// ReplaceLanguageID canonicalizes the new combination of subtags and variants
+// while retaining the original extensions and private use.
 func ReplaceLanguageID(tag Tag, lang, script, region string, variants []string, maximize SubtagMaximizer) (Tag, error) {
-	base := BaseName(tag)
-	suffix := strings.TrimPrefix(tag.String(), base)
-	return ParseTag(strings.Join(append(languageSubtags(lang, script, region), variants...), "-")+suffix, maximize)
+	base, err := ParseLanguageID(joinLanguageID(lang, script, region, variants), maximize)
+	if err != nil {
+		return "", err
+	}
+	suffix := strings.TrimPrefix(tag.String(), BaseName(tag))
+	return Tag(base.String() + suffix), nil
 }
 
 func canonicalLanguageID(parts []string, rawOriginal string, maximize SubtagMaximizer) (string, error) {

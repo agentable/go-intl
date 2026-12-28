@@ -2,6 +2,8 @@ package plural
 
 import (
 	"math"
+	"math/big"
+	"strings"
 	"testing"
 )
 
@@ -84,6 +86,34 @@ func TestOperandValueHighPrecisionComparisonsAndModulo(t *testing.T) {
 	}
 	if got := NewOperandValue("100000000000000000003.50").Mod(100).String(); got != "3.50" {
 		t.Fatalf("large operand %% 100 = %q, want 3.50", got)
+	}
+}
+
+func TestLargeIntegerOperands(t *testing.T) {
+	t.Parallel()
+
+	prefix := strings.Repeat("9", 1000)
+	for _, text := range []string{
+		"18446744073709551614", "18446744073709551615", "18446744073709551616",
+		prefix + "001", "-" + prefix + "011", prefix + "100", "-" + prefix + "999",
+	} {
+		n, ok := new(big.Int).SetString(text, 10)
+		if !ok {
+			t.Fatal(text)
+		}
+		n.Abs(n)
+		v := GetBytesOperands([]byte(text), 0).I
+		for _, limit := range []int64{0, math.MaxInt64} {
+			if got, want := v.Cmp(limit), n.Cmp(big.NewInt(limit)); got != want {
+				t.Errorf("%s.Cmp(%d) = %d, want %d", text, limit, got, want)
+			}
+		}
+		for _, mod := range []int64{1, 10, 100, 1_000, 1_000_000, 1e18, 7, 30, math.MaxInt64} {
+			want := new(big.Int).Mod(n, big.NewInt(mod)).String()
+			if got := v.Mod(mod).String(); got != want {
+				t.Errorf("%s %% %d = %s, want %s", text, mod, got, want)
+			}
+		}
 	}
 }
 

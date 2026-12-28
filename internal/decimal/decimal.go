@@ -66,16 +66,19 @@ func (d *Decimal) setDigits(src []byte, exp int32) {
 	}
 	src = src[start:end]
 	d.exp = exp - int32(start) // #nosec G115 -- caller bounds exponent within int32.
-	if len(src) <= inlineDigitsCap {
-		copy(d.inline[:], src)
+	copy(d.makeDigits(len(src)), src)
+}
+
+// makeDigits reserves storage for n normalized digits.
+func (d *Decimal) makeDigits(n int) []byte {
+	if n <= inlineDigitsCap {
 		d.overflow = nil
-		d.n = uint8(len(src)) // #nosec G115 -- len(src) <= 24.
-		return
+		d.n = uint8(n) // #nosec G115 -- n is a length bounded by inlineDigitsCap.
+		return d.inline[:n]
 	}
-	buf := make([]byte, len(src))
-	copy(buf, src)
-	d.overflow = buf
+	d.overflow = make([]byte, n)
 	d.n = 0
+	return d.overflow
 }
 
 func (d Decimal) Sign() int {

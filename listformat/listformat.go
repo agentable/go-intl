@@ -1,6 +1,7 @@
 package listformat
 
 import (
+	"strings"
 	"sync"
 
 	cldrlist "github.com/agentable/go-intl/internal/cldr/list"
@@ -34,6 +35,9 @@ func cachedListTemplates(cldrLoc cldrlist.Locale, kind Type, style Style, dataLo
 	if err != nil {
 		return nil, err
 	}
+	// The cached options may be substrings of a much larger request.
+	key.kind = Type(strings.Clone(string(kind)))
+	key.style = Style(strings.Clone(string(style)))
 	actual, _ := listTemplateCache.LoadOrStore(key, compiled)
 	return actual.(*listTemplates), nil
 }

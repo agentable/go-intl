@@ -170,7 +170,7 @@ func loadDateTestInput(t *testing.T) extract.Dates {
 	t.Helper()
 
 	input := loadRoundTripSource(t)
-	return extract.ExtractDates(input.source.Dates, input.profile)
+	return extract.ExtractDates(input.source.Dates, input.source.Available)
 }
 
 // expectedGregorian mirrors the production date.GregorianFor projection over the

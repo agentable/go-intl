@@ -65,7 +65,8 @@ func ResolveLocale(opts ResolveOptions) ResolvedLocale {
 	if m == nil {
 		m = NewMatcher(opts.Supported, opts.Maximizer)
 	}
-	return resolveLocale(m, opts.Algorithm, opts.DefaultLocale, opts.Requested, opts.RelevantExtensionKeys, opts.OptionValues, opts.LocaleData, true)
+	matched := m.Match(opts.Requested, opts.DefaultLocale, opts.Algorithm)
+	return resolveLocale(matched, opts.RelevantExtensionKeys, opts.OptionValues, opts.LocaleData, true)
 }
 
 // ResolveLocaleCompact resolves locale and extensions into inline slots without
@@ -73,28 +74,21 @@ func ResolveLocale(opts ResolveOptions) ResolvedLocale {
 // Taking slices as separate parameters lets Go's escape analysis keep caller
 // stack arrays off the heap.
 func ResolveLocaleCompact(
-	m *Matcher,
-	alg Algorithm,
-	defaultLocale string,
-	requested []string,
+	matched Result,
 	relevantExtensionKeys []string,
 	optionValues []Option,
 	localeData LocaleDataLookup,
 ) ResolvedLocale {
-	return resolveLocale(m, alg, defaultLocale, requested, relevantExtensionKeys, optionValues, localeData, false)
+	return resolveLocale(matched, relevantExtensionKeys, optionValues, localeData, false)
 }
 
 func resolveLocale(
-	m *Matcher,
-	alg Algorithm,
-	defaultLocale string,
-	requested []string,
+	matched Result,
 	relevantExtensionKeys []string,
 	optionValues []Option,
 	localeData LocaleDataLookup,
 	populateMap bool,
 ) ResolvedLocale {
-	matched := m.Match(requested, defaultLocale, alg)
 	foundLocale := matched.Locale
 	result := ResolvedLocale{Locale: foundLocale, DataLocale: matched.DataLocale, Extension: matched.Extension}
 	if len(relevantExtensionKeys) == 0 {

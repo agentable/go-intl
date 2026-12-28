@@ -4,12 +4,12 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
-
-	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 )
 
 type RelativeTimeFields map[string]map[string]RelativeTimeField
@@ -18,6 +18,26 @@ type RelativeTimeField struct {
 	Future   map[string]string
 	Past     map[string]string
 	Relative map[string]string
+}
+
+// ValidateRelativeTimeFields checks the inherited fields before rendering runtime data.
+func ValidateRelativeTimeFields(data map[string]RelativeTimeFields) error {
+	for _, locale := range slices.Sorted(maps.Keys(data)) {
+		for _, key := range &relativeTimeFieldKeys {
+			field, ok := data[locale][key.unit][key.style]
+			if !ok && key.style != "long" {
+				// Only an absent style inherits the complete long field.
+				continue
+			}
+			if field.Future["other"] == "" {
+				return fmt.Errorf("relative time %s %s %s future: missing other pattern", locale, key.unit, key.style)
+			}
+			if field.Past["other"] == "" {
+				return fmt.Errorf("relative time %s %s %s past: missing other pattern", locale, key.unit, key.style)
+			}
+		}
+	}
+	return nil
 }
 
 func loadRelativeTimeFields(root string, locales []string) (map[string]RelativeTimeFields, error) {
@@ -73,9 +93,6 @@ func parseRelativeTimeFields(raw map[string]map[string]jsontext.Value) (Relative
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", key.cldr, err)
 		}
-		if len(field.Future) == 0 && len(field.Past) == 0 && len(field.Relative) == 0 {
-			continue
-		}
 		if out[key.unit] == nil {
 			out[key.unit] = make(map[string]RelativeTimeField)
 		}
@@ -110,6 +127,9 @@ func parseRelativeTimeField(raw map[string]jsontext.Value) (RelativeTimeField, e
 		if err := json.Unmarshal(value, &literal); err != nil {
 			return RelativeTimeField{}, err
 		}
+		if literal == "" {
+			return RelativeTimeField{}, fmt.Errorf("%s empty", key)
+		}
 		field.Relative[relativeKey] = literal
 	}
 	if len(field.Relative) == 0 {
@@ -126,6 +146,10 @@ func relativeLiteralKeyFromField(field string) (string, bool, error) {
 	value, err := strconv.ParseFloat(key, 64)
 	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
 		return "", true, fmt.Errorf("invalid relative literal key %q: expected finite numeric key", key)
+	}
+	// Match lookupLiteral, which uses fixed-point keys and folds both zeros to "0".
+	if key == "-0" || key != strconv.FormatFloat(value, 'f', -1, 64) {
+		return "", true, fmt.Errorf("noncanonical relative literal key %q", key)
 	}
 	return key, true, nil
 }
@@ -144,22 +168,18 @@ func relativeTimePatternMap(raw jsontext.Value) (map[string]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", key, err)
 		}
-		if ok {
-			if value == "" {
-				return nil, fmt.Errorf("%s empty", key)
-			}
-			parts, err := cldrpattern.Partition(value)
-			if err != nil {
-				return nil, fmt.Errorf("%s invalid pattern: %w", key, err)
-			}
-			for _, part := range parts {
-				if part.Type == "0" || part.Type == cldrpattern.Literal && part.Value != "" {
-					continue
-				}
-				return nil, fmt.Errorf("%s invalid pattern %q: unexpected placeholder {%s}", key, value, part.Type)
-			}
-			out[plural] = value
+		if !ok {
+			continue
 		}
+		if value == "" {
+			return nil, fmt.Errorf("%s empty", key)
+		}
+		for literal := range strings.SplitSeq(value, "{0}") {
+			if strings.ContainsAny(literal, "{}") {
+				return nil, fmt.Errorf("%s invalid pattern %q: unexpected placeholder or brace", key, value)
+			}
+		}
+		out[plural] = value
 	}
 	if len(out) == 0 {
 		return nil, nil

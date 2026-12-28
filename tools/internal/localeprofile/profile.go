@@ -11,6 +11,9 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
+	"github.com/agentable/go-intl/internal/localeid"
 )
 
 // Profile is the maintained record for generated CLDR coverage.
@@ -53,21 +56,30 @@ func unmarshalProfile(raw []byte, profile *Profile) error {
 	return err
 }
 
-// Normalize sorts, deduplicates, and removes non-runtime sentinel entries.
+// Normalize canonicalizes language IDs, removes sentinel entries and sorts the
+// result. Only identical input strings may share a canonical identity.
 func (p *Profile) Normalize() error {
-	p.Locales = sortedUniqueLocales(p.Locales)
-	if len(p.Locales) == 0 {
+	originals := make(map[string]string, len(p.Locales))
+	for _, raw := range p.Locales {
+		if raw == "" {
+			continue
+		}
+		tag, err := localeid.ParseLanguageID(raw, cldrlocale.MaximizeSubtags)
+		if err != nil {
+			return fmt.Errorf("locale %q: %w", raw, err)
+		}
+		id := tag.String()
+		if id == "und" {
+			continue
+		}
+		if prev, ok := originals[id]; ok && prev != raw {
+			return fmt.Errorf("locales %q and %q share canonical identity %q", prev, raw, id)
+		}
+		originals[id] = raw
+	}
+	if len(originals) == 0 {
 		return fmt.Errorf("locales is empty")
 	}
+	p.Locales = slices.Sorted(maps.Keys(originals))
 	return nil
-}
-
-func sortedUniqueLocales(locales []string) []string {
-	set := map[string]bool{}
-	for _, locale := range locales {
-		if locale != "" && locale != "und" {
-			set[locale] = true
-		}
-	}
-	return slices.Sorted(maps.Keys(set))
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	pubdecimal "github.com/agentable/go-intl/decimal"
+	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -27,7 +28,7 @@ func TestCompactPatternQuotedLiterals(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := compileCompactAffixPattern(parsed, Part{}).append([]Part{{Type: PartInteger, Value: "10"}})
+			got := compileCompactAffixPattern(parsed, Part{}, cldrnumber.NumberSymbols{}).append([]Part{{Type: PartInteger, Value: "10"}})
 			if !reflect.DeepEqual(got, tc.parts) {
 				t.Errorf("parts = %#v, want %#v", got, tc.parts)
 			}
@@ -35,6 +36,35 @@ func TestCompactPatternQuotedLiterals(t *testing.T) {
 				t.Errorf("exponent = %d, want 3", got)
 			}
 		})
+	}
+}
+
+func TestCompactCurrencySubpatterns(t *testing.T) {
+	t.Parallel()
+	symbols := cldrnumber.NumberSymbols{Minus: "−", Plus: "+"}
+	currency := Part{Type: PartCurrency, Value: "€"}
+	minus := Part{Type: PartMinusSign, Value: symbols.Minus}
+	plus := Part{Type: PartPlusSign, Value: symbols.Plus}
+	one := Part{Type: PartInteger, Value: "1"}
+	k := Part{Type: PartCompact, Value: "K"}
+	for _, tc := range []struct {
+		raw  string
+		sign Part
+		want []Part
+	}{
+		{"¤0K", minus, []Part{minus, currency, one, k}},
+		{"¤0K;¤'-;0'-0K", plus, []Part{currency, {Type: PartCompact, Value: "-;0"}, plus, one, k}},
+		{"¤0K;¤0K-'-'", minus, []Part{currency, one, k, minus, {Type: PartCompact, Value: "-"}}},
+		{"¤0K;(¤0K)", plus, []Part{plus, currency, one, k}},
+	} {
+		parsed, err := cldrpattern.ParseCompact(3, tc.raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pattern := compileCompactAffixPattern(parsed, currency, symbols)
+		if got := pattern.append([]Part{tc.sign, one}); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q parts = %#v, want %#v", tc.raw, got, tc.want)
+		}
 	}
 }
 
@@ -111,5 +141,86 @@ func TestCompactExplicitOneRule(t *testing.T) {
 		for _, n := range []float64{999.9, 1000, 1001} {
 			check(compactCase{fmt.Sprintf("padded-%d/%g", width, n), opts, pubdecimal.Float(n), "mille"})
 		}
+	}
+}
+
+func TestCompactLargeMagnitudes(t *testing.T) {
+	t.Parallel()
+	one := Part{Type: PartInteger, Value: "1"}
+	kei := Part{Type: PartCompact, Value: "京"}
+	large, err := pubdecimal.Parse("1e20")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const boundary = 10_000_000_000_000_000
+	checkCompactOutput(t, "ja", Options{}, pubdecimal.Int(9_999_499_999_999_999),
+		Part{Type: PartInteger, Value: "9999"}, Part{Type: PartCompact, Value: "兆"})
+	checkCompactOutput(t, "ja", Options{}, pubdecimal.Int(boundary-1), one, kei)
+	checkCompactOutput(t, "ja-JP", Options{CompactDisplay: LongCompactDisplay}, pubdecimal.Int(boundary), one, kei)
+	checkCompactOutput(t, "ja", Options{Style: CurrencyStyle, Currency: "JPY"}, pubdecimal.Int(boundary),
+		Part{Type: PartCurrency, Value: "￥"}, one, kei)
+	checkCompactOutput(t, "ja", Options{MaximumFractionDigits: new(0)}, pubdecimal.Int(12_345_000_000_000_000), one, kei)
+
+	ten := Part{Type: PartInteger, Value: "10"}
+	group := Part{Type: PartGroup, Value: ","}
+	zeros := Part{Type: PartInteger, Value: "000"}
+	checkCompactOutput(t, "ja-JP", Options{}, large, ten, group, zeros, kei)
+	checkCompactOutput(t, "en", Options{}, pubdecimal.Int(boundary), ten, group, zeros, Part{Type: PartCompact, Value: "T"})
+}
+
+func TestCompactRoundedZeroInflection(t *testing.T) {
+	t.Parallel()
+	v := pubdecimal.Int(1_000_000)
+	zero := Part{Type: PartInteger, Value: "0"}
+	space := Part{Type: PartLiteral, Value: " "}
+	million := Part{Type: PartCompact, Value: "million"}
+	checkCompactOutput(t, "fr", Options{
+		CompactDisplay: LongCompactDisplay, MaximumFractionDigits: new(0), RoundingIncrement: 5,
+		Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay,
+	}, v, zero, space, million, Part{Type: PartLiteral, Value: "\u00a0"}, Part{Type: PartUnit, Value: "jour"})
+	checkCompactOutput(t, "fr", Options{
+		CompactDisplay: LongCompactDisplay, MaximumFractionDigits: new(0), RoundingIncrement: 5,
+		Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName,
+	}, v, zero, space, million, space, Part{Type: PartCurrency, Value: "dollar des États-Unis"})
+}
+
+func TestCompactCurrencySigns(t *testing.T) {
+	t.Parallel()
+	minus := Part{Type: PartMinusSign, Value: "-"}
+	plus := Part{Type: PartPlusSign, Value: "+"}
+	space := Part{Type: PartLiteral, Value: "\u00a0"}
+	thousand := Part{Type: PartCompact, Value: "elfu"}
+	one := Part{Type: PartInteger, Value: "1"}
+	// USD needs currency spacing checks. EUR can use the direct append path.
+	for code, symbol := range map[string]string{"USD": "US$", "EUR": "€"} {
+		currency := Part{Type: PartCurrency, Value: symbol}
+		opts := Options{Style: CurrencyStyle, Currency: code}
+		checkCompactOutput(t, "sw", opts, pubdecimal.Int(-999), minus, currency, space, Part{Type: PartInteger, Value: "999"})
+		for _, v := range []pubdecimal.Value{pubdecimal.Float(-999.9), pubdecimal.Int(-1000)} {
+			checkCompactOutput(t, "sw", opts, v, currency, space, thousand, space, minus, one)
+		}
+		opts.SignDisplay = AlwaysSignDisplay
+		checkCompactOutput(t, "sw", opts, pubdecimal.Int(1000), currency, space, thousand, space, plus, one)
+		opts.SignDisplay = NeverSignDisplay
+		checkCompactOutput(t, "sw", opts, pubdecimal.Int(-1000), currency, space, thousand, space, one)
+	}
+}
+
+func checkCompactOutput(t *testing.T, tag string, opts Options, v pubdecimal.Value, want ...Part) {
+	t.Helper()
+	opts.Notation = CompactNotation
+	f, err := New(tag, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := partsText(want)
+	if got := f.Format(v); got != text {
+		t.Errorf("%s Format(%v) = %q, want %q", tag, v, got, text)
+	}
+	if got := string(f.AppendFormat([]byte("n="), v)); got != "n="+text {
+		t.Errorf("%s AppendFormat(%v) = %q, want %q", tag, v, got, "n="+text)
+	}
+	if got := f.FormatToParts(v); !reflect.DeepEqual(got, want) {
+		t.Errorf("%s FormatToParts(%v) = %#v, want %#v", tag, v, got, want)
 	}
 }

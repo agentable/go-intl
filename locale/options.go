@@ -29,13 +29,13 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 		return nil
 	}
 	lang, script, region := localeid.Parts(loc.tag)
-	if err := applySubtagOption(&lang, opts.Language, "language", localeLanguageExpected, localeid.CanonicalUnicodeLanguageSubtag); err != nil {
+	if err := loc.applySubtagOption(&lang, opts.Language, "language", localeLanguageExpected, localeid.CanonicalUnicodeLanguageSubtag); err != nil {
 		return err
 	}
-	if err := applySubtagOption(&script, opts.Script, "script", localeScriptExpected, localeid.CanonicalUnicodeScriptSubtag); err != nil {
+	if err := loc.applySubtagOption(&script, opts.Script, "script", localeScriptExpected, localeid.CanonicalUnicodeScriptSubtag); err != nil {
 		return err
 	}
-	if err := applySubtagOption(&region, opts.Region, "region", localeRegionExpected, localeid.CanonicalUnicodeRegionSubtag); err != nil {
+	if err := loc.applySubtagOption(&region, opts.Region, "region", localeRegionExpected, localeid.CanonicalUnicodeRegionSubtag); err != nil {
 		return err
 	}
 	variants := localeid.VariantSubtags(loc.tag)
@@ -45,7 +45,7 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 		for value := range strings.SplitSeq(opts.Variants, "-") {
 			canonical, ok := localeid.CanonicalUnicodeVariantSubtag(value)
 			if !ok || seen[canonical] {
-				return invalidLocaleOptionExpected("variants", opts.Variants, "one or more distinct Unicode variant subtags", nil)
+				return loc.invalidOption("variants", opts.Variants, "one or more distinct Unicode variant subtags", nil)
 			}
 			seen[canonical] = true
 			variants = append(variants, canonical)
@@ -53,7 +53,7 @@ func applyLanguageOptions(loc *Locale, opts Options) error {
 	}
 	tag, err := localeid.ReplaceLanguageID(loc.tag, lang, script, region, variants, cldrlocale.MaximizeSubtags)
 	if err != nil {
-		return invalidLocaleOptionExpected("languageIdentifier", localeid.Join(lang, script, region), localeLanguageIdentifierExpected, err)
+		return loc.invalidOption("languageIdentifier", localeid.Join(lang, script, region), localeLanguageIdentifierExpected, err)
 	}
 	loc.tag = tag
 	return nil
@@ -73,21 +73,21 @@ func applyOptions(loc *Locale, opts Options) error {
 	if opts.FirstDayOfWeek != "" {
 		value, err := normalizeFirstDayOfWeek(opts.FirstDayOfWeek)
 		if err != nil {
-			return invalidLocaleOptionExpected("firstDayOfWeek", opts.FirstDayOfWeek, localeFirstDayExpected, err)
+			return loc.invalidOption("firstDayOfWeek", opts.FirstDayOfWeek, localeFirstDayExpected, err)
 		}
 		loc.ext.setKeyword("fw", value)
 	}
 	if opts.HourCycle != "" {
 		value, err := normalizeHourCycle(opts.HourCycle)
 		if err != nil {
-			return invalidLocaleOptionExpected("hourCycle", opts.HourCycle, localeHourCycleExpected, err)
+			return loc.invalidOption("hourCycle", opts.HourCycle, localeHourCycleExpected, err)
 		}
 		loc.ext.setKeyword("hc", value)
 	}
 	if opts.CaseFirst != "" {
 		value, err := normalizeCaseFirst(opts.CaseFirst)
 		if err != nil {
-			return invalidLocaleOptionExpected("caseFirst", opts.CaseFirst, localeCaseFirstExpected, err)
+			return loc.invalidOption("caseFirst", opts.CaseFirst, localeCaseFirstExpected, err)
 		}
 		loc.ext.setKeyword("kf", value)
 	}
@@ -109,19 +109,19 @@ func applyOptions(loc *Locale, opts Options) error {
 func applyUnicodeTypeOption(loc *Locale, key, name, raw string) error {
 	value, err := normalizeUnicodeType(key, raw)
 	if err != nil {
-		return invalidLocaleOptionExpected(name, raw, localeUnicodeTypeExpected, err)
+		return loc.invalidOption(name, raw, localeUnicodeTypeExpected, err)
 	}
 	loc.ext.setKeyword(key, value)
 	return nil
 }
 
-func applySubtagOption(dst *string, value, name, expected string, canonicalize func(string) (string, bool)) error {
+func (l Locale) applySubtagOption(dst *string, value, name, expected string, canonicalize func(string) (string, bool)) error {
 	if value == "" {
 		return nil
 	}
 	canonical, ok := canonicalize(value)
 	if !ok {
-		return invalidLocaleOptionExpected(name, value, expected, nil)
+		return l.invalidOption(name, value, expected, nil)
 	}
 	*dst = canonical
 	return nil

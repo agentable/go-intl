@@ -48,36 +48,46 @@ const (
 // TimeZoneMetazone returns the metazone in force for the zone at the given
 // unix-milli instant, or "" when no period covers it.
 func TimeZoneMetazone(zone string, instant int64) string {
-	zone = displayKey(zone)
-	metazonePeriodOnce.Do(loadMetazonePeriods)
+	return periodAt(displayKey(zone), instant).metazone
+}
+
+func periodAt(zone string, instant int64) metazonePeriod {
 	for _, period := range metazonePeriodsForZone(zone) {
 		if instant >= period.start && instant < period.end {
-			return period.metazone
+			return period
 		}
 	}
-	return ""
+	return metazonePeriod{}
 }
 
 func metazonePeriodsForZone(zone string) []metazonePeriod {
-	periods, ok := zoneToMetazones[zone]
-	if !ok {
-		return nil
-	}
-	return periods
+	metazonePeriodOnce.Do(loadMetazonePeriods)
+	return zoneToMetazones[zone]
 }
 
 // TimeZoneDisplayName resolves zone-specific and metazone names. Only generic
-// styles use exemplar-city fallback; specific names fall back to localized GMT.
+// styles use location fallback. Specific names fall back to localized GMT.
 func TimeZoneDisplayName(loc Locale, zone string, form TimeZoneName, isDST, useStandard bool, instant int64, offsetMs int64, numberingSystem string) string {
 	zone = displayKey(zone)
 	if isOffsetTimeZoneName(form) {
 		return GMTOffsetName(loc, offsetMs, form, numberingSystem)
 	}
+	period := periodAt(zone, instant)
+	// In zones with negative DST, the transition flag can be the opposite
+	// of the CLDR name slot. Only a unique offset match overrides the flag.
+	if period.standardOffsetMs != period.daylightOffsetMs {
+		switch offsetMs {
+		case period.standardOffsetMs:
+			isDST = false
+		case period.daylightOffsetMs:
+			isDST = true
+		}
+	}
 	kind := displayNameKind(form, isDST)
 	if name := zoneSpecificName(loc, zone, kind); name != "" {
 		return name
 	}
-	metazone := TimeZoneMetazone(zone, instant)
+	metazone := period.metazone
 	if useStandard && metazone != "" && (form == TimeZoneNameShortGeneric || form == TimeZoneNameLongGeneric) {
 		standardKind := zoneNameLongStandard
 		if form == TimeZoneNameShortGeneric {
@@ -95,8 +105,8 @@ func TimeZoneDisplayName(loc Locale, zone string, form TimeZoneName, isDST, useS
 		return name
 	}
 	if form == TimeZoneNameShortGeneric || form == TimeZoneNameLongGeneric {
-		if city := exemplarCity(loc, zone); city != "" {
-			return strings.Replace(timeZoneFormats(loc).regionFormat, "{0}", city, 1)
+		if location := locationName(loc, zone); location != "" {
+			return strings.Replace(timeZoneFormats(loc).regionFormat, "{0}", location, 1)
 		}
 	}
 	return GMTOffsetName(loc, offsetMs, form, numberingSystem)
@@ -174,16 +184,16 @@ func timeZoneNameValue(data metazoneNames, kind zoneNameKind) string {
 	}
 }
 
-func exemplarCity(loc Locale, zone string) string {
+func locationName(loc Locale, zone string) string {
 	for {
 		rec, ok := namesByLocale.Get(loc)
 		if !ok {
 			return ""
 		}
-		if city, found := rec.cities[zone]; found {
-			return city
+		if location, found := rec.locations[zone]; found {
+			return location
 		}
-		if rec.parentFlags&tzParentCity == 0 {
+		if rec.parentFlags&tzParentLocation == 0 {
 			return ""
 		}
 		loc = rec.parent

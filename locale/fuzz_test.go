@@ -7,6 +7,7 @@ func FuzzParse(f *testing.F) {
 		"", "en", "en-US", "zh-Hans-CN", "sr-Cyrl-RS-u-ca-gregory-hc-h23-nu-latn",
 		"en-u-kf-upper-kn-true-co-phonebk-fw-mon-rg-gbzzzz-sd-usca",
 		"und-Latn-US-x-private-1", "en-t-ja-t0-und-m0-ungegn",
+		"und-CN-guoyu-u-nu-arab-x-abc", "sgn-fonipa", "qaa-Latn-US",
 		"iw-IL", "zh-cmn-Hans-CN", "bad_locale", "123", "a-", "-en",
 		"en--US", "en-u-", "en-u-ca-", "en-x-", "en-123456789",
 	}
@@ -18,20 +19,17 @@ func FuzzParse(f *testing.F) {
 		if err != nil {
 			return
 		}
-		// Parsing a valid canonicalized locale string must be idempotent.
 		canonical := loc.String()
-		reparsed, err := Parse(canonical)
-		if err != nil {
-			t.Fatalf("Parse(%q) -> %q failed reparse: %v", input, canonical, err)
+		maxLoc, minLoc := loc.Maximize(), loc.Minimize()
+		for _, value := range []Locale{loc, maxLoc, minLoc} {
+			reparsed, err := Parse(value.String())
+			if err != nil || !value.Equal(reparsed) {
+				t.Fatalf("input %q: Parse(%q) = %q, %v", input, value, reparsed, err)
+			}
 		}
-		if !loc.Equal(reparsed) {
-			t.Fatalf("Parse(%q) -> %q not equal after reparse (%q)", input, canonical, reparsed.String())
-		}
-		maxLoc := loc.Maximize()
 		if !maxLoc.Maximize().Equal(maxLoc) {
 			t.Fatalf("Maximize(%q) not idempotent: %q -> %q", canonical, maxLoc.String(), maxLoc.Maximize().String())
 		}
-		minLoc := loc.Minimize()
 		if !minLoc.Minimize().Equal(minLoc) {
 			t.Fatalf("Minimize(%q) not idempotent: %q -> %q", canonical, minLoc.String(), minLoc.Minimize().String())
 		}

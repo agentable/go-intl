@@ -153,8 +153,33 @@ A successful `FormatToParts` result with no parts encodes as `[]`. This includes
 
 `locale.WeekInfo` uses 1 through 7 for Monday through Sunday. Decoding
 requires `firstDay` and a `weekend` array, maps every 7 to `time.Sunday`
-and leaves the receiver unchanged if any day is invalid.
+and leaves the receiver unchanged if any day is invalid. When encoding,
+supply Go weekdays from `time.Sunday` (0) through `time.Saturday` (6).
+A Go value of 7 is invalid, even though Sunday is 7 on the wire.
 
 `locale.Options.Variants` is a string. An empty value preserves the source
 variants. Locale JSON remains the full canonical string, including grammatical
 unknown subtags. See [locale identity](10-locale.md).
+
+## Reading complete records
+
+Decode each complete record into a fresh local variable with `encoding/json/v2`.
+Reusing a destination can retain omitted fields such as `currency` or
+`fractionalDigits`. Replace the old record only after decoding and validation
+succeed. For a required amount, a pointer distinguishes a missing or `null`
+total from `"0"` and `"-0"`.
+
+```go
+func readTotal(data []byte) (decimal.Value, error) {
+	var row struct {
+		Total *decimal.Value `json:"total"`
+	}
+	if err := json.Unmarshal(data, &row); err != nil {
+		return decimal.Value{}, err
+	}
+	if row.Total == nil {
+		return decimal.Value{}, errors.New("missing total")
+	}
+	return *row.Total, nil
+}
+```

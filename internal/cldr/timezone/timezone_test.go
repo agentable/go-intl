@@ -29,8 +29,11 @@ func TestSmokeMetazoneAccessors(t *testing.T) {
 	if got, want := metazoneName(loc, "America_Pacific", "short-standard"), "PST"; got != want {
 		t.Fatalf("metazoneName(short-standard) = %q, want %q", got, want)
 	}
-	if got, want := exemplarCity(loc, "Europe/Tirane"), "Tirana"; got != want {
-		t.Fatalf("exemplarCity(Europe/Tirane) = %q, want %q", got, want)
+	if got, want := locationName(loc, "Europe/Tirane"), "Albania"; got != want {
+		t.Fatalf("locationName(Europe/Tirane) = %q, want %q", got, want)
+	}
+	if got, want := locationName(loc, "Europe/Busingen"), "Büsingen"; got != want {
+		t.Fatalf("locationName(Europe/Busingen) = %q, want %q", got, want)
 	}
 	assertMissingLocalizedTimeZoneNames(t, missingLocale, "America_Pacific", "America/Los_Angeles")
 	assertMissingLocalizedTimeZoneNames(t, loc, "Missing_Metazone", "Mars/Olympus")
@@ -45,8 +48,8 @@ func assertMissingLocalizedTimeZoneNames(t *testing.T, loc Locale, metazone, zon
 	if got := zoneSpecificName(loc, zone, zoneNameLongGeneric); got != "" {
 		t.Fatalf("zoneSpecificName(%d, %q) = %q, want empty", loc, zone, got)
 	}
-	if got := exemplarCity(loc, zone); got != "" {
-		t.Fatalf("exemplarCity(%d, %q) = %q, want empty", loc, zone, got)
+	if got := locationName(loc, zone); got != "" {
+		t.Fatalf("locationName(%d, %q) = %q, want empty", loc, zone, got)
 	}
 }
 
@@ -172,5 +175,34 @@ func TestOffsetPatternKeepsLocalizedMinus(t *testing.T) {
 
 	if got, want := offsetPattern("+HH:mm;−HH:mm", -3*3600*1000-30*60*1000, false, "latn"), "−3:30"; got != want {
 		t.Fatalf("offsetPattern(localized minus) = %q, want %q", got, want)
+	}
+}
+
+func TestSpecificNameUsesMetazoneOffsets(t *testing.T) {
+	t.Parallel()
+	loc, ok := cldrlocale.ResolveLocale("en")
+	if !ok {
+		t.Fatal("missing en")
+	}
+	for _, tc := range []struct {
+		zone               string
+		year, hours        int
+		standard, daylight string
+	}{
+		{"Europe/Dublin", 2025, 0, "Greenwich Mean Time", "Greenwich Mean Time"},
+		{"Europe/Dublin", 2025, 1, "Irish Standard Time", "Irish Standard Time"},
+		{"Europe/Dublin", 2025, 2, "Greenwich Mean Time", "Irish Standard Time"},
+		{"Europe/London", 2025, 0, "Greenwich Mean Time", "British Summer Time"},
+		{"Africa/Windhoek", 2001, 1, "West Africa Time", "West Africa Time"},
+		{"Africa/Windhoek", 2001, 2, "GMT+02:00", "GMT+02:00"},
+		{"Africa/Windhoek", 2025, 2, "Central Africa Time", "GMT+02:00"},
+	} {
+		instant := time.Date(tc.year, time.January, 15, 12, 0, 0, 0, time.UTC).UnixMilli()
+		offset := int64(tc.hours) * time.Hour.Milliseconds()
+		for dst, want := range map[bool]string{false: tc.standard, true: tc.daylight} {
+			if got := TimeZoneDisplayName(loc, tc.zone, TimeZoneNameLong, dst, false, instant, offset, "latn"); got != want {
+				t.Errorf("%s %d offset %d, DST %t = %q, want %q", tc.zone, tc.year, tc.hours, dst, got, want)
+			}
+		}
 	}
 }

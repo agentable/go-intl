@@ -265,3 +265,18 @@ func TestExactMatcherAvailableResources(t *testing.T) {
 		t.Fatalf("exact lookup = %q, want de-DE", got.Locale)
 	}
 }
+
+func TestMatcherUndeterminedDataRequiresExactMatch(t *testing.T) {
+	t.Parallel()
+	matcher := NewMatcher([]string{"und-x-archive"}, cldrlocale.Maximize)
+	for _, tag := range []string{"en", "en-US", "und", "und-x-app", "und-x-archive-u-nu-thai"} {
+		if got := matcher.Match([]string{tag}, "", AlgorithmBestFit); got.Locale != "" {
+			t.Errorf("Match(%q) = %#v, want no match", tag, got)
+		}
+	}
+	got := matcher.Match([]string{"und-u-nu-thai-x-archive"}, "", AlgorithmBestFit)
+	want := Result{Locale: "und-x-archive", DataLocale: "und-x-archive", Extension: "-u-nu-thai"}
+	if got != want {
+		t.Errorf("Match = %#v, want %#v", got, want)
+	}
+}

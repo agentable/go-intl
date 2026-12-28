@@ -30,15 +30,21 @@ func RequestedLocaleStrings(locales locale.List) []string {
 	if len(locales) == 0 {
 		return nil
 	}
+	return CanonicalLocaleList(locales).Strings()
+}
+
+// MatchLocales negotiates a parsed list. Only an exact first choice can
+// bypass deduplication and scoring of the remaining preferences.
+func MatchLocales(m *localematcher.Matcher, locales locale.List, fallback string, algorithm localematcher.Algorithm) localematcher.Result {
 	if len(locales) == 1 {
-		return []string{locales[0].String()}
+		return m.Match([]string{locales[0].String()}, fallback, algorithm)
 	}
-	canonical := CanonicalLocaleList(locales)
-	out := make([]string, len(canonical))
-	for i, loc := range canonical {
-		out[i] = loc.String()
+	if len(locales) > 1 {
+		if exact, ok := m.MatchExact(locales[0].String()); ok {
+			return exact
+		}
 	}
-	return out
+	return m.Match(RequestedLocaleStrings(locales), fallback, algorithm)
 }
 
 // ValidationLocale returns the locale used when option validation needs a

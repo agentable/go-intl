@@ -329,3 +329,22 @@ func TestDisplayNamesDialectScriptAndVariant(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayNames_ScriptInheritance(t *testing.T) {
+	t.Parallel()
+
+	for _, style := range []displaynames.Style{displaynames.LongStyle, displaynames.ShortStyle, displaynames.NarrowStyle} {
+		names, err := displaynames.New("zh-Hant", displaynames.Script, displaynames.Options{Style: style})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct{ code, want string }{
+			{"Kawi", "Kawi"},
+			{"Beng", "孟加拉文"},
+		} {
+			if got, ok, err := names.Of(tc.code); err != nil || !ok || got != tc.want {
+				t.Errorf("%s Of(%q) = %q, %v, %v, want %q, true, nil", style, tc.code, got, ok, err, tc.want)
+			}
+		}
+	}
+}

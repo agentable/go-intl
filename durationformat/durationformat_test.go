@@ -76,15 +76,67 @@ func TestResolveStyleErrors(t *testing.T) {
 		{"", "minutes", "", "", "numric", "previous", "numric"},
 		{"", "minutes", "bad", "bad", "numric", "previous", "numric"},
 		{"", "days", NumericUnitStyle, "", "", "days", "numeric"},
-		{"", "minutes", LongUnitStyle, AutoDisplay, NumericUnitStyle, "minutes", "long"},
+		{"", "minutes", "fractional", "", NumericUnitStyle, "minutes", "fractional"},
 		{"", "milliseconds", NumericUnitStyle, AlwaysDisplay, "", "millisecondsDisplay", "always"},
-		{"", "microseconds", ShortUnitStyle, "", "fractional", "microseconds", "short"},
+		{"", "milliseconds", TwoDigitUnitStyle, "", NumericUnitStyle, "milliseconds", "2-digit"},
+		{"", "microseconds", "fractional", "", "fractional", "microseconds", "fractional"},
 	} {
 		got, err := ResolveStyle(tc.base, tc.unit, tc.style, tc.display, tc.previous)
 		if got != "" || !errors.Is(err, intl.ErrInvalidOption) {
 			t.Fatalf("ResolveStyle(%q) = %q, %v, want invalid option", tc.unit, got, err)
 		}
 		testcontract.AssertOptionError(t, err, "durationformat", intl.InvalidOption, tc.field, tc.value, "")
+	}
+}
+
+func TestDurationStyleConflictGuidance(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		unit                     string
+		previous, invalid, valid UnitStyle
+		options                  func(UnitStyle) Options
+		expected                 string
+	}{
+		{"minutes", NumericUnitStyle, LongUnitStyle, TwoDigitUnitStyle,
+			func(style UnitStyle) Options { return Options{Hours: NumericUnitStyle, Minutes: style} },
+			"numeric or 2-digit style for clock units"},
+		{"minutes", NumericUnitStyle, "fractional", TwoDigitUnitStyle,
+			func(style UnitStyle) Options { return Options{Hours: NumericUnitStyle, Minutes: style} },
+			"numeric or 2-digit style for clock units"},
+		{"milliseconds", NumericUnitStyle, LongUnitStyle, NumericUnitStyle,
+			func(style UnitStyle) Options { return Options{Seconds: NumericUnitStyle, Milliseconds: style} },
+			"numeric style with auto display for subsecond units"},
+		{"milliseconds", NumericUnitStyle, TwoDigitUnitStyle, NumericUnitStyle,
+			func(style UnitStyle) Options { return Options{Seconds: NumericUnitStyle, Milliseconds: style} },
+			"numeric style with auto display for subsecond units"},
+		{"microseconds", "fractional", ShortUnitStyle, NumericUnitStyle,
+			func(style UnitStyle) Options { return Options{Milliseconds: NumericUnitStyle, Microseconds: style} },
+			"numeric style with auto display for subsecond units"},
+	} {
+		t.Run(tc.unit+"/"+string(tc.invalid), func(t *testing.T) {
+			t.Parallel()
+			check := func(err error, loc string) {
+				t.Helper()
+				if !errors.Is(err, intl.ErrInvalidOption) {
+					t.Fatalf("error = %v, want ErrInvalidOption", err)
+				}
+				testcontract.AssertOptionError(t, err, "durationformat", intl.InvalidOption, tc.unit, string(tc.invalid), loc)
+				testcontract.AssertOptionExpected(t, err, tc.expected)
+			}
+			_, err := New("fr", tc.options(tc.invalid))
+			check(err, "fr")
+			got, err := ResolveStyle("", tc.unit, tc.invalid, "", tc.previous)
+			check(err, "")
+			if got != "" {
+				t.Errorf("ResolveStyle returned %q on error", got)
+			}
+			if _, err := New("fr", tc.options(tc.valid)); err != nil {
+				t.Errorf("New with %q failed: %v", tc.valid, err)
+			}
+			if _, err := ResolveStyle("", tc.unit, tc.valid, "", tc.previous); err != nil {
+				t.Errorf("ResolveStyle with %q failed: %v", tc.valid, err)
+			}
+		})
 	}
 }
 
@@ -611,20 +663,6 @@ func TestDurationFormatRejectsInvalidOptions(t *testing.T) {
 			wantName:     "millisecondsDisplay",
 			wantValue:    "always",
 			wantExpected: "auto display when formatting subsecond units as a fractional part",
-		},
-		{
-			name:         "fractional chain broken",
-			opts:         Options{Milliseconds: NumericUnitStyle, Microseconds: ShortUnitStyle},
-			wantName:     "microseconds",
-			wantValue:    "short",
-			wantExpected: "fractional style while continuing a subsecond fractional chain",
-		},
-		{
-			name:         "numeric chain broken",
-			opts:         Options{Hours: NumericUnitStyle, Minutes: LongUnitStyle},
-			wantName:     "minutes",
-			wantValue:    "long",
-			wantExpected: "numeric, 2-digit, or fractional style while continuing a digital time chain",
 		},
 	}
 	for _, tc := range tests {

@@ -3,6 +3,7 @@ package pluralrules
 import (
 	"errors"
 	"math"
+	"math/big"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -113,6 +114,30 @@ func TestPluralRulesSelectRangeReversedPreservesInputOrder(t *testing.T) {
 	}
 	if gotDecimal != One {
 		t.Fatalf("SelectRange(Decimal 2, 1) = %s, want %s", gotDecimal, One)
+	}
+}
+
+func TestOrdinalSelectRangeBigInt(t *testing.T) {
+	t.Parallel()
+
+	rules, err := New("az", Options{Type: Ordinal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := new(big.Int).Exp(big.NewInt(10), big.NewInt(1000), nil)
+	one := pubdecimal.BigInt(new(big.Int).Add(base, big.NewInt(1)))
+	other := pubdecimal.BigInt(new(big.Int).Add(base, big.NewInt(999)))
+	for _, tc := range []struct {
+		start, end pubdecimal.Value
+		want       Category
+	}{
+		{other, one, One},
+		{one, other, Other},
+		{one, one, One},
+	} {
+		if got, err := rules.SelectRange(tc.start, tc.end); err != nil || got != tc.want {
+			t.Errorf("SelectRange() = %s, %v, want %s, nil", got, err, tc.want)
+		}
 	}
 }
 
@@ -228,10 +253,21 @@ func TestPluralRulesUnsignedSelectionWrappers(t *testing.T) {
 	}
 }
 
-func TestCompactRoundedSourceDeterminesCategory(t *testing.T) {
+func TestCompactRoundingCarry(t *testing.T) {
 	t.Parallel()
+
+	for _, tag := range []string{"fr", "pt", "pt-PT"} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			testCompactRoundingCarry(t, tag)
+		})
+	}
+}
+
+func testCompactRoundingCarry(t *testing.T, tag string) {
+	t.Helper()
 	for _, display := range []CompactDisplay{ShortCompactDisplay, LongCompactDisplay} {
-		rules, err := New("fr", Options{Notation: CompactNotation, CompactDisplay: display, MaximumFractionDigits: new(0)})
+		rules, err := New(tag, Options{Notation: CompactNotation, CompactDisplay: display, MaximumFractionDigits: new(0)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -262,11 +298,58 @@ func TestCompactRoundedSourceDeterminesCategory(t *testing.T) {
 			{pubdecimal.Int(1), pubdecimal.Int(1_000_000), Other},
 			{pubdecimal.Float(1_000_000), pubdecimal.Float(1), Other},
 			{pubdecimal.Int(1_000_000), pubdecimal.Int(1_000_000_000), Other},
+			{decimalValue("999499.6"), decimalValue("999500.4"), Other},
+			{decimalValue("999500.4"), decimalValue("999499.6"), Other},
+			{decimalValue("999500.4"), decimalValue("1000000"), Many},
+			{decimalValue("1000000"), decimalValue("999500.4"), Many},
 			{decimalValue("999500"), decimalValue("1000000"), Many},
 			{pubdecimal.Int(-999_500), pubdecimal.Int(1_000_000), Many},
 		} {
 			if got, err := rules.SelectRange(tc.start, tc.end); err != nil || got != tc.want {
 				t.Errorf("%s SelectRange(%v, %v) = %s, %v, want %s", display, tc.start, tc.end, got, err, tc.want)
+			}
+		}
+	}
+}
+
+func TestCompactRoundingIncrement(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		tag               string
+		zero, zeroMillion Category
+	}{
+		{"fr", One, One},
+		{"pt", One, One},
+		{"pt-PT", Other, Many},
+	} {
+		for _, display := range []CompactDisplay{ShortCompactDisplay, LongCompactDisplay} {
+			rules, err := New(tc.tag, Options{
+				Notation: CompactNotation, CompactDisplay: display,
+				MaximumFractionDigits: new(0), RoundingIncrement: 5,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, test := range []struct {
+				value int64
+				want  Category
+			}{
+				{0, tc.zero},
+				{1_000_000, tc.zeroMillion},
+				{-1_000_000, tc.zeroMillion},
+				{2_499_999, tc.zeroMillion},
+				{2_500_000, Many},
+			} {
+				if got := rules.SelectInt(test.value); got != test.want {
+					t.Errorf("%s %s SelectInt(%d) = %s, want %s", tc.tag, display, test.value, got, test.want)
+				}
+			}
+			for _, pair := range [][2]int64{{-1_000_000, 2_499_999}, {2_499_999, -1_000_000}} {
+				start, end := pair[0], pair[1]
+				if got, err := rules.SelectRange(pubdecimal.Int(start), pubdecimal.Int(end)); err != nil || got != tc.zeroMillion {
+					t.Errorf("%s %s SelectRange(%d, %d) = %s, %v, want %s, nil", tc.tag, display, start, end, got, err, tc.zeroMillion)
+				}
 			}
 		}
 	}

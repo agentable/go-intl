@@ -1,9 +1,15 @@
 package conformance
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,10 +24,11 @@ var (
 	errMissingDivergenceField      = errors.New("missing divergence field")
 	errInvalidDivergenceStatus     = errors.New("invalid divergence status")
 	errInvalidDivergenceReviewDate = errors.New("invalid divergence review date")
+	errDivergenceOwnerMismatch     = errors.New("divergence owner mismatch")
 	errDivergenceSourceMismatch    = errors.New("divergence source mismatch")
-	errMissingDivergenceWitness    = errors.New("missing divergence native witness")
-	errUnknownDivergenceWitness    = errors.New("unknown divergence native witness")
-	errInvalidDivergenceWitness    = errors.New("invalid divergence native witness")
+	errMissingDivergenceWitness    = errors.New("missing divergence witness")
+	errUnknownDivergenceWitness    = errors.New("unknown divergence witness")
+	errInvalidDivergenceWitness    = errors.New("invalid divergence witness")
 )
 
 type missingDivergenceFieldError struct {
@@ -41,14 +48,15 @@ func (e *missingDivergenceFieldError) Unwrap() error {
 type divergenceField string
 
 const (
-	divergenceFieldID            divergenceField = "id"
-	divergenceFieldStatus        divergenceField = "status"
-	divergenceFieldSource        divergenceField = "source"
-	divergenceFieldOwner         divergenceField = "owner"
-	divergenceFieldReason        divergenceField = "reason"
-	divergenceFieldNativeWitness divergenceField = "native_witness"
-	divergenceFieldReviewAfter   divergenceField = "review_after"
-	divergenceFieldRemovalPath   divergenceField = "removal_path"
+	divergenceFieldID             divergenceField = "id"
+	divergenceFieldStatus         divergenceField = "status"
+	divergenceFieldSource         divergenceField = "source"
+	divergenceFieldOwner          divergenceField = "owner"
+	divergenceFieldReason         divergenceField = "reason"
+	divergenceFieldNativeWitness  divergenceField = "native_witness"
+	divergenceFieldAdoptedFixture divergenceField = "adopted_fixture"
+	divergenceFieldReviewAfter    divergenceField = "review_after"
+	divergenceFieldRemovalPath    divergenceField = "removal_path"
 )
 
 type divergenceStatus string
@@ -138,6 +146,8 @@ func loadActiveDivergences(path string) (map[string]divergenceEntry, error) {
 			current.Reason = value
 		case divergenceFieldNativeWitness:
 			current.NativeWitness = value
+		case divergenceFieldAdoptedFixture:
+			current.AdoptedFixture = value
 		case divergenceFieldReviewAfter:
 			current.ReviewAfter = value
 		case divergenceFieldRemovalPath:
@@ -158,6 +168,7 @@ func knownDivergenceField(field divergenceField) bool {
 		divergenceFieldOwner,
 		divergenceFieldReason,
 		divergenceFieldNativeWitness,
+		divergenceFieldAdoptedFixture,
 		divergenceFieldReviewAfter,
 		divergenceFieldRemovalPath:
 		return true
@@ -209,14 +220,15 @@ func missingDivergenceField(entry divergenceEntry) divergenceField {
 }
 
 type divergenceEntry struct {
-	ID            string
-	Source        string
-	Owner         string
-	Status        divergenceStatus
-	Reason        string
-	NativeWitness string
-	ReviewAfter   string
-	RemovalPath   string
+	ID             string
+	Source         string
+	Owner          string
+	Status         divergenceStatus
+	Reason         string
+	NativeWitness  string
+	AdoptedFixture string
+	ReviewAfter    string
+	RemovalPath    string
 }
 
 func ValidateDivergences(root string) error {
@@ -239,40 +251,97 @@ func validatePackageRoot(root string) error {
 	return nil
 }
 
-func validateDivergenceEntries(path string, fixtures []Fixture, divergences map[string]divergenceEntry) error {
-	fixtureIndex := fixturesByID(fixtures)
-	for id, divergence := range divergences {
-		fixture, ok := fixtureIndex[id]
+func validateDivergenceEntries(root string, fixtures []Fixture, divergences map[string]divergenceEntry) error {
+	if len(divergences) == 0 {
+		return nil
+	}
+	path := divergenceLedgerPath(root)
+	pkg := filepath.Base(root)
+	index := fixturesByID(fixtures)
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(divergences)) {
+		entry := divergences[id]
+		original, ok := index[id]
 		if !ok {
 			return fmt.Errorf("%s: divergence id %q does not match any fixture: %w", path, id, errUnknownDivergence)
 		}
-		if divergence.Source != fixture.Source {
-			return fmt.Errorf("%s: divergence id %q source %q does not match fixture source %q: %w", path, id, divergence.Source, fixture.Source, errDivergenceSourceMismatch)
+		if entry.Source != original.Source {
+			return fmt.Errorf("%s: divergence id %q source %q does not match fixture source %q: %w", path, id, entry.Source, original.Source, errDivergenceSourceMismatch)
 		}
+		if entry.Owner != pkg {
+			return fmt.Errorf("%s: divergence id %q owner %q does not match package %q: %w", path, id, entry.Owner, pkg, errDivergenceOwnerMismatch)
+		}
+		if err := validateDivergenceWitness(entry, original, index, divergences); err != nil {
+			errs = append(errs, fmt.Errorf("%s: divergence id %q: %w", path, id, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func validateDivergenceWitness(entry divergenceEntry, original Fixture, index map[string]Fixture, skipped map[string]divergenceEntry) error {
+	field, id, source := divergenceFieldAdoptedFixture, entry.AdoptedFixture, fixtureSourceManual
+	switch entry.Owner {
+	case "datetimeformat":
+		field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
+	case "numberformat", "relativetimeformat":
+		// These packages record the adopted behavior in independent manual fixtures.
+	default:
+		return nil
+	}
+	if id == "" {
+		return fmt.Errorf("missing %s: %w", field, errMissingDivergenceWitness)
+	}
+	witness, ok := index[id]
+	if !ok {
+		return fmt.Errorf("%s %q does not match any fixture: %w", field, id, errUnknownDivergenceWitness)
+	}
+	if _, ok := skipped[id]; ok {
+		return fmt.Errorf("%s %q is skipped: %w", field, id, errInvalidDivergenceWitness)
+	}
+	if fixtureSourceKindOf(witness.Source) != source {
+		return fmt.Errorf("%s %q requires %s source: %w", field, id, source, errInvalidDivergenceWitness)
+	}
+	if original.Locale != witness.Locale || original.Feature != witness.Feature ||
+		!sameFixtureJSON(original.Input, witness.Input) || !sameFixtureOptions(entry.Owner, original.Options, witness.Options) {
+		return fmt.Errorf("%s %q must match the original locale, feature, input and options: %w", field, id, errInvalidDivergenceWitness)
+	}
+	if witness.ErrorCode != "" || !coversFormatOperation(original, witness) {
+		return fmt.Errorf("%s %q requires text and parts for the same operation: %w", field, id, errInvalidDivergenceWitness)
+	}
+	if (entry.Owner == "numberformat" || original.ExpectedResolved != nil) && witness.ExpectedResolved == nil {
+		return fmt.Errorf("%s %q requires expectedResolvedOptions: %w", field, id, errInvalidDivergenceWitness)
 	}
 	return nil
 }
 
-func validateDivergenceNativeWitness(path string, divergence divergenceEntry, fixturesByID map[string]Fixture, skipReasons map[string]string) error {
-	if divergence.Owner != "datetimeformat" {
-		return nil
+func coversFormatOperation(original, witness Fixture) bool {
+	if original.ExpectedRange != nil || original.ExpectedRangeParts != nil {
+		return witness.ExpectedRange != nil && len(witness.ExpectedRangeParts) > 0
 	}
-	if divergence.NativeWitness == "" {
-		return fmt.Errorf("%s: divergence id %q missing native_witness: %w", path, divergence.ID, errMissingDivergenceWitness)
+	return (original.Expected != nil || original.ExpectedParts != nil) &&
+		witness.Expected != nil && len(witness.ExpectedParts) > 0
+}
+
+func sameFixtureOptions(owner string, a, b jsontext.Value) bool {
+	if owner != "datetimeformat" {
+		return sameFixtureJSON(a, b)
 	}
-	if reason, skipped := skipReasons[divergence.NativeWitness]; skipped {
-		return fmt.Errorf("%s: divergence id %q native_witness %q is skipped (%s): %w", path, divergence.ID, divergence.NativeWitness, reason, errInvalidDivergenceWitness)
+	// The DateTimeFormat suite sets the default zone to UTC.
+	var left, right map[string]jsontext.Value
+	if json.Unmarshal(a, &left) != nil || json.Unmarshal(b, &right) != nil {
+		return false
 	}
-	witness, witnessStatus := classifyNativeWitness(fixturesByID, divergence.NativeWitness)
-	switch witnessStatus {
-	case nativeWitnessUnknown:
-		return fmt.Errorf("%s: divergence id %q native_witness %q does not match any fixture: %w", path, divergence.ID, divergence.NativeWitness, errUnknownDivergenceWitness)
-	case nativeWitnessNotNode:
-		return fmt.Errorf("%s: divergence id %q native_witness %q source %q is not node: %w", path, divergence.ID, divergence.NativeWitness, witness.Source, errInvalidDivergenceWitness)
-	case nativeWitnessNoExpectation:
-		return fmt.Errorf("%s: divergence id %q native_witness %q has no observable expectation: %w", path, divergence.ID, divergence.NativeWitness, errInvalidDivergenceWitness)
-	case nativeWitnessValid:
-		return nil
+	for _, options := range []map[string]jsontext.Value{left, right} {
+		if options["timeZone"] == nil {
+			options["timeZone"] = jsontext.Value(`"UTC"`)
+		}
 	}
-	return nil
+	return maps.EqualFunc(left, right, sameFixtureJSON)
+}
+
+func sameFixtureJSON(a, b jsontext.Value) bool {
+	// Keep exact numbers and signed zero when ordering object members.
+	a, b = a.Clone(), b.Clone()
+	order := jsontext.ReorderRawObjects(true)
+	return a.Format(order) == nil && b.Format(order) == nil && bytes.Equal(a, b)
 }

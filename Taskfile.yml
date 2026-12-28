@@ -50,7 +50,7 @@ tasks:
   clean:
     desc: Clean build artifacts and caches
     cmds:
-      - rm -rf {{.GOBIN}} .tmp
+      - rm -rf -- ./bin ./.tmp
       - go clean -cache -testcache || true
 
   deps:
@@ -104,11 +104,11 @@ tasks:
     cmds:
       - GOWORK=off go mod tidy -diff
       - go -C tools mod tidy -diff
-      - '{{.GOLANGCI_LINT_BINARY}} version'
-      - GOWORK=off {{.GOLANGCI_LINT_BINARY}} run --timeout=30m --concurrency=1 --allow-serial-runners
+      - '"{{.GOLANGCI_LINT_BINARY}}" version'
+      - GOWORK=off "{{.GOLANGCI_LINT_BINARY}}" run --timeout=30m --concurrency=1 --allow-serial-runners
       - >-
         cd tools &&
-        {{.GOLANGCI_LINT_BINARY}} run
+        "{{.GOLANGCI_LINT_BINARY}}" run
         --config=../.golangci.yml --timeout=30m --concurrency=1 --allow-serial-runners ./...
 
   fmt:
@@ -116,14 +116,14 @@ tasks:
     deps:
       - install-golangci-lint
     cmds:
-      - '{{.GOLANGCI_LINT_BINARY}} fmt ./... ./tools/...'
+      - '"{{.GOLANGCI_LINT_BINARY}}" fmt ./... ./tools/...'
 
   fmt:check:
     desc: Check Go formatting without rewriting source files
     deps:
       - install-golangci-lint
     cmds:
-      - '{{.GOLANGCI_LINT_BINARY}} fmt --diff ./... ./tools/...'
+      - '"{{.GOLANGCI_LINT_BINARY}}" fmt --diff ./... ./tools/...'
 
   vet:
     desc: Run go vet across root and tools
@@ -143,7 +143,7 @@ tasks:
         if [ ! -x "$GOVULNCHECK" ]; then
           go install golang.org/x/vuln/cmd/govulncheck@latest
         fi
-        GOWORK=off "$GOVULNCHECK" ./...
+        GOWORK=off "$GOVULNCHECK" -db "${GOVULNDB:-https://vuln.go.dev}" ./...
 
   data:preflight:
     desc: Verify CLDR, IANA identity, and Go transition-data pins
@@ -221,7 +221,7 @@ tasks:
         ./listformat ./relativetimeformat ./durationformat ./displaynames
 
   conformance:witness:
-    desc: Verify Node Intl witness fixtures against the active node binary
+    desc: Check and count fixture files for the active Node major version
     cmds:
       - node tools/check-conformance/witness.mjs
 

@@ -99,7 +99,7 @@ func LoadFixtures(root string) ([]Fixture, error) {
 	var fixtures []Fixture
 	seen := make(map[string]string)
 	base := conformanceFixturesPath(root)
-	validateDateTimeInputs := strings.HasSuffix(filepath.Clean(root), "datetimeformat")
+	validateDateTimeInputs := filepath.Base(filepath.Clean(root)) == "datetimeformat"
 	if _, err := os.Stat(base); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -217,7 +217,7 @@ func validateFixtureShape(path string, fixture Fixture) error {
 	if fixture.ExpectedResolved != nil && fixture.ExpectedResolved.Kind() != '{' {
 		return fmt.Errorf("%s: fixture %q expectedResolvedOptions must be an object: %w", path, fixture.ID, errInvalidFixtureShape)
 	}
-	if !fixtureHasNativeExpectation(fixture) {
+	if !fixtureHasExpectation(fixture) {
 		return fmt.Errorf("%s: fixture %q has no expectation or errorCode: %w", path, fixture.ID, errInvalidFixtureShape)
 	}
 	return nil
@@ -284,7 +284,7 @@ func fixtureSourceKindOf(source string) fixtureSourceKind {
 	}
 }
 
-func fixtureHasNativeExpectation(fixture Fixture) bool {
+func fixtureHasExpectation(fixture Fixture) bool {
 	return fixture.Expected != nil ||
 		fixture.ExpectedOK != nil ||
 		fixture.ExpectedLocales != nil ||
@@ -293,29 +293,6 @@ func fixtureHasNativeExpectation(fixture Fixture) bool {
 		fixture.ExpectedRangeParts != nil ||
 		len(fixture.ExpectedResolved) > 0 ||
 		fixture.ErrorCode != ""
-}
-
-type nativeWitnessStatus string
-
-const (
-	nativeWitnessValid         nativeWitnessStatus = ""
-	nativeWitnessUnknown       nativeWitnessStatus = "unknown"
-	nativeWitnessNotNode       nativeWitnessStatus = "not-node"
-	nativeWitnessNoExpectation nativeWitnessStatus = "no-expectation"
-)
-
-func classifyNativeWitness(fixturesByID map[string]Fixture, id string) (Fixture, nativeWitnessStatus) {
-	witness, ok := fixturesByID[id]
-	if !ok {
-		return Fixture{}, nativeWitnessUnknown
-	}
-	if fixtureSourceKindOf(witness.Source) != fixtureSourceNode {
-		return witness, nativeWitnessNotNode
-	}
-	if !fixtureHasNativeExpectation(witness) {
-		return witness, nativeWitnessNoExpectation
-	}
-	return witness, nativeWitnessValid
 }
 
 func validateErrorFixtureFile(path string, fixture Fixture, inErrorsFile bool) error {

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	intl "github.com/agentable/go-intl"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/localematcher"
@@ -38,19 +39,36 @@ type TextInfo struct {
 }
 
 // MarshalJSON emits ECMA-402 weekday numbers, Monday=1 through Sunday=7.
+// It rejects Go weekdays outside [time.Sunday] through [time.Saturday].
 func (w WeekInfo) MarshalJSON() ([]byte, error) {
 	buf := make([]byte, 0, 36)
 	buf = append(buf, `{"firstDay":`...)
-	buf = strconv.AppendInt(buf, int64(weekdayNumber(w.FirstDay)), 10)
+	buf, err := appendWeekday(buf, "firstDay", w.FirstDay)
+	if err != nil {
+		return nil, err
+	}
 	buf = append(buf, `,"weekend":[`...)
 	for i, day := range w.Weekend {
 		if i > 0 {
 			buf = append(buf, ',')
 		}
-		buf = strconv.AppendInt(buf, int64(weekdayNumber(day)), 10)
+		buf, err = appendWeekday(buf, "weekend", day)
+		if err != nil {
+			return nil, err
+		}
 	}
 	buf = append(buf, "]}"...)
 	return buf, nil
+}
+
+func appendWeekday(buf []byte, field string, day time.Weekday) ([]byte, error) {
+	if day < time.Sunday || day > time.Saturday {
+		return nil, intl.NewError(intl.InvalidValue, "locale", field, strconv.Itoa(int(day)), "", "a time.Weekday from 0 through 6", nil)
+	}
+	if day == time.Sunday {
+		day = 7
+	}
+	return strconv.AppendInt(buf, int64(day), 10), nil
 }
 
 // UnmarshalJSON restores Go weekdays from the Monday=1 through Sunday=7
@@ -213,11 +231,4 @@ func weekdaysBetween(start, end time.Weekday) []time.Weekday {
 		weekend = append(weekend, day)
 	}
 	return weekend
-}
-
-func weekdayNumber(day time.Weekday) int {
-	if day == time.Sunday {
-		return 7
-	}
-	return int(day)
 }

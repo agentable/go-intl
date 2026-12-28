@@ -60,7 +60,7 @@ func (m *Matcher) Match(requested locale.List) (matched locale.Locale, ok bool) 
 	if m.compiled == nil {
 		return locale.Locale{}, false
 	}
-	result := m.compiled.Match(ecma402.RequestedLocaleStrings(requested), "", m.algorithm)
+	result := ecma402.MatchLocales(m.compiled, requested, "", m.algorithm)
 	matched, ok = m.available[result.Locale]
 	return matched, ok
 }

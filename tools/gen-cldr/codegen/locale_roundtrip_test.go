@@ -27,7 +27,7 @@ func TestLocaleKernelRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractLikelySubtags: %v", err)
 	}
-	numbers := extract.ExtractNumbers(input.source.Numbers, input.profile)
+	numbers := extract.ExtractNumbers(input.source.Numbers, input.source.Available)
 	preferences := input.source.Preference
 
 	// Locale registry: index assignment and available tags.

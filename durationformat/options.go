@@ -221,6 +221,9 @@ func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle St
 		}
 	}
 	if err := ecma402.ValidateStringOption(durationFormatOwner, loc, spec.unit, string(style), true, durationUnitStyleValues(spec.styleSet)); err != nil {
+		if continuesDurationStyleChain(prevStyle) && (spec.clockContinuation || spec.fractional) {
+			return resolvedUnitConfig{}, invalidDurationContinuation(spec, style, loc)
+		}
 		return resolvedUnitConfig{}, err
 	}
 	if style == NumericUnitStyle && spec.fractional {
@@ -234,7 +237,7 @@ func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle St
 	if err := ecma402.ValidateStringOption(durationFormatOwner, loc, spec.unit+"Display", string(display), true, durationDisplayValues[:]); err != nil {
 		return resolvedUnitConfig{}, err
 	}
-	if err := validateDurationUnitStyle(spec.unit, style, display, prevStyle, loc); err != nil {
+	if err := validateDurationUnitStyle(spec, style, display, prevStyle, loc); err != nil {
 		return resolvedUnitConfig{}, err
 	}
 	if spec.clockContinuation && continuesClockStyleChain(prevStyle) {
@@ -243,23 +246,29 @@ func getDurationUnitOptions(spec durationUnitSpec, unit unitConfig, baseStyle St
 	return resolvedUnitConfig{style: style, display: display}, nil
 }
 
-func validateDurationUnitStyle(unit string, style UnitStyle, display Display, prevStyle UnitStyle, loc string) error {
+func validateDurationUnitStyle(spec durationUnitSpec, style UnitStyle, display Display, prevStyle UnitStyle, loc string) error {
 	if display == AlwaysDisplay && style == fractionalUnitStyle {
 		return invalidDurationUnitOption(
-			unit+"Display",
+			spec.unit+"Display",
 			string(display),
 			"auto display when formatting subsecond units as a fractional part",
 			loc,
 		)
 	}
-	if prevStyle == fractionalUnitStyle && style != fractionalUnitStyle {
-		return invalidDurationUnitOption(unit, string(style), "fractional style while continuing a subsecond fractional chain", loc)
+	if !continuesDurationStyleChain(prevStyle) || style == fractionalUnitStyle {
+		return nil
 	}
-	if continuesClockStyleChain(prevStyle) &&
-		style != fractionalUnitStyle && style != NumericUnitStyle && style != TwoDigitUnitStyle {
-		return invalidDurationUnitOption(unit, string(style), "numeric, 2-digit, or fractional style while continuing a digital time chain", loc)
+	if spec.fractional || prevStyle == fractionalUnitStyle || !continuesClockStyleChain(style) {
+		return invalidDurationContinuation(spec, style, loc)
 	}
 	return nil
+}
+
+func invalidDurationContinuation(spec durationUnitSpec, style UnitStyle, loc string) error {
+	if spec.fractional {
+		return invalidDurationUnitOption(spec.unit, string(style), "numeric style with auto display for subsecond units", loc)
+	}
+	return invalidDurationUnitOption(spec.unit, string(style), "numeric or 2-digit style for clock units", loc)
 }
 
 func continuesDurationStyleChain(style UnitStyle) bool {

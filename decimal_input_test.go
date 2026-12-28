@@ -126,6 +126,75 @@ func TestDecimalNormalizeStringExtremes(t *testing.T) {
 	}
 }
 
+func decimalRoundTrips(t *testing.T, v decimal.Value) []decimal.Value {
+	t.Helper()
+	text, err := v.MarshalText()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored decimal.Value
+	if err := restored.UnmarshalText(text); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded decimal.Value
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	return []decimal.Value{v, restored, decoded}
+}
+
+func TestDecimalParseMidpoints(t *testing.T) {
+	t.Parallel()
+	nf, err := numberformat.New("en", numberformat.Options{
+		Notation: numberformat.ScientificNotation, MaximumSignificantDigits: 6,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(input, canonical, formatted string) {
+		t.Helper()
+		v, err := decimal.Parse(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range decimalRoundTrips(t, v) {
+			if got := value.String(); got != canonical {
+				t.Errorf("Parse(%q).String() = %q, want %q", input, got, canonical)
+			}
+			if got := nf.Format(value); got != formatted {
+				t.Errorf("Format(%q) = %q, want %q", input, got, formatted)
+			}
+		}
+	}
+
+	// 2^-1075 = 5^1075 × 10^-1075. Keep the last digit on either side of the tie.
+	lo := new(big.Int).Exp(big.NewInt(5), big.NewInt(1075), nil)
+	hi := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 1024), new(big.Int).Lsh(big.NewInt(1), 970))
+	for _, delta := range []int64{-1, 0, 1} {
+		digits := new(big.Int).Add(lo, big.NewInt(delta)).String()
+		text, formatted := "0", "0E0"
+		if delta > 0 {
+			text, formatted = digits[:1]+"."+digits[1:]+"e-324", "2.47033E-324"
+		}
+		for _, sign := range []string{"", "-"} {
+			check(sign+digits+"e-1075", sign+text, sign+formatted)
+		}
+
+		n := new(big.Int).Add(hi, big.NewInt(delta))
+		text, formatted = "Infinity", "∞"
+		if delta < 0 {
+			text, formatted = decimal.BigInt(n).String(), "1.79769E308"
+		}
+		for base, prefix := range map[int]string{2: "0b", 8: "0o", 16: "0x"} {
+			check(prefix+n.Text(base), text, formatted)
+		}
+	}
+}
+
 func TestDecimalIntegerRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -141,6 +210,18 @@ func TestDecimalIntegerRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const n = 1 << 57
+	const digits = "144115188075855872"
+	parsed, err := decimal.Parse(digits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := standard.FormatFloat(n), standard.Format(decimal.Float(n)); got != want {
+		t.Errorf("FormatFloat(1<<57) = %q, want %q", got, want)
+	}
+	if got, want := rules.SelectFloat(n), rules.Select(decimal.Float(n)); got != want {
+		t.Errorf("SelectFloat(1<<57) = %v, want %v", got, want)
+	}
 	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(400), nil)
 	next := new(big.Int).Add(power, big.NewInt(1))
 	for _, tc := range []struct {
@@ -154,27 +235,18 @@ func TestDecimalIntegerRoundTrip(t *testing.T) {
 		{decimal.Int(math.MinInt64), "-9223372036854775808", "-9.223E18", pluralrules.Many},
 		{decimal.Int(math.MaxInt64), "9223372036854775807", "9.223E18", pluralrules.Many},
 		{decimal.Uint(math.MaxUint64), "18446744073709551615", "1.845E19", pluralrules.Many},
+		{decimal.Int(n), digits, "1.441E17", pluralrules.Few},
+		{decimal.Uint(n), digits, "1.441E17", pluralrules.Few},
+		{decimal.BigInt(big.NewInt(n)), digits, "1.441E17", pluralrules.Few},
+		{parsed, digits, "1.441E17", pluralrules.Few},
+		{decimal.Float(n), "144115188075855870", "1.441E17", pluralrules.Many},
 		{decimal.BigInt(power), power.String(), "1E400", pluralrules.Many},
 		{decimal.BigInt(next), next.String(), "1E400", pluralrules.One},
 	} {
-		v := tc.value
-		text, err := v.MarshalText()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var restored decimal.Value
-		if err := restored.UnmarshalText(text); err != nil {
-			t.Fatal(err)
-		}
-		data, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var decoded decimal.Value
-		if err := json.Unmarshal(data, &decoded); err != nil {
-			t.Fatal(err)
-		}
-		for _, value := range []decimal.Value{v, restored, decoded} {
+		for _, value := range decimalRoundTrips(t, tc.value) {
+			if got := value.String(); got != tc.text {
+				t.Errorf("String() = %q, want %q", got, tc.text)
+			}
 			if got, err := rules.SelectRange(value, value); err != nil || got != tc.want {
 				t.Errorf("SelectRange(%v, %v) = %v, %v, want %v", value, value, got, err, tc.want)
 			}

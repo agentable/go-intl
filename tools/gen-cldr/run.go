@@ -11,13 +11,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/agentable/go-intl/tools/internal/datapin"
-
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 	"github.com/agentable/go-intl/tools/gen-cldr/codegen"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 	"github.com/agentable/go-intl/tools/gen-cldr/pluralgen"
 	"github.com/agentable/go-intl/tools/gen-cldr/tzdb"
+	"github.com/agentable/go-intl/tools/internal/datapin"
 	"github.com/agentable/go-intl/tools/internal/localeprofile"
 )
 
@@ -129,6 +128,7 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		Preferences:         source.Preference,
 		Metazones:           metazones,
 		TimeZoneDisplayKeys: displayKeys,
+		TimeZoneRegions:     registry.Regions,
 		Units:               units,
 		ListPatterns:        listPatterns,
 		RelativeTime:        relativeTime,
@@ -136,6 +136,22 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	}
 	if err := validateProfileRoutes(source.Root, profile.Locales, input); err != nil {
 		return err
+	}
+	if err := cldr.ValidateRelativeTimeFields(input.RelativeTime); err != nil {
+		return err
+	}
+	if cfg.PluralOut != "" {
+		supplemental := filepath.Join(source.Root, "cldr-core", "supplemental")
+		if cfg.PluralsFile == "" {
+			cfg.PluralsFile = filepath.Join(supplemental, "plurals.json")
+		}
+		// NumberFormat requests rules by the exact data locale, which may be
+		// a loaded parent outside the configured profile.
+		ruleLocales := slices.AppendSeq(slices.Clone(profile.Locales), maps.Keys(input.Numbers))
+		slices.Sort(ruleLocales)
+		if err := pluralgen.Render(cfg.PluralsFile, filepath.Join(supplemental, "pluralRanges.json"), cfg.PluralOut, slices.Compact(ruleLocales)); err != nil {
+			return fmt.Errorf("render plural rules for profile and number locales in %s: %w", source.Root, err)
+		}
 	}
 	if err := codegen.RenderRuntime(cfg.OutDir, input); err != nil {
 		return fmt.Errorf("render runtime data: %w", err)
@@ -155,21 +171,6 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 			return fmt.Errorf("render time-zone registry: %w", err)
 		}
 	}
-	if cfg.PluralOut != "" {
-		pluralsPath := cfg.PluralsFile
-		if pluralsPath == "" {
-			pluralsPath = filepath.Join(source.Root, "cldr-core", "supplemental", "plurals.json")
-		}
-		rangesPath := filepath.Join(source.Root, "cldr-core", "supplemental", "pluralRanges.json")
-		if err := pluralgen.Run([]string{
-			"-plurals", pluralsPath,
-			"-ranges", rangesPath,
-			"-out", cfg.PluralOut,
-			"-profile", cfg.ProfileFile,
-		}); err != nil {
-			return fmt.Errorf("render plural rules: %w", err)
-		}
-	}
 	return nil
 }
 
@@ -183,7 +184,6 @@ func validateProfileRoutes(root string, locales []string, input codegen.RuntimeI
 			{"currency", hasLocalePayload(input.Currencies.Currencies, locale)},
 			{"date", hasLocalePayload(input.Dates, locale)},
 			{"timezone", hasLocalePayload(input.Metazones.Formats, locale)},
-			{"unit", hasLocalePayload(input.Units, locale)},
 			{"list", hasLocalePayload(input.ListPatterns, locale)},
 			{"relativetime", hasLocalePayload(input.RelativeTime, locale)},
 			{"displaynames", hasLocalePayload(input.DisplayNames, locale)},
@@ -191,6 +191,12 @@ func validateProfileRoutes(root string, locales []string, input codegen.RuntimeI
 			if !domain.found {
 				return fmt.Errorf("locale profile %q: %s has no loaded lookup payload in %s", locale, domain.name, root)
 			}
+		}
+	}
+	// Unit lookup uses the exact data locale chosen by NumberFormat.
+	for _, tag := range slices.Sorted(maps.Keys(input.Numbers)) {
+		if len(input.Units[tag]) == 0 {
+			return fmt.Errorf("number locale %q has no unit data in %s", tag, root)
 		}
 	}
 	return nil

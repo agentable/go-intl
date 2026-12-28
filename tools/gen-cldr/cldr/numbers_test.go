@@ -646,6 +646,7 @@ func TestLoadNumbersRejectsInvalidCurrencyNamePlacementPattern(t *testing.T) {
 		{name: "missing number placeholder", pattern: "{1}", field: true},
 		{name: "missing currency placeholder", pattern: "{0}", field: true},
 		{name: "duplicate placeholder", pattern: "{0} {1} {1}", field: true},
+		{name: "extra placeholder", pattern: "{0} {1} {2}", field: true},
 		{name: "missing default row"},
 	}
 	for _, tc := range tests {
@@ -1311,6 +1312,9 @@ func TestLoadNumbersRejectsInvalidCurrencyCompactPattern(t *testing.T) {
 		{"10000-count-other", "¤00K'"},
 		{"10000-count-other-alt-alphaNextToNumber", "¤\u00a000K'"},
 		{"10000-count-other-alt-unknown", "¤00K"},
+		{"1000-count-other", "¤0K;"},
+		{"1000-count-other", "¤0K;-0K"},
+		{"1000-count-other-alt-alphaNextToNumber", "¤0K;¤-0K;¤0K"},
 	} {
 		t.Run(tc.key, func(t *testing.T) {
 			t.Parallel()

@@ -124,3 +124,37 @@ func TestVariantListOrderAndDuplicates(t *testing.T) {
 		t.Fatal("accepted a case-insensitive duplicate variant")
 	}
 }
+
+func TestLanguageDisplayLocaleInheritance(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		tag, code   string
+		fallback    displaynames.Fallback
+		long, short string
+	}{
+		{"zh-TW", "en-US", displaynames.CodeFallback, "英文（美國）", "英文（美國）"},
+		{"zh-Hant", "en-US-oxendict", displaynames.CodeFallback, "英文（美國，牛津英文字典拼音）", "英文（美國，牛津英文字典拼音）"},
+		{"zh-Hant", "skr", displaynames.CodeFallback, "skr", "skr"},
+		{"zh-Hant", "skr", displaynames.NoneFallback, "", ""},
+		{"zh-Hant-HK", "en-Kawi", displaynames.CodeFallback, "英文（Kawi）", "英文（Kawi）"},
+		{"zh-Hant-HK", "en-Kawi", displaynames.NoneFallback, "", ""},
+		{"zh-Hant", "en-basiceng", displaynames.NoneFallback, "", ""},
+		{"zh-Hans", "en-US", displaynames.CodeFallback, "美国英语", "美式英语"},
+		{"zh-Hant-HK", "en-US", displaynames.CodeFallback, "美國英文", "美式英文"},
+	} {
+		for _, style := range []displaynames.Style{displaynames.LongStyle, displaynames.ShortStyle, displaynames.NarrowStyle} {
+			names, err := displaynames.New(tc.tag, displaynames.Language, displaynames.Options{Style: style, Fallback: tc.fallback})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tc.long
+			if style != displaynames.LongStyle {
+				want = tc.short
+			}
+			if got, ok, err := names.Of(tc.code); err != nil || ok != (want != "") || got != want {
+				t.Errorf("%s/%s Of(%q) = %q, %v, %v, want %q, %v, nil", tc.tag, style, tc.code, got, ok, err, want, want != "")
+			}
+		}
+	}
+}

@@ -255,11 +255,14 @@ func TestLocaleNewAppliesAndValidatesOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := New("en", tc.opts)
+			_, err := New("iw-il-u-nu-arab", tc.opts)
 			if !errors.Is(err, intl.ErrInvalidOption) {
 				t.Fatalf("New(%s) error = %v, want intl.ErrInvalidOption", tc.name, err)
 			}
 			detail := assertStructuredLocaleError(t, err, intl.InvalidOption)
+			if detail.Locale != "he-IL-u-nu-arab" {
+				t.Errorf("New(%s) error locale = %q, want he-IL-u-nu-arab", tc.name, detail.Locale)
+			}
 			if detail.Name != tc.wantName || detail.Value != tc.wantValue || detail.Expected != tc.wantExpected {
 				t.Fatalf("New(%s) error detail = %+v, want name=%q value=%q expected=%q", tc.name, detail, tc.wantName, tc.wantValue, tc.wantExpected)
 			}
@@ -270,7 +273,11 @@ func TestLocaleNewAppliesAndValidatesOptions(t *testing.T) {
 func TestLocaleNewInvalidExtensionOptionPreservesNormalizerCause(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("en", Options{Calendar: "bad!"})
+	_, err := New("iw-il-u-nu-arab", Options{Language: "en", Calendar: "bad!", HourCycle: "!"})
+	detail := assertStructuredLocaleError(t, err, intl.InvalidOption)
+	if detail.Name != "calendar" || detail.Locale != "he-IL-u-nu-arab" {
+		t.Errorf("first invalid option = %q for %q, want calendar for he-IL-u-nu-arab", detail.Name, detail.Locale)
+	}
 	if !errors.Is(err, intl.ErrInvalidOption) {
 		t.Fatalf("New() error = %v, want intl.ErrInvalidOption", err)
 	}
@@ -346,6 +353,7 @@ func TestParseInvalidLocale(t *testing.T) {
 				{"Parse", func(s string) error { _, err := Parse(s); return err }},
 				{"ParseList", func(s string) error { _, err := ParseList("en", s); return err }},
 				{"New", func(s string) error { _, err := New(s, Options{}); return err }},
+				{"New with invalid script", func(s string) error { _, err := New(s, Options{Script: "!"}); return err }},
 			} {
 				t.Run(entry.name, func(t *testing.T) {
 					t.Parallel()
@@ -354,6 +362,9 @@ func TestParseInvalidLocale(t *testing.T) {
 						t.Fatalf("%s(%q) err = %v, want ErrInvalidValue", entry.name, in, err)
 					}
 					detail := assertStructuredLocaleError(t, err, intl.InvalidValue)
+					if detail.Locale != "" {
+						t.Errorf("invalid tag %q has error locale %q", in, detail.Locale)
+					}
 					if detail.Name != "languageTag" || detail.Value != in || detail.Expected != localeLanguageTagExpected {
 						t.Fatalf("%s(%q) error detail = %+v, want languageTag/%q expected %q", entry.name, in, detail, in, localeLanguageTagExpected)
 					}

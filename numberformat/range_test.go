@@ -455,6 +455,48 @@ func TestNumberFormatFormatRangeToPartsCollapsesCurrency(t *testing.T) {
 	}
 }
 
+func TestRangeUnitPatternOmitsNumber(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		tag, unit       string
+		width           UnitDisplay
+		start           int64
+		separator, want string
+	}{
+		{"ne", "mile", LongUnitDisplay, 0, "–", "० माइल–माइल"},
+		{"ne", "mile", LongUnitDisplay, 2, "–", "२ माइल–माइल"},
+		{"ne", "mile", LongUnitDisplay, -2, " – ", "-२ माइल – माइल"},
+		{"da", "mile-per-gallon", LongUnitDisplay, 2, "-", "2 mil pr. gallon-mil pr. gallon"},
+		{"mn", "mile-per-gallon", ShortUnitDisplay, 2, "–", "2 ми/гал–миль/гал"},
+	} {
+		f, err := New(tc.tag, Options{Style: UnitStyle, Unit: tc.unit, UnitDisplay: tc.width})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start, end := pubdecimal.Int(tc.start), pubdecimal.Int(1)
+		if got := mustFormatRange(t, f, start, end); got != tc.want {
+			t.Errorf("%s FormatRange(%d, 1) = %q, want %q", tc.tag, tc.start, got, tc.want)
+		}
+		if got, err := f.AppendFormatRange([]byte("!"), start, end); err != nil || string(got) != "!"+tc.want {
+			t.Errorf("%s AppendFormatRange(%d, 1) = %q, %v", tc.tag, tc.start, got, err)
+		}
+		first, last := f.FormatToParts(start), f.FormatToParts(end)
+		want := make([]RangePart, 0, len(first)+1+len(last))
+		for _, part := range first {
+			want = append(want, RangePart{Type: part.Type, Value: part.Value, Source: intl.StartRange})
+		}
+		want = append(want, RangePart{Type: PartLiteral, Value: tc.separator, Source: intl.Shared})
+		for _, part := range last {
+			want = append(want, RangePart{Type: part.Type, Value: part.Value, Source: intl.EndRange})
+		}
+		parts := mustFormatRangeToParts(t, f, start, end)
+		if !reflect.DeepEqual(parts, want) || rangePartsText(parts) != tc.want {
+			t.Errorf("%s FormatRangeToParts(%d, 1) = %#v, want %#v", tc.tag, tc.start, parts, want)
+		}
+	}
+}
+
 func TestNumberFormatRangeUsesPluralRangeCategory(t *testing.T) {
 	t.Parallel()
 
@@ -547,6 +589,18 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			locale:  "en",
 			options: Options{Style: PercentStyle},
 			start:   pubdecimal.Float(-0.01), end: pubdecimal.Float(0.02), want: "-1% – 2%",
+		},
+		{
+			name:    "range pattern restores the singular number",
+			locale:  "ne",
+			options: Options{Style: UnitStyle, Unit: "mile", UnitDisplay: LongUnitDisplay},
+			start:   pubdecimal.Int(1), end: pubdecimal.Int(2), want: "१–२ माइल",
+		},
+		{
+			name:    "equal singular units stay approximate",
+			locale:  "ne",
+			options: Options{Style: UnitStyle, Unit: "mile", UnitDisplay: LongUnitDisplay},
+			start:   pubdecimal.Int(1), end: pubdecimal.Int(1), want: "~माइल",
 		},
 		{
 			name:   "unit suffix collapses",

@@ -1,6 +1,6 @@
 # Exact values and rounding
 
-A NumberFormat or PluralRules value represents a mathematical input that survives until rounding. Signed and unsigned integers and arbitrary precision integers keep their magnitude. A nil big integer represents zero. Float input represents its supplied binary value, including signed zero, NaN and infinities. An exact string is parsed directly. Accept whitespace-only as zero and unsigned radix integer syntax. Invalid tokens report an invalid value with the decimal diagnostic. Preserve the sign when an extreme finite input underflows to zero and handle overflow according to Intl numeric-string semantics.
+A NumberFormat or PluralRules value represents a mathematical input that survives until rounding. Signed and unsigned integers and arbitrary precision integers keep their magnitude. A nil big integer represents zero. An exact string is parsed directly. Accept whitespace-only as zero and unsigned radix integer syntax. Invalid tokens report an invalid value with the decimal diagnostic. Preserve the sign when an extreme finite input underflows to zero and handle overflow according to Intl numeric-string semantics.
 
 Keep decimal arithmetic and its internal representation private. Shared operations own comparisons, scaling by a power of ten, magnitude, visible fractional digits and exact adjacent rounding candidates. Determine logarithmic magnitude using decimal coefficients and exponents. Float logarithms can cross a power-of-ten boundary during conversion.
 
@@ -10,6 +10,14 @@ A `decimal.Value` represents the number independently of how it was created.
 Formatting and plural selection, including ranges, must agree before and
 after a text or JSON round trip. Callers that need the original signed or
 unsigned integer retain it separately.
+
+`decimal.Float`, `FormatFloat` and `SelectFloat` use the shortest decimal
+representation that rounds back to the supplied `float64`. Preserve signed
+zero, NaN and infinities. Even an exactly representable integer can have
+a shorter decimal representation. For example, `decimal.Float(1 << 57)`
+yields `144115188075855870` and the Russian cardinal category `many`.
+The exact integer `144115188075855872` selects `few`. Use `decimal.Int`,
+`decimal.Uint` or `decimal.BigInt` to preserve each integer digit.
 
 `decimal.Parse` applies the Intl string range even to a sequence of decimal
 digits. A magnitude at or above 2¹⁰²⁴ − 2⁹⁷⁰ becomes infinity with the input

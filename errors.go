@@ -128,14 +128,9 @@ func (e *Error) Unwrap() error {
 	return e.Err
 }
 
+// Is matches this error's category. Use [errors.Is] to include wrapped causes.
 func (e *Error) Is(target error) bool {
-	if target == errors.ErrUnsupported {
-		return e.Kind == UnsupportedOption
-	}
-	if other, ok := target.(kindError); ok {
-		return e.Kind == other.kind || errors.Is(e.Err, other)
-	}
-	return false
+	return kindError{kind: e.Kind}.Is(target)
 }
 
 func (e *Error) expectedText() string {

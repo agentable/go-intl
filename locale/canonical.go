@@ -6,18 +6,19 @@ import (
 )
 
 func (l Locale) Maximize() Locale {
-	lang, script, region := localeid.Parts(l.tag)
-	if maxLang, maxScript, maxRegion, ok := cldrlocale.MaximizeSubtags(lang, script, region); ok {
-		l.tag = localeid.ReplaceLanguageSubtags(l.tag, maxLang, maxScript, maxRegion)
+	lang, script, region, ok := cldrlocale.MaximizeSubtags(localeid.Parts(l.tag))
+	if !ok {
+		return l
 	}
-	l.freeze()
-	return l
+	return l.withSubtags(lang, script, region)
 }
 
 // Minimize prefers a region over a script when both preserve the maximal LSR.
 func (l Locale) Minimize() Locale {
-	maximal := l.Maximize()
-	lang, script, region := localeid.Parts(maximal.tag)
+	lang, script, region, ok := cldrlocale.MaximizeSubtags(localeid.Parts(l.tag))
+	if !ok {
+		return l
+	}
 	for _, candidate := range [][3]string{
 		{lang, "", ""},
 		{lang, "", region},
@@ -27,9 +28,18 @@ func (l Locale) Minimize() Locale {
 		if !ok || trialLang != lang || trialScript != script || trialRegion != region {
 			continue
 		}
-		l.tag = localeid.ReplaceLanguageSubtags(l.tag, candidate[0], candidate[1], candidate[2])
-		l.freeze()
+		return l.withSubtags(candidate[0], candidate[1], candidate[2])
+	}
+	return l.withSubtags(lang, script, region)
+}
+
+// Inferring a language can activate a variant alias such as zh-guoyu.
+func (l Locale) withSubtags(lang, script, region string) Locale {
+	tag, err := localeid.ReplaceLanguageID(l.tag, lang, script, region, l.Variants(), cldrlocale.MaximizeSubtags)
+	if err != nil {
 		return l
 	}
-	return maximal
+	l.tag = tag
+	l.freeze()
+	return l
 }

@@ -29,7 +29,9 @@ func Uint(v uint64) Value {
 	return Value(internaldecimal.Unsigned(v))
 }
 
-// Float returns a Value for a float64 (preserving -0, NaN, and ±Infinity).
+// Float uses the shortest decimal representation that rounds back to v.
+// It preserves -0, NaN, and ±Infinity. To keep every digit of a large
+// integer for formatting and plural selection, use [Int], [Uint], or [BigInt].
 func Float(v float64) Value {
 	return Value(internaldecimal.FromFloat64(v).Input())
 }

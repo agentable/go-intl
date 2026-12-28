@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,11 +97,46 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 		LocalePattern:   "{0} ({1})",
 		LocaleSeparator: "{0}, {1}",
 	}
+	us := en
+	us.Parent = "en"
 	want := map[string]DisplayNames{
 		"en":    en,
-		"en-US": en,
+		"en-US": us,
 	}
 	assertDisplayNamesByLocale(t, "loadDisplayNames()", got, want)
+}
+
+func TestLoadDisplayNamesUsesOrdinaryParents(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	mustWriteDisplayNamesFixture(t, root, "zh")
+	mustWriteMinimalLanguages(t, root, "es")
+	mustWriteMinimalLanguages(t, root, "es-419")
+	got, err := loadDisplayNames(root, []string{"es-MX", "es", "es-419", "zh", "zh-Hant", "zh-Hant-HK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mx := got["es-MX"]; mx.Parent != "es-419" || mx.Languages.Long["es-419"] != "es-419" {
+		t.Errorf("es-MX = %+v, want names from es-419", mx)
+	}
+	for _, tag := range []string{"zh-Hant", "zh-Hant-HK"} {
+		if _, ok := got[tag]; ok {
+			t.Errorf("%s inherited names across the root boundary", tag)
+		}
+	}
+}
+
+func TestLoadDisplayNamesRejectsParentCycle(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	// Implicit truncation from en-US back to en closes the cycle.
+	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "parentLocales.json"),
+		`{"supplemental":{"parentLocales":{"parentLocale":{"en":"en-US"}}}}`)
+	if _, err := loadDisplayNames(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Errorf("loadDisplayNames() error = %v, want parent cycle", err)
+	}
 }
 
 func TestLoadDisplayNamesRejectsInvalidLanguagesJSON(t *testing.T) {
@@ -557,6 +593,9 @@ func mustWriteMinimalLanguages(t *testing.T, root, locale string) {
 func mustWriteDisplayNamesFixture(t *testing.T, root, locale string) {
 	t.Helper()
 
+	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "parentLocales.json"),
+		`{"supplemental":{"parentLocales":{"parentLocale":{"zh-Hant":"und","es-MX":"es-419"}}}}`)
+
 	mustWriteFile(t, filepath.Join(root, "cldr-localenames-full", "main", locale, "languages.json"), `{
 		"main": {
 			"`+locale+`": {
@@ -651,7 +690,8 @@ func assertDisplayNamesByLocale(t *testing.T, name string, got, want map[string]
 }
 
 func displayNamesEqual(got, want DisplayNames) bool {
-	return styledNamesEqual(got.Languages, want.Languages) &&
+	return got.Parent == want.Parent &&
+		styledNamesEqual(got.Languages, want.Languages) &&
 		styledNamesEqual(got.Territories, want.Territories) &&
 		styledNamesEqual(got.Scripts, want.Scripts) &&
 		styledNamesEqual(got.Calendars, want.Calendars) &&

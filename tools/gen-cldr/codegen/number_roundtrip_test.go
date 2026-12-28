@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/agentable/go-intl/internal/cldr/number"
+	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 )
 
@@ -23,7 +24,7 @@ func TestNumberRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	input := loadRoundTripSource(t)
-	data := extract.ExtractNumbers(input.source.Numbers, input.profile)
+	data := extract.ExtractNumbers(input.source.Numbers, input.source.Available)
 
 	for localeTag, numbers := range data {
 		loc := resolveNumberLocale(t, localeTag)
@@ -84,6 +85,7 @@ func TestNumberRoundTrip(t *testing.T) {
 		for ns, displays := range numbers.CompactPatterns {
 			for display, exps := range displays {
 				for exp, plurals := range exps {
+					checkCompactMagnitude(t, localeTag, ns, display, exp)
 					for plural, want := range plurals {
 						if got := loc.CompactPattern(ns, display, exp, plural); got != want {
 							t.Errorf("CompactPattern(%q, %q, %q, %d, %q) = %q, want %q", localeTag, ns, display, exp, plural, got, want)
@@ -95,6 +97,7 @@ func TestNumberRoundTrip(t *testing.T) {
 		for ns, displays := range numbers.CurrencyCompactPatterns {
 			for display, exps := range displays {
 				for exp, plurals := range exps {
+					checkCompactMagnitude(t, localeTag, ns, display, exp)
 					for count, want := range plurals {
 						plural, alpha := strings.CutSuffix(count, "-alt-alphaNextToNumber")
 						if got := loc.CurrencyCompactPattern(ns, display, exp, plural, alpha); got != want {
@@ -111,6 +114,13 @@ func TestNumberRoundTrip(t *testing.T) {
 	wantTags := sortedLocaleKeys(data)
 	gotTags := number.SupportedLocales()
 	assertStringSliceEqual(t, "SupportedLocales", gotTags, wantTags)
+}
+
+func checkCompactMagnitude(t *testing.T, tag, ns, display string, magnitude int) {
+	t.Helper()
+	if magnitude < ecma402nf.MinCompactMagnitude || magnitude > ecma402nf.MaxCompactMagnitude {
+		t.Errorf("%s %s %s compact magnitude %d outside runtime bounds [%d, %d]", tag, ns, display, magnitude, ecma402nf.MinCompactMagnitude, ecma402nf.MaxCompactMagnitude)
+	}
 }
 
 func TestCurrencySpacingProduction(t *testing.T) {

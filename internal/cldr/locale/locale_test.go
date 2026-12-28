@@ -181,6 +181,19 @@ func TestTextDirection(t *testing.T) {
 	}
 }
 
+func TestMaximizeUsesUndFallbackOnlyForMatching(t *testing.T) {
+	t.Parallel()
+
+	if _, _, _, ok := MaximizeSubtags("qaa", "Arab", ""); ok {
+		t.Error("MaximizeSubtags found a likely region for qaa-Arab")
+	}
+	for tag, want := range map[string]string{"qaa": "qaa-Latn-US", "qaa-Arab": "qaa-Arab-EG", "qaa-TW": "qaa-Hant-TW"} {
+		if got := Maximize(tag); got != want {
+			t.Errorf("Maximize(%q) = %q, want %q", tag, got, want)
+		}
+	}
+}
+
 func TestMaximizeSubtagsUsesLikelySubtagFallbackOrder(t *testing.T) {
 	t.Parallel()
 

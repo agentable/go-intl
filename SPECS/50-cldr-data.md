@@ -7,9 +7,15 @@ Formatting runs offline from a reproducible data profile. Each service advertise
 
 Import locale patterns, number symbols, names, likely subtags, matching rules, aliases and calendar preferences from mutually compatible, pinned CLDR inputs. Record identifiers and input digests in the generator's manifest. IANA supplies the zone/link graph and country assignments. Use CLDR aliases and IANA country rules to derive primary identifiers. Key-specific BCP 47 aliases have one owner. Do not infer them from formatter payloads or apply aliases belonging to another key.
 
+The manifest hashes each npm package's `package.json` metadata. Individual locale files and separate plural input overrides are outside this digest scope. The standard build verifies npm archives against the lockfile with `npm ci`, and `task data:verify` compares regenerated artifacts byte for byte. The manifest also hashes the version file, locale profile, root number inputs, time zone lock and IANA archive.
+
 Normalize and validate before publishing generated artifacts. Reject malformed templates, invalid references, cycles, duplicate canonical identities and ambiguous primary targets. Preserve meaningful absence and distinguish CLDR inheritance, an explicit value, a fallback policy and synthesized data. Compile plural functions and sparse range rules from the matching data profile. Preserve Unicode, FormatJS and Test262 licensing at their respective distribution boundaries.
 
-The generator and the [list formatter](41-listformat.md) share the same placeholder checks. The generator rejects language matching profiles with more than 64 match variables because each region uses a 64-bit mask.
+The manifest lists canonical language IDs from the configured profile. Identical entries are deduplicated. Reject malformed IDs and distinct spellings of the same canonical ID. Generate plural rules for every configured ID and every locale in the number table, including loaded parents. Keep more specific regional rules when present.
+
+Require unit data for each number data locale because NumberFormat looks up units by that exact tag. For each supplied simple unit and width, require an `other` form. Unit forms allow zero or one `{0}` because some forms express the quantity in words. An optional `perUnitPattern` requires exactly one `{0}`. Generic compound units, currency name patterns and [list patterns](41-listformat.md) require exactly one `{0}` and one `{1}` in either order. Reject extra placeholders or unmatched braces.
+
+The generator rejects language matching profiles with more than 64 match variables because each region uses a 64-bit mask.
 
 <a id="cldr-data-package-convention"></a>
 ## Generated data layout

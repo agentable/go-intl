@@ -1,0 +1,26 @@
+[
+  {
+    "id": "relativetimeformat-node-v26-15-0-day-near-one",
+    "source": "node:v26.15.0:relativetimeformat:day-boundaries",
+    "locale": "en-US",
+    "options": {"numeric": "auto"},
+    "input": {"value": 1.001, "unit": "day"},
+    "expected": "tomorrow",
+    "expectedParts": [
+      {"type": "literal", "value": "tomorrow"}
+    ]
+  },
+  {
+    "id": "relativetimeformat-node-v26-15-0-day-half-expand",
+    "source": "node:v26.15.0:relativetimeformat:day-boundaries",
+    "locale": "en-US",
+    "options": {"numeric": "always"},
+    "input": {"value": 1.0005, "unit": "day"},
+    "expected": "in 1 day",
+    "expectedParts": [
+      {"type": "literal", "value": "in "},
+      {"type": "integer", "value": "1", "unit": "day"},
+      {"type": "literal", "value": " day"}
+    ]
+  }
+]

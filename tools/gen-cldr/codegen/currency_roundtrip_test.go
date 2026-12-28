@@ -25,7 +25,7 @@ func TestCurrencyRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	input := loadRoundTripSource(t)
-	data := extract.ExtractCurrencies(input.source.CurrencyFractions, input.source.Currencies, input.profile)
+	data := extract.ExtractCurrencies(input.source.CurrencyFractions, input.source.Currencies, input.source.Available)
 
 	// Fraction table: every code, including the DEFAULT entry the accessor falls
 	// back to, must read back exactly. Digits maps a missing code onto DEFAULT,

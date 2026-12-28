@@ -62,41 +62,16 @@ func appendNumberRangeText(dst []byte, start, end decimal.Decimal, formatState *
 	}
 
 	var startBuf, endBuf [16]Part
-	startNumberParts, startOperand := formatDecimalOperandToPartsAppend(startBuf[:0], start, formatState)
-	endNumberParts, endOperand := formatDecimalOperandToPartsAppend(endBuf[:0], end, formatState)
-	startParts := applyStylePattern(startNumberParts, startOperand, formatState)
-	endParts := applyStylePattern(endNumberParts, endOperand, formatState)
-	if partValuesEqual(startParts, endParts) {
+	parts := formatRangeEndpoints(startBuf[:0], endBuf[:0], start, end, formatState)
+	if parts.approximate {
 		dst = append(dst, formatState.symbols.ApproxSign...)
-		for _, p := range startParts {
-			dst = append(dst, p.Value...)
-		}
-		return dst, nil
+		return appendPartsText(dst, parts.start), nil
 	}
-	if styleUsesPluralCategory(formatState.resolved) {
-		category := plural.ResolveRange(
-			formatState.dataLocale,
-			stylePluralCategory(startOperand, formatState.cardinalRule),
-			stylePluralCategory(endOperand, formatState.cardinalRule),
-		)
-		startParts = applyStylePatternForPlural(startNumberParts, category, formatState)
-		endParts = applyStylePatternForPlural(endNumberParts, category, formatState)
-	}
-	prefix, startParts, endParts, suffix := collapseRangeEndpointParts(startParts, endParts)
-	for _, p := range prefix {
-		dst = append(dst, p.Value...)
-	}
-	for _, p := range startParts {
-		dst = append(dst, p.Value...)
-	}
-	dst = appendRangeSeparator(dst, startParts, formatState.symbols.RangeSign)
-	for _, p := range endParts {
-		dst = append(dst, p.Value...)
-	}
-	for _, p := range suffix {
-		dst = append(dst, p.Value...)
-	}
-	return dst, nil
+	dst = appendPartsText(dst, parts.prefix)
+	dst = appendPartsText(dst, parts.start)
+	dst = appendRangeSeparator(dst, parts.start, formatState.symbols.RangeSign)
+	dst = appendPartsText(dst, parts.end)
+	return appendPartsText(dst, parts.suffix), nil
 }
 
 func appendUnsignedStandardDecimal(dst []byte, d decimal.Decimal, state *decimalFormatState) ([]byte, bool) {
@@ -143,39 +118,58 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 		return nil, err
 	}
 	var startBuf, endBuf [16]Part
-	startNumberParts, startOperand := formatDecimalOperandToPartsAppend(startBuf[:0], start, formatState)
-	endNumberParts, endOperand := formatDecimalOperandToPartsAppend(endBuf[:0], end, formatState)
-	startParts := applyStylePattern(startNumberParts, startOperand, formatState)
-	endParts := applyStylePattern(endNumberParts, endOperand, formatState)
-	if partValuesEqual(startParts, endParts) {
-		out := make([]RangePart, len(startParts)+1)
+	parts := formatRangeEndpoints(startBuf[:0], endBuf[:0], start, end, formatState)
+	if parts.approximate {
+		out := make([]RangePart, len(parts.start)+1)
 		out[0] = RangePart{Type: PartApproximatelySign, Value: formatState.symbols.ApproxSign, Source: intl.Shared}
-		fillRangeParts(out[1:], startParts, intl.Shared)
+		fillRangeParts(out[1:], parts.start, intl.Shared)
 		return out, nil
 	}
-	if styleUsesPluralCategory(formatState.resolved) {
-		category := plural.ResolveRange(
-			formatState.dataLocale,
-			stylePluralCategory(startOperand, formatState.cardinalRule),
-			stylePluralCategory(endOperand, formatState.cardinalRule),
-		)
-		startParts = applyStylePatternForPlural(startNumberParts, category, formatState)
-		endParts = applyStylePatternForPlural(endNumberParts, category, formatState)
-	}
-	prefix, startParts, endParts, suffix := collapseRangeEndpointParts(startParts, endParts)
 	var sepBuf [32]byte
-	sep := appendRangeSeparator(sepBuf[:0], startParts, formatState.symbols.RangeSign)
-	out := make([]RangePart, len(prefix)+len(startParts)+1+len(endParts)+len(suffix))
-	n := len(prefix)
-	fillRangeParts(out[:n], prefix, intl.Shared)
-	fillRangeParts(out[n:n+len(startParts)], startParts, intl.StartRange)
-	n += len(startParts)
+	sep := appendRangeSeparator(sepBuf[:0], parts.start, formatState.symbols.RangeSign)
+	out := make([]RangePart, len(parts.prefix)+len(parts.start)+1+len(parts.end)+len(parts.suffix))
+	n := len(parts.prefix)
+	fillRangeParts(out[:n], parts.prefix, intl.Shared)
+	fillRangeParts(out[n:n+len(parts.start)], parts.start, intl.StartRange)
+	n += len(parts.start)
 	out[n] = RangePart{Type: PartLiteral, Value: string(sep), Source: intl.Shared}
 	n++
-	fillRangeParts(out[n:n+len(endParts)], endParts, intl.EndRange)
-	n += len(endParts)
-	fillRangeParts(out[n:], suffix, intl.Shared)
+	fillRangeParts(out[n:n+len(parts.end)], parts.end, intl.EndRange)
+	n += len(parts.end)
+	fillRangeParts(out[n:], parts.suffix, intl.Shared)
 	return out, nil
+}
+
+type numberRangeParts struct {
+	prefix, start, end, suffix []Part
+	approximate                bool
+}
+
+func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, state *decimalFormatState) numberRangeParts {
+	startNumber, startOperand := formatDecimalOperandToPartsAppend(startBuf, start, state)
+	endNumber, endOperand := formatDecimalOperandToPartsAppend(endBuf, end, state)
+	startParts, startCategory := applyStylePattern(startNumber, startOperand, state)
+	endParts, endCategory := applyStylePattern(endNumber, endOperand, state)
+	if partValuesEqual(startParts, endParts) {
+		return numberRangeParts{start: startParts, approximate: true}
+	}
+	if styleUsesPluralCategory(state.resolved) {
+		category := plural.ResolveRange(state.dataLocale, startCategory, endCategory)
+		// A unit word can express a quantity on its own. Applying that word
+		// to both endpoints would erase the difference between them.
+		if state.unit != nil && state.unit.pattern(category).omitNumber {
+			return numberRangeParts{start: startParts, end: endParts}
+		}
+		if startCategory != category {
+			startParts = applyStylePatternForPlural(startNumber, category, state)
+		}
+		if endCategory != category {
+			endParts = applyStylePatternForPlural(endNumber, category, state)
+		}
+	}
+	var parts numberRangeParts
+	parts.prefix, parts.start, parts.end, parts.suffix = collapseRangeEndpointParts(startParts, endParts)
+	return parts
 }
 
 func partValuesEqual(a, b []Part) bool {

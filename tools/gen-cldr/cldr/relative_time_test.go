@@ -29,6 +29,7 @@ func TestLoadRelativeTimeFieldsMapsAndInherits(t *testing.T) {
 								"relativeTimePattern-count-other": "{0} seconds ago"
 							},
 							"relative-type-0": "now",
+							"relative-type-0.5": "half a second",
 							"ignored": "ignored"
 						},
 						"minute-short": {
@@ -173,6 +174,7 @@ func TestLoadRelativeTimeFieldsPatternParameters(t *testing.T) {
 			{"unknown name", "in {name} days", false},
 			{"literal name", "in {literal} days", false},
 			{"unclosed", "in {0 days", false},
+			{"unmatched closing brace", "in {0}} days", false},
 			{"no parameter", "tomorrow", true},
 			{"one parameter", "in {0} days", true},
 			{"repeated parameter", "{0} days ({0})", true},
@@ -238,26 +240,27 @@ func TestLoadRelativeTimeFieldsRejectsInvalidPluralCategory(t *testing.T) {
 	}
 }
 
-func TestLoadRelativeTimeFieldsRejectsInvalidRelativeLiteralKey(t *testing.T) {
+func TestLoadRelativeTimeFieldsRejectsUnreachableLiterals(t *testing.T) {
 	t.Parallel()
-
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json"), `{
-		"main": {
-			"en": {
-				"dates": {
-					"fields": {
-						"second": {
-							"relative-type-today": "now"
-						}
-					}
-				}
+	for _, tc := range []struct{ key, literal string }{
+		{"today", "now"},
+		{"1.0", "tomorrow"},
+		{"1e0", "tomorrow"},
+		{"-0", "today"},
+		{"+1", "tomorrow"},
+		{"0", ""},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			path := filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json")
+			key := "relative-type-" + tc.key
+			mustWriteFile(t, path, fmt.Sprintf(`{"main":{"en":{"dates":{"fields":{"day":{%q:%q}}}}}}`, key, tc.literal))
+			_, err := loadRelativeTimeFields(root, []string{"en"})
+			if err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatalf("loadRelativeTimeFields() = %v, want error for %s", err, key)
 			}
-		}
-	}`)
-
-	if _, err := loadRelativeTimeFields(root, []string{"en"}); err == nil {
-		t.Fatal("loadRelativeTimeFields() succeeded, want error")
+		})
 	}
 }
 
@@ -313,7 +316,7 @@ func wantRelativeTimeFields() RelativeTimeFields {
 					"one":   "{0} second ago",
 					"other": "{0} seconds ago",
 				},
-				Relative: map[string]string{"0": "now"},
+				Relative: map[string]string{"0": "now", "0.5": "half a second"},
 			},
 		},
 		"year": {

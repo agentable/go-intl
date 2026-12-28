@@ -1,36 +1,20 @@
 package main
 
 import (
-	"context"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestRunGeneratesRelativeTimeDomain asserts the generator emits the
-// relativetime domain as a self-contained const-only payload at
-// internal/cldr/relativetime/data.go, and no longer emits the retired root
-// relative_time.go literal renderer or the relativetime/accessors.go wrapper.
 func TestRunGeneratesRelativeTimeDomain(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	root := filepath.Join(dir, "node_modules")
-	writeRuntimeCLDRFixtures(t, root)
-	writeRelativeTimeCLDRFixture(t, root)
-	out := filepath.Join(dir, "out")
-	if err := os.MkdirAll(out, 0o777); err != nil {
-		t.Fatalf("mkdir out: %v", err)
-	}
-	versionPath := filepath.Join(out, "VERSION")
-	if err := os.WriteFile(versionPath, []byte("cldr=48.1.0\nicu=78\ntzdata=2025b\n"), 0o666); err != nil {
-		t.Fatalf("write VERSION: %v", err)
-	}
-
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err := Run(context.Background(), Config{CLDRDir: root, OutDir: out, VersionFile: versionPath, ProfileFile: writeLocaleProfileFixture(t, dir), TZDataLock: writeTZDataFixture(t)}, log); err != nil {
+	// Missing short and narrow styles inherit long. Missing one inherits other.
+	cfg := relativeTimeConfig(t, `"relativeTimePattern-count-one":"in {0} day",`, "")
+	out := cfg.OutDir
+	if err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -44,34 +28,69 @@ func TestRunGeneratesRelativeTimeDomain(t *testing.T) {
 		t.Fatalf("relativetime/accessors.go wrapper should no longer be generated, stat err = %v", err)
 	}
 
-	// The relativetime domain payload is a const-only data.go carrying the blobs
-	// and the private _data table the decoder reads.
-	payload, err := os.ReadFile(filepath.Join(out, "relativetime", "data.go"))
+	path := filepath.Join(out, "relativetime", "data.go")
+	payload, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read relativetime/data.go: %v", err)
 	}
 	if !containsAll(string(payload), "package relativetime", "//go:embed data.bin", "_relativeTimeIndexBlob", "_relativeTimeFieldBlob", "_relativeTimeSupportedBlob") {
 		t.Fatalf("relativetime/data.go missing expected embedded payload:\n%s", payload)
 	}
-	// The _data const is emitted in 64-byte chunks, so human-readable patterns can
-	// straddle a chunk boundary. Reconstruct the concatenated string literals
-	// before asserting the expected patterns are present.
-	reconstructed := readGeneratedStringTable(t, filepath.Join(out, "relativetime", "data.go"))
-	if !containsAll(reconstructed, "{0} second ago", "in {0} seconds", "yesterday") {
-		t.Fatalf("relativetime/data.go _data missing expected relative time strings:\n%s", payload)
+	if !containsAll(readGeneratedStringTable(t, path), "{0} second ago", "in {0} seconds", "yesterday") {
+		t.Fatal("relativetime/data.bin missing expected relative time strings")
+	}
+}
+
+func TestRunRejectsIncompleteRelativeTimeBeforeWriting(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, old, replacement, style, tense string }{
+		{"missing unit", `"day":`, `"weekday":`, "long", "future"},
+		{"missing future other", `,"relativeTimePattern-count-other":"in {0} days"`, "", "long", "future"},
+		{"missing past other", `,"relativeTimePattern-count-other":"{0} days ago"`, "", "long", "past"},
+		{"partial short", `"day":`, `"day-short":{"relative-type-0":"today"},"day":`, "short", "future"},
+		{"empty narrow", `"day":`, `"day-narrow":{},"day":`, "narrow", "future"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := relativeTimeConfig(t, tc.old, tc.replacement)
+			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if err == nil || !containsAll(err.Error(), "en", "day", tc.style, tc.tense, "other") {
+				t.Fatalf("Run() = %v, want missing en day %s %s other", err, tc.style, tc.tense)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("expected no output before validation, stat returned %v", err)
+			}
+		})
+	}
+}
+
+func relativeTimeConfig(t *testing.T, old, replacement string) Config {
+	t.Helper()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "node_modules")
+	writeRuntimeCLDRFixtures(t, root)
+	path := filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json")
+	data := relativeTimeJSON("en")
+	if !strings.Contains(data, old) {
+		t.Fatalf("relative time fixture is missing %q", old)
+	}
+	mustWriteGenCLDRFile(t, path, strings.Replace(data, old, replacement, 1))
+	version := filepath.Join(dir, "VERSION")
+	mustWriteGenCLDRFile(t, version, "cldr=48.1.0\nicu=78\ntzdata=2025b\n")
+	return Config{
+		CLDRDir:     root,
+		OutDir:      filepath.Join(dir, "out"),
+		VersionFile: version,
+		ProfileFile: writeLocaleProfileFixture(t, dir),
+		TZDataLock:  writeTZDataFixture(t),
 	}
 }
 
 func writeRelativeTimeCLDRFixture(t *testing.T, root string) {
 	t.Helper()
 	for _, loc := range []string{"en", "zh", "zh-Hans"} {
-		dir := filepath.Join(root, "cldr-dates-full", "main", loc)
-		if err := os.MkdirAll(dir, 0o777); err != nil {
-			t.Fatalf("mkdir relative time %s: %v", loc, err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "dateFields.json"), []byte(relativeTimeJSON(loc)), 0o666); err != nil {
-			t.Fatalf("write relative time %s: %v", loc, err)
-		}
+		path := filepath.Join(root, "cldr-dates-full", "main", loc, "dateFields.json")
+		mustWriteGenCLDRFile(t, path, relativeTimeJSON(loc))
 	}
 }
 

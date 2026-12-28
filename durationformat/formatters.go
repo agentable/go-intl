@@ -16,15 +16,6 @@ import (
 
 const pluralCategoryCount = int(pluralop.Other) + 1
 
-var allPluralCategories = [...]pluralop.Category{
-	pluralop.Zero,
-	pluralop.One,
-	pluralop.Two,
-	pluralop.Few,
-	pluralop.Many,
-	pluralop.Other,
-}
-
 type durationUnitPattern struct {
 	prefix     []Part
 	suffix     []Part
@@ -175,10 +166,12 @@ func compileDurationUnitPatterns(loc cldrlocale.Locale, unit Unit, width string)
 		other = "{0} " + unitStr
 	}
 	var out [pluralCategoryCount]durationUnitPattern
-	for _, category := range allPluralCategories {
+	out[pluralop.Other] = compileDurationUnitPattern(other, unit)
+	for category := range pluralop.Other {
 		pattern := cldrunit.UnitPattern(loc, unitStr, width, category.String())
-		if pattern == "" {
-			pattern = other
+		if pattern == "" || pattern == other {
+			out[category] = out[pluralop.Other]
+			continue
 		}
 		out[category] = compileDurationUnitPattern(pattern, unit)
 	}

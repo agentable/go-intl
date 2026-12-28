@@ -6,7 +6,7 @@ import (
 
 const (
 	MinCompactMagnitude = 3
-	MaxCompactMagnitude = 14
+	MaxCompactMagnitude = 19
 )
 
 type CompactExponentLookup func(magnitude int) (exponent int, ok bool)

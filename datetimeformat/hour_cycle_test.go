@@ -351,12 +351,13 @@ func assertHourCycle(t *testing.T, f *DateTimeFormat, cycle string, instant time
 	if cycle == "h24" && want == 0 {
 		want = 24
 	}
+	resolved := f.ResolvedOptions()
 	parts := f.FormatToParts(instant)
 	var joined string
 	var hours, periods int
 	for _, p := range parts {
 		joined += p.Value
-		if p.Type == PartDayPeriod {
+		if p.Type == PartDayPeriod && p.Value != "" {
 			periods++
 		}
 		if p.Type == PartHour {
@@ -364,7 +365,7 @@ func assertHourCycle(t *testing.T, f *DateTimeFormat, cycle string, instant time
 			if got, err := strconv.Atoi(p.Value); err != nil || got != want {
 				t.Errorf("hour = %q, want %d (%s)", p.Value, want, cycle)
 			}
-			if width := f.ResolvedOptions().Hour; width != "" && ((width == TwoDigitFieldStyle) != (len(p.Value) == 2)) && want < 10 {
+			if width := resolved.Hour; width != "" && ((width == TwoDigitFieldStyle) != (len(p.Value) == 2)) && want < 10 {
 				t.Errorf("hour width %q disagrees with %s", p.Value, width)
 			}
 		}
@@ -372,11 +373,12 @@ func assertHourCycle(t *testing.T, f *DateTimeFormat, cycle string, instant time
 	if hours != 1 {
 		t.Errorf("hours = %d, parts %v", hours, parts)
 	}
-	if want12 := cycle == "h11" || cycle == "h12"; (periods > 0) != want12 {
+	wantPeriod := cycle == "h11" || cycle == "h12" || resolved.DayPeriod != ""
+	if (periods > 0) != wantPeriod {
 		t.Errorf("day periods = %d for %s: %v", periods, cycle, parts)
 	}
-	if text := f.Format(instant); text != joined {
-		t.Errorf("text %q differs from parts %q", text, joined)
+	if text := f.Format(instant); text != joined || string(f.AppendFormat([]byte("at "), instant)) != "at "+joined {
+		t.Errorf("format methods disagree for %q, parts %v", text, parts)
 	}
 }
 
@@ -403,6 +405,83 @@ func TestLanguageRegionDefaultHourCycle(t *testing.T) {
 			assertHourCycle(t, f, tc.cycle, midnight)
 			assertCycleRange(t, f, tc.cycle, midnight, midnight.Add(3*time.Hour))
 			assertCycleRange(t, f, tc.cycle, midnight, midnight.Add(27*time.Hour))
+		})
+	}
+}
+
+func TestClockPatternDayPeriods(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 8, 0, 7, 0, 0, time.UTC)
+	weekday := Options{Weekday: ShortFieldStyle, Hour: NumericFieldStyle, Minute: NumericFieldStyle}
+	zone := Options{Hour: TwoDigitFieldStyle, Minute: TwoDigitFieldStyle, TimeZoneName: ShortTimeZoneName}
+	for _, tc := range []struct {
+		tag  string
+		opts Options
+	}{
+		{"en-US", weekday}, {"ja-JP", weekday}, {"fa", zone},
+	} {
+		for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+			for _, cycle := range []HourCycle{H11HourCycle, H12HourCycle, H23HourCycle, H24HourCycle} {
+				t.Run(fmt.Sprintf("%s/%s/%s", tc.tag, matcher, cycle), func(t *testing.T) {
+					t.Parallel()
+					opts := tc.opts
+					opts.TimeZone, opts.NumberingSystem = "UTC", "latn"
+					opts.FormatMatcher, opts.HourCycle = matcher, cycle
+					f, err := New(tc.tag, opts)
+					if err != nil {
+						t.Fatal(err)
+					}
+					r := f.ResolvedOptions()
+					if r.DayPeriod != "" || r.HourCycle != cycle || r.Minute == "" || r.Weekday != opts.Weekday || (opts.TimeZoneName != "" && r.TimeZoneName == "") {
+						t.Errorf("resolved options = %+v", r)
+					}
+					for _, morning := range []time.Time{start, start.Add(time.Hour)} {
+						afternoon := morning.Add(12 * time.Hour)
+						assertHourCycle(t, f, string(cycle), morning)
+						assertHourCycle(t, f, string(cycle), afternoon)
+						am, pm := f.Format(morning), f.Format(afternoon)
+						if am == pm {
+							t.Errorf("same time %q for morning and afternoon", am)
+						}
+						if tc.tag == "ja-JP" && (cycle == H11HourCycle || cycle == H12HourCycle) &&
+							(!strings.HasPrefix(am, "午前") || !strings.HasPrefix(pm, "午後")) {
+							t.Errorf("missing Japanese day period prefixes in %q, %q", am, pm)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestHourWithFlexibleDayPeriod(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		tag   string
+		opts  Options
+		cycle HourCycle
+	}{
+		{"en-US", Options{HourCycle: H23HourCycle, Hour: TwoDigitFieldStyle}, H23HourCycle},
+		{"en-US", Options{HourCycle: H24HourCycle, Hour: TwoDigitFieldStyle}, H24HourCycle},
+		{"en-US", Options{Hour12: new(false), Hour: TwoDigitFieldStyle}, H23HourCycle},
+		// The Lao weekday skeleton specifies B but its pattern uses a.
+		{"lo", Options{HourCycle: H23HourCycle, Hour: NumericFieldStyle, Weekday: ShortFieldStyle, FormatMatcher: BasicFormatMatcher}, H23HourCycle},
+	} {
+		t.Run(fmt.Sprintf("%s/%s", tc.tag, tc.opts.HourCycle), func(t *testing.T) {
+			t.Parallel()
+			opts := tc.opts
+			opts.TimeZone, opts.NumberingSystem, opts.DayPeriod = "UTC", "latn", ShortFieldStyle
+			f, err := New(tc.tag, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := f.ResolvedOptions()
+			if r.HourCycle != tc.cycle || r.Hour12 == nil || *r.Hour12 || r.Hour != opts.Hour || r.DayPeriod != opts.DayPeriod || r.Weekday != opts.Weekday {
+				t.Errorf("resolved options = %+v", r)
+			}
+			for _, h := range []int{0, 1, 2, 13} {
+				assertHourCycle(t, f, string(tc.cycle), time.Date(2026, 5, 8, h, 7, 0, 0, time.UTC))
+			}
 		})
 	}
 }

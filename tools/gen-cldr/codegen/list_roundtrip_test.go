@@ -21,7 +21,7 @@ func TestListRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	input := loadRoundTripSource(t)
-	patterns := extract.ExtractListPatterns(input.source.ListPatterns, input.profile)
+	patterns := extract.ExtractListPatterns(input.source.ListPatterns, input.source.Available)
 	locales := sortedLocaleKeys(patterns)
 
 	for _, localeTag := range locales {

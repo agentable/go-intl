@@ -502,7 +502,9 @@ func TestMain(m *testing.M) {
 }
 
 func TestRunWithDependenciesBuildsCasesAndWritesOutput(t *testing.T) {
-	t.Parallel()
+	// Run the rendering example on the host even if go build targets another platform.
+	t.Setenv("GOOS", runtime.GOOS)
+	t.Setenv("GOARCH", runtime.GOARCH)
 
 	root := t.TempDir()
 	writeSizecheckDataProfile(t, root)
@@ -515,22 +517,30 @@ func TestRunWithDependenciesBuildsCasesAndWritesOutput(t *testing.T) {
 			t.Fatalf("remove temp output: %v", err)
 		}
 	})
+	cases := sizeCases()
+	i := slices.IndexFunc(cases, func(c binaryCase) bool { return c.name == "numberformat-render" })
+	if i < 0 {
+		t.Fatal("missing NumberFormat rendering case")
+	}
+	if runtime.GOOS == "windows" {
+		cases[i].name += ".exe"
+	}
 	var stdout bytes.Buffer
 	err = runWithDependencies(t.Context(), outDir, runOptions{Root: root}, runDependencies{
-		cases: []binaryCase{{
-			name: "hello",
-			source: `package main
-
-func main() {}`,
-		}},
+		cases:  cases[i : i+1],
 		stdout: &stdout,
 	})
 	if err != nil {
 		t.Fatalf("runWithDependencies() error = %v, want nil", err)
 	}
+	path := filepath.Join(outDir, "bin", cases[i].name)
+	output, err := exec.CommandContext(t.Context(), path).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(output)) != "1,234.5" {
+		t.Fatalf("running rendered example: %q, %v", output, err)
+	}
 	for _, want := range []string{
 		"data-profile: locales=2 cldr=48.1.0 icu=78 tzdata=2025b cold=false",
-		"hello",
+		"numberformat-render",
 		"cache=inherited",
 	} {
 		if !strings.Contains(stdout.String(), want) {

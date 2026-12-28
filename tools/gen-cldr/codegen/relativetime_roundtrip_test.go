@@ -22,7 +22,7 @@ func TestRelativeTimeRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	input := loadRoundTripSource(t)
-	fields := extract.ExtractRelativeTimeFields(input.source.RelativeTime, input.profile)
+	fields := extract.ExtractRelativeTimeFields(input.source.RelativeTime, input.source.Available)
 	locales := sortedLocaleKeys(fields)
 
 	for _, localeTag := range locales {

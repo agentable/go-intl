@@ -146,12 +146,11 @@ func TestSyntaxIdentityIndependentOfBackend(t *testing.T) {
 			}
 		})
 	}
-	loc, err := New("und-Armn", Options{Region: "SU"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if loc.String() != "und-Armn-AM" {
-		t.Fatalf("region alias override: %s", loc)
+	for tag, want := range map[string]string{"und-Armn": "und-Armn-AM", "qaa-Armn": "qaa-Armn-RU"} {
+		loc, err := New(tag, Options{Region: "SU"})
+		if err != nil || loc.String() != want {
+			t.Errorf("New(%q, SU) = %q, %v, want %q", tag, loc, err, want)
+		}
 	}
 }
 
@@ -203,6 +202,7 @@ func TestCanonicalIdentityGrammarAndAliases(t *testing.T) {
 		"en-foobar-1996":              "en-1996-foobar",
 		"hy-arevmda-u-kn-true-x-test": "hyw-u-kn-x-test",
 		"qaa-arevmda":                 "qaa",
+		"qaa-Armn-SU":                 "qaa-Armn-RU",
 		"iw-hepburn-heploc":           "he-alalc97",
 		"sgn-US-aaland":               "ase-AX",
 	} {

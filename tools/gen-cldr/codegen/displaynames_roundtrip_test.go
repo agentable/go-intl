@@ -11,27 +11,13 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 )
 
-// TestDisplayNamesRoundTrip is the production-path round-trip gate for the
-// displaynames domain. It re-derives the extract.DisplayNames map from the real
-// pinned CLDR checkout and asserts that every styled display name the encoder
-// wrote is queried back byte-for-byte through the production displaynames.Of
-// accessor over the committed data.go, plus the supported-locale narrow index.
-// It exercises encoder, blob, decoder, and accessor as one chain — not internal
-// structures.
-//
-// The accessor walks only the truncation parent chain, so a
-// row is verified only when its own locale is the first chain entry. Because the
-// walk starts at the locale itself and the encoder stores no empty entries, the
-// locale's own code always resolves on the first hop, making Of(locale, …) an
-// exact identity check for that locale's data.
-//
-// The gate is meaningful only when the pinned cldr-json checkout is present
-// (after task data / data:fetch); without it the test skips.
+// TestDisplayNamesRoundTrip compares the pinned source to lookups through the
+// generated tables, including names stored only in a bundled parent.
 func TestDisplayNamesRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	input := loadRoundTripSource(t)
-	data := extract.ExtractDisplayNames(input.source.DisplayNames, input.profile)
+	data := extract.ExtractDisplayNames(input.source.DisplayNames, input.source.Available)
 
 	for locale, d := range data {
 		// Each narrower width inherits names missing from its own table.
@@ -56,6 +42,25 @@ func TestDisplayNamesRoundTrip(t *testing.T) {
 		checkStyled(t, locale, "dateTimeField", "", d.DateTimeFields)
 	}
 
+	// The CLDR parent of zh-Hant is und. Even when zh has a translation,
+	// missing names in zh-Hant must stay absent.
+	for _, tc := range []struct {
+		kind              string
+		base, traditional map[string]string
+	}{
+		{"language", data["zh"].Languages.Long, data["zh-Hant"].Languages.Long},
+		{"script", data["zh"].Scripts.Long, data["zh-Hant"].Scripts.Long},
+	} {
+		for code := range tc.base {
+			if _, ok := tc.traditional[code]; ok || strings.Contains(code, "-") {
+				continue // A compound code may have a valid composed name.
+			}
+			if got, ok := displaynames.Of("zh-Hant", tc.kind, "long", "dialect", code, false); ok || got != "" {
+				t.Errorf("zh-Hant %s %q = %q, %v, want no translation", tc.kind, code, got, ok)
+			}
+		}
+	}
+
 	// Supported-locale narrow index: sorted-tag order, matching the encoder.
 	wantTags := sortedLocaleKeys(data)
 	gotTags := displaynames.SupportedLocales()
@@ -65,8 +70,8 @@ func TestDisplayNamesRoundTrip(t *testing.T) {
 func TestDisplayNamesCompositionRoundTrip(t *testing.T) {
 	t.Parallel()
 	input := loadRoundTripSource(t)
-	data := extract.ExtractDisplayNames(input.source.DisplayNames, input.profile)
-	for _, tag := range []string{"en", "zh"} {
+	data := extract.ExtractDisplayNames(input.source.DisplayNames, input.source.Available)
+	for _, tag := range []string{"en", "zh", "zh-Hant", "zh-Hant-HK"} {
 		d := data[tag]
 		components := pattern.FormatIndexed(d.LocaleSeparator, d.Scripts.Long["Cyrl"], d.Territories.Long["US"])
 		want := pattern.FormatIndexed(d.LocalePattern, d.Languages.Long["en"], components)

@@ -114,7 +114,7 @@ func NewForLocales(locales locale.List, opts Options) (*NumberFormat, error) {
 	if err != nil {
 		return nil, err
 	}
-	compact, err := compactPatterns(cldrLoc, unitLoc, resolved)
+	compact, err := compactPatterns(cldrLoc, unitLoc, resolved, symbols)
 	if err != nil {
 		return nil, err
 	}

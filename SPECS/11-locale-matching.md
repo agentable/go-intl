@@ -6,6 +6,19 @@ Lookup removes the Unicode extension and tries the request then successively les
 
 Best fit compiles the available locales and their maximized identities once. An exact match for the first request wins immediately. Score other candidates by maximized identity using generated CLDR written-language matching rules, including directional rules, region variables and paradigm preferences. A zero distance can still tie. Apply the request-order and derived-alias penalties and the rejection threshold. Keep memoization bounded even when every incoming language list is new.
 
+After stripping the Unicode extension, best fit accepts `und` and `und-x-*`
+only on an exact match. These identifiers supply no language, script or
+region for distance scoring. This also applies to the zero Go locale, which
+represents `und`. With English and French data, `und, fr` selects French and
+`SupportedLocalesOf` returns only `fr`. An explicit script or region, as in
+`und-Arab`, still participates in maximization.
+
+Each preceding distinct preference adds 40 to the score. A score must be
+below 838. An exact data match in position 21 can still win with 800, but
+the penalty alone reaches 840 in position 22. If no candidate qualifies,
+constructors use their default. `SupportedLocalesOf` tests each preference
+independently, so it can include a locale from any position.
+
 Equal scores across requests favor the earlier request. For one request,
 when two directly backed locales tie, prefer the exact canonical tag after
 removing the Unicode `u` extension. Variants and private use still count.

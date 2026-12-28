@@ -3,6 +3,7 @@ package datetimeformat
 import (
 	"strings"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -15,6 +16,13 @@ const (
 	dateRangeDay
 	dateRangeFieldCount
 )
+
+var dateRangeKeys = [...]rune{
+	dateRangeEra:   'G',
+	dateRangeYear:  'y',
+	dateRangeMonth: 'M',
+	dateRangeDay:   'd',
+}
 
 type rangePatternRecord struct {
 	dateFields    [dateRangeFieldCount]intervalProgram
@@ -169,8 +177,8 @@ func (r *rangePatternRecord) addDatePatterns(format skeletonFormat, intervals ma
 		r.dateEnd = dateRangeEra
 	}
 	patterns := intervals[format.Skeleton]
-	for field, key := range [...]string{"G", "y", "M", "d"} {
-		r.dateFields[field] = adjustedRangePattern(patterns[key], format)
+	for field, key := range dateRangeKeys {
+		r.dateFields[field] = adjustedRangePattern(patterns[string(key)], format)
 	}
 }
 
@@ -222,35 +230,49 @@ func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram
 }
 
 func (r rangePatternRecord) dateRelation(start, end localTime) rangeRelation {
-	for field, program := range r.dateFields[:r.dateEnd+1] {
-		if !dateRangeFieldEqual(dateRangeField(field), start, end) {
-			if program == nil {
-				return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
-			}
-			return rangeRelation{program: program}
+	for field, key := range dateRangeKeys[:r.dateEnd+1] {
+		if dateRangeFieldEqual(key, start, end) {
+			continue
 		}
+		program := r.dateFields[field]
+		if program == nil || !program.sharedDateFieldsMatch(start, end) {
+			return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
+		}
+		return rangeRelation{program: program}
 	}
 	return rangeRelation{equal: true}
 }
 
-func dateRangeFieldEqual(field dateRangeField, start, end localTime) bool {
-	switch field {
-	case dateRangeEra:
+// An interval pattern can also share a field below the greatest difference,
+// such as the year in a range spanning two eras.
+func (p intervalProgram) sharedDateFieldsMatch(start, end localTime) bool {
+	for _, step := range p {
+		if step.source == intl.Shared && !dateRangeFieldEqual(intervalFieldKey(step.token.field), start, end) {
+			return false
+		}
+	}
+	return true
+}
+
+func dateRangeFieldEqual(key rune, start, end localTime) bool {
+	switch key {
+	case 'G':
 		return start.Era == end.Era
-	case dateRangeYear:
+	case 'y':
 		return start.Year == end.Year
-	case dateRangeMonth:
+	case 'M':
 		return start.Month == end.Month
-	case dateRangeDay:
+	case 'd':
 		return start.Day == end.Day
-	case dateRangeFieldCount:
+	case 'E':
+		return start.Weekday == end.Weekday
 	}
 	return true
 }
 
 func (r rangePatternRecord) timeRelation(format *DateTimeFormat, start, end localTime) rangeRelation {
-	for field := range dateRangeFieldCount {
-		if !dateRangeFieldEqual(field, start, end) {
+	for field, key := range dateRangeKeys {
+		if !dateRangeFieldEqual(key, start, end) {
 			return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
 		}
 	}

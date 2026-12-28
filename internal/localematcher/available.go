@@ -12,6 +12,12 @@ type availableLocale struct {
 	derived    bool
 }
 
+// A bare und or und with only private use supplies no language, script or
+// region for best fit. Keep its exact identity instead of inferring English.
+func isBareOrPrivateUnd(tag string) bool {
+	return tag == "und" || strings.HasPrefix(tag, "und-x-")
+}
+
 func availableLocalesFor(supported []string, maximizer Maximizer) []availableLocale {
 	backed := make(map[string]struct{}, len(supported))
 	for _, loc := range supported {
@@ -24,6 +30,9 @@ func availableLocalesFor(supported []string, maximizer Maximizer) []availableLoc
 	for _, loc := range supported {
 		noExtensionLocale, _ := removeUnicodeExtension(loc)
 		out = appendAvailableLocale(out, seen, noExtensionLocale, noExtensionLocale, false)
+		if isBareOrPrivateUnd(noExtensionLocale) {
+			continue
+		}
 		if alias, ok := languageRegionAlias(maximizer(noExtensionLocale)); ok && alias != noExtensionLocale {
 			if _, backedAlias := backed[alias]; !backedAlias {
 				out = appendAvailableLocale(out, seen, alias, noExtensionLocale, true)
@@ -47,6 +56,9 @@ func appendFallbackLocales(out []availableLocale, seen, backed map[string]struct
 			return out
 		}
 		loc = loc[:pos]
+		if isBareOrPrivateUnd(loc) {
+			return out
+		}
 		if _, backedLocale := backed[loc]; backedLocale {
 			continue
 		}

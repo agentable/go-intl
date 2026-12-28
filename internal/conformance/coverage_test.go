@@ -247,7 +247,8 @@ func TestValidateDivergencesAuditsActiveEntries(t *testing.T) {
 	}
 
 	writeConformanceFixtureFile(t, packageDir, `[
-		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
+		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"},
+		{"id":"adopted","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}}
 	]`)
 
 	missingRoot := filepath.Join(root, "missing")
@@ -255,7 +256,7 @@ func TestValidateDivergencesAuditsActiveEntries(t *testing.T) {
 		t.Fatalf("ValidateDivergences(missing root) error = %v, want missing package root", err)
 	}
 
-	writeDivergenceFile(t, packageDir, "id: nf-basic\nsource: manual\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
+	writeDivergenceFile(t, packageDir, "id: nf-basic\nsource: manual\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nadopted_fixture: adopted\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
 	if err := ValidateDivergences(packageDir); err != nil {
 		t.Fatalf("ValidateDivergences() error = %v, want nil", err)
 	}
@@ -436,5 +437,105 @@ func TestSkippedWitnessReferences(t *testing.T) {
 				t.Fatalf("accepted %s witness: %v", mode, err)
 			}
 		})
+	}
+}
+
+func TestNumberFormatAdoptedFixture(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "numberformat")
+	writeCoverageFixtureFile(t, root, "formatjs/original.json", `[
+		{"id":"original","source":"formatjs:numberformat","locale":"en","options":{"style":"decimal","notation":"compact"},"input":10000000000000000,"expected":"10000T"}
+	]`)
+	const ledger = `id: original
+source: formatjs:numberformat
+owner: numberformat
+status: accepted
+reason: grouping
+review_after: 2999-01-01
+removal_path: refresh reference
+`
+	t.Chdir(root)
+	writeDivergenceFile(t, ".", ledger)
+	if err := ValidateDivergences("."); !errors.Is(err, errMissingDivergenceWitness) {
+		t.Fatalf("missing adoption = %v", err)
+	}
+
+	const adoption = ledger + "adopted_fixture: replacement\n"
+	writeDivergenceFile(t, ".", adoption)
+	check := func(want error) {
+		t.Helper()
+
+		err := ValidateDivergences(".")
+		if !errors.Is(err, want) || err != nil && (!strings.Contains(err.Error(), "original") || !strings.Contains(err.Error(), "replacement")) {
+			t.Fatalf("ValidateDivergences() = %v, want %v with both IDs", err, want)
+		}
+	}
+	check(errUnknownDivergenceWitness)
+
+	const valid = `[{"id":"replacement","source":"manual","locale":"en","options":{"notation":"compact","style":"decimal"},
+		"input":10000000000000000,"expected":"10,000T","expectedParts":[{"type":"integer","value":"10"}],"expectedResolvedOptions":{"locale":"en"}}]`
+	for _, tc := range []struct{ from, to string }{
+		{`"locale":"en"`, `"locale":"fr"`},
+		{`"style":"decimal"`, `"style":"percent"`},
+		{`10000000000000000`, `"10000000000000000"`},
+		{`10000000000000000`, `10000000000000001`},
+		{`"expected":"10,000T",`, ``},
+		{`"expectedParts":[{"type":"integer","value":"10"}],`, ``},
+		{`,"expectedResolvedOptions":{"locale":"en"}`, ``},
+	} {
+		writeCoverageFixtureFile(t, ".", "manual/adopted.json", strings.Replace(valid, tc.from, tc.to, 1))
+		check(errInvalidDivergenceWitness)
+	}
+	writeCoverageFixtureFile(t, ".", "manual/adopted.json", valid)
+	check(nil)
+	writeDivergenceFile(t, ".", adoption+strings.NewReplacer("original", "replacement", "formatjs:numberformat", "manual").Replace(ledger))
+	check(errInvalidDivergenceWitness)
+}
+
+func TestDateTimeWitnessMustCoverOriginalRange(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "datetimeformat")
+	writeCoverageFixtureFile(t, root, "formatjs/range.json", `[
+		{"id":"original","source":"formatjs:date","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20"}
+	]`)
+	writeCoverageFixtureFile(t, root, "node/errors.json", `[
+		{"id":"bad-calendar","source":"node:v26.0.0:datetimeformat:errors","locale":"en","options":{"calendar":"bad!"},"input":"2021-01-10T00:00:00Z","errorCode":"invalid_option"}
+	]`)
+	const ledger = `id: original
+source: formatjs:date
+owner: datetimeformat
+status: accepted
+reason: spacing
+review_after: 2999-01-01
+removal_path: refresh reference
+native_witness: `
+	writeDivergenceFile(t, root, ledger+"bad-calendar")
+	if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) ||
+		!strings.Contains(err.Error(), "original") || !strings.Contains(err.Error(), "bad-calendar") {
+		t.Errorf("error fixture as range witness = %v", err)
+	}
+
+	writeDivergenceFile(t, root, ledger+"replacement")
+	const valid = `[{"id":"replacement","source":"node:v26.0.0:datetimeformat","locale":"en","options":{"timeZone":"UTC"},
+		"input":{"end":"2021-01-20T00:00:00Z","start":"2021-01-10T00:00:00Z"},"expectedRange":"Jan 10 – Jan 20",
+		"expectedRangeParts":[{"type":"month","value":"Jan","source":"shared"}]}]`
+	for _, data := range []string{
+		strings.NewReplacer("01-10", "01-20", "01-20", "01-10").Replace(valid),
+		strings.Replace(valid, "UTC", "Europe/Paris", 1),
+		strings.Replace(valid, "UTC", "EST", 1),
+		strings.Replace(valid, `[{"type":"month","value":"Jan","source":"shared"}]`, `[]`, 1),
+	} {
+		writeCoverageFixtureFile(t, root, "node/range.json", data)
+		if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) {
+			t.Errorf("invalid range witness %s = %v", data, err)
+		}
+	}
+	writeCoverageFixtureFile(t, root, "node/range.json", valid)
+	if err := ValidateDivergences(root); err != nil {
+		t.Fatalf("range witness with explicit UTC = %v", err)
+	}
+	writeDivergenceFile(t, root, strings.Replace(ledger, "owner: datetimeformat", "owner: other", 1)+"replacement")
+	if err := ValidateDivergences(root); err == nil || !strings.Contains(err.Error(), "owner") {
+		t.Fatalf("mismatched owner = %v", err)
 	}
 }

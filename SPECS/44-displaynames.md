@@ -4,6 +4,8 @@ Choose a type at construction, then call `Of(code)` to localize language, region
 
 Normalize each code using the grammar for its selected type. Use shared language identity parsing for language names, including grammatical unknown subtags. A dialect match can consume specific components. Compose remaining localized script, region and variant qualifiers in locale display order with localized separators, brackets and nesting. Standard mode retains the base-language presentation. Currency names use localized names rather than currency symbols. Resolve style fallbacks within a locale's data.
 
+Use the ordinary CLDR parent chain for both table compression and name lookup. An explicit parent of `und` ends inheritance. For example, `zh-Hant-HK` can inherit from `zh-Hant`, whose missing names stay absent even when `zh` has a translation. With the pinned data, `zh-TW` composes `en-US` as 英文（美國）. For the missing script `Kawi`, `zh-Hant` returns the code under code fallback and no name under none.
+
 Preserve the language-display option only for language resolved options. A supported-locale query reads its matcher option independently of the required display type. Scope display-name data to the selected family so a simple code lookup need not decode unrelated tables.
 
 For language names, extensions and private use invalidate the code. Given an unfamiliar language and a known region, code fallback can produce zz (United States) in English. Under none, an unknown required component leaves the whole name absent. Use locale data for the requested display language throughout. Normalize nested parentheses only in the joined qualifiers before inserting them into the locale pattern.

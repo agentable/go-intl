@@ -197,6 +197,7 @@ func TestListFormatFormatToPartsBoundaryLengths(t *testing.T) {
 		want []Part
 	}{
 		{name: "empty", list: nil, want: []Part{}},
+		{name: "single empty element", list: []string{""}, want: []Part{{Type: PartElement, Value: ""}}},
 		{
 			name: "single",
 			list: []string{"A"},
@@ -219,7 +220,7 @@ func TestListFormatFormatToPartsBoundaryLengths(t *testing.T) {
 			t.Parallel()
 
 			if got := format.FormatToParts(tc.list); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("FormatToParts(%v) = %#v, want %#v", tc.list, got, tc.want)
+				t.Fatalf("FormatToParts(%q) = %#v, want %#v", tc.list, got, tc.want)
 			}
 		})
 	}

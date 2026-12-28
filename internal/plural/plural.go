@@ -123,6 +123,10 @@ func (v OperandValue) Cmp(n int64) int {
 	if cmp, ok := v.cmpSmall(n); ok {
 		return cmp
 	}
+	// Every normalized integer with 20 or more digits exceeds MaxInt64.
+	if v.scale == 0 && len(v.digits) >= 20 {
+		return 1
+	}
 	left := v.bigInt()
 	right := new(big.Int).SetInt64(n)
 	if v.scale > 0 {
@@ -137,6 +141,17 @@ func (v OperandValue) Mod(mod int64) OperandValue {
 	}
 	if remainder, ok := v.modSmall(mod); ok {
 		return remainder
+	}
+	if v.scale == 0 {
+		// Modulo 10^k needs only the last k digits, even for huge integers.
+		i, d := len(v.digits), mod
+		for i > 0 && d%10 == 0 {
+			i--
+			d /= 10
+		}
+		if d == 1 {
+			return newOperandDigits(v.digits[i:], 0)
+		}
 	}
 	divisor := new(big.Int).SetInt64(mod)
 	if v.scale > 0 {

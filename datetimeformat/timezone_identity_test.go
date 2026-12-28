@@ -26,3 +26,81 @@ func TestPrimaryTimeZoneDisplayIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestDublinTimeZoneNames(t *testing.T) {
+	t.Parallel()
+	spring := time.Date(2025, time.March, 30, 1, 0, 0, 0, time.UTC)
+	autumn := time.Date(2025, time.October, 26, 1, 0, 0, 0, time.UTC)
+	for _, style := range []struct {
+		form           TimeZoneName
+		winter, summer string
+	}{
+		{LongTimeZoneName, "Greenwich Mean Time", "Irish Standard Time"},
+		{ShortTimeZoneName, "GMT", "GMT+1"},
+		{ShortOffsetTimeZoneName, "GMT+0", "GMT+1"},
+		{LongGenericTimeZoneName, "Ireland Time", "Ireland Time"},
+	} {
+		f, err := New("en-US", Options{
+			TimeZone: "Europe/Dublin", TimeZoneName: style.form,
+			Hour: TwoDigitFieldStyle, HourCycle: H23HourCycle,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			instant    time.Time
+			hour, name string
+		}{
+			{time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC), "12", style.winter},
+			{time.Date(2025, time.July, 15, 12, 0, 0, 0, time.UTC), "13", style.summer},
+			{spring.Add(-time.Millisecond), "00", style.winter},
+			{spring, "02", style.summer},
+			{spring.Add(time.Millisecond), "02", style.summer},
+			{autumn.Add(-time.Millisecond), "01", style.summer},
+			{autumn, "01", style.winter},
+			{autumn.Add(time.Millisecond), "01", style.winter},
+		} {
+			var hour, name string
+			for _, part := range f.FormatToParts(tc.instant) {
+				if part.Type == PartHour {
+					hour = part.Value
+				}
+				if part.Type == PartTimeZoneName {
+					name = part.Value
+				}
+			}
+			if hour != tc.hour || name != tc.name {
+				t.Errorf("%s at %s = (%q, %q), want (%q, %q)", style.form, tc.instant, hour, name, tc.hour, tc.name)
+			}
+		}
+	}
+}
+
+func TestTimeZoneLocationFallback(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		tag, zone      string
+		form           TimeZoneName
+		winter, summer string
+	}{
+		{"zh", "America/Indiana/Vincennes", ShortGenericTimeZoneName, "印第安纳州温森斯时间", "印第安纳州温森斯时间"},
+		{"zh", "America/Indiana/Vincennes", ShortTimeZoneName, "GMT-5", "GMT-4"},
+		{"en-US", "America/Indiana/Vincennes", ShortGenericTimeZoneName, "ET", "ET"},
+		{"en-US", "America/Argentina/Rio_Gallegos", ShortGenericTimeZoneName, "Río Gallegos Time", "Río Gallegos Time"},
+		{"zh", "America/Argentina/Rio_Gallegos", ShortGenericTimeZoneName, "里奥加耶戈斯时间", "里奥加耶戈斯时间"},
+		{"en-US", "Europe/London", LongGenericTimeZoneName, "United Kingdom Time", "United Kingdom Time"},
+		{"zh", "Europe/London", LongGenericTimeZoneName, "英国时间", "英国时间"},
+		{"en-US", "Asia/Tokyo", ShortGenericTimeZoneName, "Japan Time", "Japan Time"},
+		{"en-US", "+05:30", ShortGenericTimeZoneName, "GMT+5:30", "GMT+5:30"},
+	} {
+		t.Run(tc.tag+"/"+tc.zone+"/"+string(tc.form), func(t *testing.T) {
+			t.Parallel()
+			f, err := New(tc.tag, Options{TimeZone: tc.zone, Hour: NumericFieldStyle, TimeZoneName: tc.form})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertZoneNameMethods(t, f, time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC), tc.winter)
+			assertZoneNameMethods(t, f, time.Date(2025, time.July, 15, 12, 0, 0, 0, time.UTC), tc.summer)
+		})
+	}
+}

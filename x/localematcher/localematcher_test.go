@@ -2,6 +2,8 @@ package localematcher_test
 
 import (
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -108,6 +110,21 @@ func TestMatcherMatch(t *testing.T) {
 		{"well formed unknown locale", []string{"qaa-Qaaa-ZZ"}, []string{"qaa-Qaaa-ZZ"}, "", "qaa-Qaaa-ZZ"},
 		{"private use containing u", []string{"en-x-u-ca-gregory"}, []string{"en-x-u-ca-gregory"}, intl.Lookup, "en-x-u-ca-gregory"},
 		{"und differs from no match", []string{"und"}, []string{"und"}, intl.Lookup, "und"},
+		{"skip und", []string{"en", "fr"}, []string{"und", "fr"}, "", "fr"},
+		{"skip und with extension", []string{"en", "fr"}, []string{"und-u-nu-thai", "fr"}, "", "fr"},
+		{"und with explicit script", []string{"en", "ar"}, []string{"und-Arab"}, "", "ar"},
+		{"exact und resource", []string{"und", "en"}, []string{"und"}, "", "und"},
+		{"und resource alone", []string{"und"}, []string{"en"}, "", ""},
+		{"private und resource", []string{"und-x-archive", "fr"}, []string{"en"}, "", ""},
+		{"distinct private und", []string{"und-x-archive", "fr"}, []string{"und-x-app"}, "", ""},
+		{"later private und match", []string{"und-x-archive", "fr"}, []string{"ko", "und-u-nu-thai-x-archive"}, "", "und-x-archive"},
+		{"lookup truncates und", []string{"und"}, []string{"und-x-app"}, intl.Lookup, "und"},
+		{"shared script and region", []string{"fr-CH", "es"}, []string{"de-CH"}, "", "fr-CH"},
+		{"lookup requires prefix", []string{"fr-CH", "es"}, []string{"de-CH"}, intl.Lookup, ""},
+		{"different region", []string{"fr-FR", "es"}, []string{"de-CH"}, "", ""},
+		{"Swiss German preference", []string{"fr-CH", "de"}, []string{"gsw-CH"}, "", "de"},
+		{"Swiss German resource", []string{"gsw-CH"}, []string{"de-CH"}, "", "gsw-CH"},
+		{"first exact private use", []string{"en", "en-x-shop", "fr"}, []string{"en-u-nu-thai-x-shop", "fr"}, "", "en-x-shop"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -120,6 +137,35 @@ func TestMatcherMatch(t *testing.T) {
 				t.Fatalf("Match = (%s, %v), want (%s, %v)", got.String(), ok, tc.want, tc.want != "")
 			}
 		})
+	}
+}
+
+func TestMatcherRequestPenalty(t *testing.T) {
+	t.Parallel()
+	matcher, err := localematcher.New(locale.MustParseList("fr-FR"), localematcher.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	misses := make(locale.List, 21)
+	for i := range misses {
+		misses[i] = locale.MustParse("qaa-Qaaa-ZZ-x-" + strconv.Itoa(i))
+	}
+	fr := locale.MustParse("fr-FR-u-nu-thai")
+	for _, tc := range []struct {
+		name      string
+		requested locale.List
+		wantMatch bool
+	}{
+		{"no match", misses, false},
+		{"choice 21", slices.Concat(misses[:20], locale.List{fr}), true},
+		{"choice 22", slices.Concat(misses, locale.List{fr}), false},
+		{"duplicate costs nothing", slices.Concat(misses[:20], locale.List{misses[0], fr}), true},
+		{"first choice", slices.Concat(locale.List{fr}, misses), true},
+	} {
+		got, ok := matcher.Match(tc.requested)
+		if ok != tc.wantMatch || ok && got.String() != "fr-FR" {
+			t.Errorf("%s: Match = (%s, %v), want match %v", tc.name, got, ok, tc.wantMatch)
+		}
 	}
 }
 

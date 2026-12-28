@@ -11,7 +11,22 @@ Compute the CLDR operands from decimal text before digit substitution. Preserve 
 
 CLDR `=` ranges contain integers only, including after modulo. A visible zero fraction still represents an integer. For Arabic cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding `3.5` to `4` selects `few`. The `!=` relation excludes the entire list of matching values and ranges.
 
-Compact selection shares the same compact scaling and rounding kernel as NumberFormat (`internal/ecma402/numberformat`), so carries across compact thresholds (for example French `999500` rounding up to `1 M` → `many`) match both NumberFormat and ECMA-402. Under scientific and engineering notation preserve the source magnitude for N/I/V/W/F/T and compute C/E from the rounded magnitude, with carry and engineering multiples of three. Option-supplied visible zeros affect either path.
+In compact notation, use NumberFormat's scaling and rounding, including a
+carry into the next compact pattern. Shift the rounded mantissa back by the
+chosen exponent to derive N/I/V/W/F/T and keep that exponent in C/E. This
+differs from ECMA-402 `ResolvePlural`, which passes the unscaled
+`FormatNumericToString` result to `PluralRuleSelect`.
+With zero maximum fraction digits, French
+999,499.6 becomes 999 thousand (`other`) and 999,500.4 becomes 1 million
+(`many`). Without scaling, both round to 999,500.
+
+If the mantissa rounds to zero, retain the exponent and apply the first
+matching CLDR rule. At zero fraction digits and rounding increment 5,
+1,000,000 yields I=0 and E=6. French and Brazilian Portuguese select
+`one`, while European Portuguese selects `many`. See the
+[compact reference review](../pluralrules/testdata/compact-review.md).
+
+Under scientific and engineering notation preserve the source magnitude for N/I/V/W/F/T and compute C/E from the rounded magnitude, with carry and engineering multiples of three. Option-supplied visible zeros affect either path.
 
 `SelectRange` rejects NaN and returns `Other` with `intl.ErrInvalidValue`.
 The error names the first invalid endpoint (`start` before `end`) and reports

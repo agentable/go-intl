@@ -1,6 +1,7 @@
 package listformat
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -58,7 +59,7 @@ func BenchmarkListFormat_Format_Scale(b *testing.B) {
 	for _, size := range []int{1, 10, 100, 1000} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			format := benchmarkListFormat(b, Options{})
-			list := strings.Split(strings.Repeat("Alpha,", size-1)+"Alpha", ",")
+			list := slices.Repeat([]string{"Alpha"}, size)
 			want := "Alpha"
 			if size > 1 {
 				want = strings.Repeat("Alpha, ", size-1) + "and Alpha"
@@ -75,11 +76,40 @@ func BenchmarkListFormat_Format_Scale(b *testing.B) {
 	}
 }
 
+func BenchmarkListFormat_AppendFormat_Scale(b *testing.B) {
+	const prefix = "labels="
+	format := benchmarkListFormat(b, Options{})
+	for _, size := range []int{1, 10, 100, 1000} {
+		list := slices.Repeat([]string{"Alpha"}, size)
+		want := prefix + format.Format(list)
+		for _, tc := range []struct {
+			name     string
+			capacity int
+		}{
+			{"reuse", len(want)},
+			{"grow", len(prefix)},
+		} {
+			b.Run(strconv.Itoa(size)+"/"+tc.name, func(b *testing.B) {
+				dst := make([]byte, len(prefix), tc.capacity)
+				copy(dst, prefix)
+				var got []byte
+				b.ReportAllocs()
+				for b.Loop() {
+					got = format.AppendFormat(dst, list)
+				}
+				if string(got) != want {
+					b.Fatalf("AppendFormat returned incorrect output for %d elements", size)
+				}
+			})
+		}
+	}
+}
+
 func BenchmarkListFormat_FormatToParts_Scale(b *testing.B) {
 	for _, size := range []int{10, 100, 1000} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			format := benchmarkListFormat(b, Options{})
-			list := strings.Split(strings.Repeat("Alpha,", size-1)+"Alpha", ",")
+			list := slices.Repeat([]string{"Alpha"}, size)
 			var got []Part
 			b.ReportAllocs()
 			for b.Loop() {

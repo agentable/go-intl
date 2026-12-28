@@ -2,10 +2,12 @@ package locale
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/testcontract"
 )
 
@@ -93,6 +95,24 @@ func TestLocaleInfoRegionPreference(t *testing.T) {
 			in:         "en-ZZ-u-sd-usca",
 			hourCycles: []string{"h23"},
 			firstDay:   time.Monday,
+		},
+		{
+			name:       "missing likely region uses world data",
+			in:         "qaa",
+			hourCycles: []string{"h23", "h12"},
+			firstDay:   time.Monday,
+		},
+		{
+			name:       "subdivision supplies a missing likely region",
+			in:         "qaa-u-sd-usca",
+			hourCycles: []string{"h12", "h23"},
+			firstDay:   time.Sunday,
+		},
+		{
+			name:       "weekday and region overrides take priority over world data",
+			in:         "qaa-u-fw-fri-rg-uszzzz",
+			hourCycles: []string{"h12", "h23"},
+			firstDay:   time.Friday,
 		},
 	}
 	for _, tc := range tests {
@@ -206,6 +226,8 @@ func TestTextInfo(t *testing.T) {
 	}
 	assertTextDirection(t, "ar-SA", RTL)
 	assertTextDirection(t, "und-Arab", RTL)
+	assertTextDirection(t, "qaa-Arab", RTL)
+	assertTextDirection(t, "qaa", "")
 	assertTextDirection(t, "yi", RTL)
 	assertTextDirection(t, "dv", RTL)
 	assertTextDirection(t, "en-US", LTR)
@@ -353,6 +375,43 @@ func TestWeekInfoJSONRoundTrip(t *testing.T) {
 		if got.FirstDay != want.FirstDay || !slices.Equal(got.Weekend, want.Weekend) {
 			t.Errorf("%s: %s decoded to %v, want %v", tag, data, got, want)
 		}
+	}
+}
+
+func TestWeekInfoJSONMarshalWeekdays(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		week WeekInfo
+		want string
+	}{
+		{WeekInfo{}, `{"firstDay":7,"weekend":[]}`},
+		{WeekInfo{FirstDay: time.Saturday, Weekend: []time.Weekday{time.Saturday, time.Sunday}}, `{"firstDay":6,"weekend":[6,7]}`},
+	} {
+		if got, err := json.Marshal(tc.week); err != nil || string(got) != tc.want {
+			t.Errorf("Marshal(%v) = %s, %v, want %s", tc.week, got, err, tc.want)
+		}
+	}
+
+	for _, tc := range []struct {
+		first, last  time.Weekday
+		field, value string
+	}{
+		{-1, time.Sunday, "firstDay", "-1"},
+		{7, 8, "firstDay", "7"},
+		{8, time.Sunday, "firstDay", "8"},
+		{time.Sunday, -1, "weekend", "-1"},
+		{time.Sunday, 7, "weekend", "7"},
+		{time.Sunday, 8, "weekend", "8"},
+	} {
+		week := WeekInfo{FirstDay: tc.first, Weekend: []time.Weekday{time.Saturday, tc.last}}
+		data, err := json.Marshal(week)
+		if !errors.Is(err, intl.ErrInvalidValue) {
+			t.Errorf("Marshal(%#v) = %s, %v, want invalid %s", week, data, err, tc.field)
+			continue
+		}
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "locale", tc.field, tc.value, "")
+		testcontract.AssertErrorExpected(t, err, "a time.Weekday from 0 through 6")
 	}
 }
 

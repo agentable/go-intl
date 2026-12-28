@@ -1,8 +1,13 @@
 package numberformat
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"testing"
+
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/testcontract"
 )
 
 func TestResolvedGroupingJSON(t *testing.T) {
@@ -55,10 +60,40 @@ func TestResolvedGroupingJSON(t *testing.T) {
 
 func TestGroupingJSONRejectsInvalidStrategy(t *testing.T) {
 	t.Parallel()
-	for _, data := range []string{"true", "null", `"false"`, `"none"`, "1"} {
-		got := UseGroupingMin2
-		if err := json.Unmarshal([]byte(data), &got); err == nil || got != UseGroupingMin2 {
-			t.Errorf("decoded %s to %q with error %v", data, got, err)
+
+	for _, tc := range []struct{ data, value string }{
+		{"true", "true"}, {"null", "null"}, {"-1.0e2", "-1.0e2"},
+		{`"false"`, "false"}, {`"\u006eone"`, "none"}, {`""`, ""},
+		{`{"key":"value"}`, "object"}, {`[1,2]`, "array"},
+	} {
+		t.Run(tc.data, func(t *testing.T) {
+			got := UseGroupingMin2
+			err := json.Unmarshal([]byte(tc.data), &got)
+			if !errors.Is(err, intl.ErrInvalidValue) || got != UseGroupingMin2 {
+				t.Fatalf("decoded %s to %q with error %v", tc.data, got, err)
+			}
+			testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "useGrouping", tc.value, "")
+		})
+	}
+}
+
+func TestGroupingUnmarshalJSON(t *testing.T) {
+	t.Parallel()
+
+	got := UseGroupingMin2
+	for _, tc := range []struct {
+		data string
+		want UseGrouping
+	}{
+		{" \tfalse\r\n", UseGroupingFalse},
+		{`"\u0061uto"`, UseGroupingAuto},
+	} {
+		if err := got.UnmarshalJSON([]byte(tc.data)); err != nil || got != tc.want {
+			t.Errorf("UnmarshalJSON(%q) = %q, %v, want %q", tc.data, got, err, tc.want)
 		}
+	}
+	err := got.UnmarshalJSON([]byte("\u00a0false"))
+	if _, ok := errors.AsType[*jsontext.SyntacticError](err); !ok || got != UseGroupingAuto {
+		t.Errorf("expected invalid JSON whitespace to preserve grouping and syntax error, got %q, %v", got, err)
 	}
 }

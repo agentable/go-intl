@@ -229,8 +229,8 @@ func loadCurrencyFormats(path, locale string, fields map[string]jsontext.Value, 
 	for _, plural := range slices.Sorted(maps.Keys(currency.name)) {
 		pattern := currency.name[plural]
 		field := "unitPattern-count-" + plural
-		if err := validatePatternPlaceholders(field, pattern, "{0}", "{1}"); err != nil {
-			return fmt.Errorf("parse %s currencyFormats-numberSystem-%s: %w", path, ns, err)
+		if _, err := cldrpattern.PartitionList(pattern); err != nil {
+			return fmt.Errorf("parse %s currencyFormats-numberSystem-%s %s: %w", path, ns, field, err)
 		}
 	}
 	if len(currency.name) > 0 {

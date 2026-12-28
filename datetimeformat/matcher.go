@@ -1,6 +1,9 @@
 package datetimeformat
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 const (
 	removalPenalty              = 120
@@ -14,53 +17,42 @@ const (
 )
 
 func matchBestFit(opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
-	return adjustFieldTypes(selectBestFitFormat(opts, formats), opts)
+	return adjustFieldTypes(selectFormat(BestFitFormatMatcher, opts, formats), opts)
 }
 
-func matchBasic(opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
-	return selectBasicFormat(opts, formats)
-}
-
-func selectBasicFormat(opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
-	if len(formats) == 0 {
-		return skeletonFormat{}
-	}
-	bestFormat := formats[0]
-	bestScore := scoreBasicFormat(opts, formats[0])
-	for _, format := range formats[1:] {
-		candidateScore := scoreBasicFormat(opts, format)
-		if candidateScore > bestScore {
-			bestScore = candidateScore
-			bestFormat = format
-		}
-	}
-	return bestFormat
-}
-
-func selectBestFitFormat(opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
-	if len(formats) == 0 {
-		return skeletonFormat{}
-	}
-	bestFormat := formats[0]
-	bestScore := scoreBestFitFormat(opts, formats[0])
-	bestRank := bestFitTieBreakRank(opts, formats[0])
-	for _, format := range formats[1:] {
-		candidateScore := scoreBestFitFormat(opts, format)
-		if candidateScore > bestScore {
-			bestScore = candidateScore
-			bestFormat = format
-			bestRank = bestFitTieBreakRank(opts, format)
+func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
+	var best skeletonFormat
+	bestScore := math.MinInt
+	for _, format := range formats {
+		if !matchesClock(opts, format) {
 			continue
 		}
-		if candidateScore == bestScore {
-			candidateRank := bestFitTieBreakRank(opts, format)
-			if candidateRank > bestRank {
-				bestFormat = format
-				bestRank = candidateRank
-			}
+		var score int
+		if matcher == BasicFormatMatcher {
+			score = scoreBasicFormat(opts, format)
+		} else {
+			score = scoreBestFitFormat(opts, format)
 		}
+		if score < bestScore {
+			continue
+		}
+		if score == bestScore && (matcher == BasicFormatMatcher || bestFitTieBreakRank(opts, format) <= bestFitTieBreakRank(opts, best)) {
+			continue
+		}
+		best, bestScore = format, score
 	}
-	return bestFormat
+	return best
+}
+
+// An automatic AM/PM marker and its placement belong to the clock family.
+// An explicit flexible period can accompany either family.
+func matchesClock(opts skeletonOptions, format skeletonFormat) bool {
+	if opts.Hour != "" && opts.DayPeriod != "" {
+		// Some B skeletons render a standard AM/PM marker instead.
+		_, flexible := firstPatternFieldWidth(format.Pattern, "B")
+		return format.Hour != "" && flexible
+	}
+	return opts.Hour12 == nil || format.Hour == "" || *opts.Hour12 == hourCycleIs12Hour(format.HourCycle)
 }
 
 // bestFitTieBreakRank breaks equal-score BestFit ties symmetrically and
@@ -268,7 +260,6 @@ func scoreBasicField(want, have MonthStyle) int {
 
 func scoreBestFitFormat(opts skeletonOptions, format skeletonFormat) int {
 	score := 0
-	score += scoreHourCycleField(opts.Hour12, format.HourCycle)
 	score += scoreStyleField(MonthStyle(opts.Weekday), MonthStyle(format.Weekday))
 	score += scoreStyleField(MonthStyle(opts.Era), MonthStyle(format.Era))
 	score += scoreNumericField(opts.Year, format.Year)
@@ -281,13 +272,6 @@ func scoreBestFitFormat(opts skeletonOptions, format skeletonFormat) int {
 	score += scoreFractionalSecondDigits(opts.FractionalSecondDigits, format.FractionalSecondDigits)
 	score += scoreTimeZoneNameField(opts.TimeZoneName, format.TimeZoneName)
 	return score
-}
-
-func scoreHourCycleField(want12 *bool, have HourCycle) int {
-	if want12 == nil || have == "" || *want12 == hourCycleIs12Hour(have) {
-		return 0
-	}
-	return -removalPenalty
 }
 
 func hourCycleIs12Hour(hourCycle HourCycle) bool {

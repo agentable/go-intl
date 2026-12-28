@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestFormatToPartsEmptyIsSlice(t *testing.T) {
+func TestFormatToPartsEmptyJSON(t *testing.T) {
 	t.Parallel()
 
 	f, err := New("en", Options{})
@@ -13,15 +13,23 @@ func TestFormatToPartsEmptyIsSlice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	parts := f.FormatToParts(nil)
-	if parts == nil {
-		t.Error("FormatToParts([]) = nil, want empty non-nil slice")
-	}
-	data, err := json.Marshal(parts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data) != "[]" {
-		t.Errorf("json.Marshal(FormatToParts([])) = %s, want []", data)
+	for _, tc := range []struct {
+		list []string
+		want string
+	}{
+		{nil, "[]"},
+		{[]string{""}, `[{"type":"element","value":""}]`},
+	} {
+		parts := f.FormatToParts(tc.list)
+		if parts == nil {
+			t.Fatalf("FormatToParts(%q) = nil, want a non-nil slice", tc.list)
+		}
+		data, err := json.Marshal(parts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != tc.want {
+			t.Errorf("json.Marshal(FormatToParts(%q)) = %s, want %s", tc.list, data, tc.want)
+		}
 	}
 }

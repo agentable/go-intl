@@ -22,7 +22,7 @@ type patternData struct {
 
 type stylePatternData struct {
 	dateOptions     skeletonOptions
-	timeOptions     skeletonOptions
+	timeFormat      skeletonFormat
 	dateProgram     patternProgram
 	dateTimeProgram pattern.Pattern
 }
@@ -54,10 +54,11 @@ func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
 	}
 	for idx, style := range dateTimeStyles {
 		dp := dateStylePattern(gregorian, style)
+		tp := timeStylePattern(gregorian, style)
 		dtp := dateTimeStylePattern(gregorian, style)
 		data.styleOptions[idx] = stylePatternData{
 			dateOptions:     stylePatternOptions(dp),
-			timeOptions:     timeStylePatternOptions(timeStylePattern(gregorian, style)),
+			timeFormat:      parseSkeleton(tp, tp, ""),
 			dateProgram:     compilePatternProgram(dp),
 			dateTimeProgram: compileDateTimeProgram(dtp),
 		}

@@ -24,7 +24,8 @@ func TestLoadMetazonesComposesZoneHistoryAndLocalizedNames(t *testing.T) {
 	want := Metazones{
 		ZoneToMetazones: map[string][]MetazonePeriod{
 			"America/Argentina/La_Rioja": {
-				{Metazone: "Argentina", Start: openMetazoneStart, End: unixMillis(1991, time.March, 1, 2, 0)},
+				{Metazone: "Argentina", Start: openMetazoneStart, End: unixMillis(1991, time.March, 1, 2, 0),
+					StandardOffsetMs: -3 * time.Hour.Milliseconds(), DaylightOffsetMs: -2 * time.Hour.Milliseconds()},
 				{Metazone: "Argentina_Western", Start: unixMillis(1991, time.March, 1, 2, 0), End: openMetazoneEnd},
 			},
 			"America/Chicago": {
@@ -52,6 +53,7 @@ func TestLoadMetazonesComposesZoneHistoryAndLocalizedNames(t *testing.T) {
 		},
 		ZoneNames: map[string]map[string]MetazoneNames{
 			"en": {
+				"America/Argentina/La_Rioja": {LongDaylight: "Rioja Summer Time", ShortGeneric: "RT"},
 				"America/New_York": {
 					LongGeneric:   "New York Time",
 					LongStandard:  "New York Standard Time",
@@ -62,8 +64,9 @@ func TestLoadMetazonesComposesZoneHistoryAndLocalizedNames(t *testing.T) {
 		},
 		ExemplarCities: map[string]map[string]string{
 			"en": {
-				"America/Chicago":  "Chicago",
-				"America/New_York": "New York",
+				"America/Argentina/Rio_Gallegos": "Río Gallegos",
+				"America/Chicago":                "Chicago",
+				"America/New_York":               "New York",
 			},
 		},
 		Formats: map[string]TimeZoneFormats{
@@ -82,6 +85,14 @@ func TestLoadZoneToMetazoneRejectsInvalidInput(t *testing.T) {
 	}{
 		{name: "invalid json", raw: `{`},
 		{name: "missing supplemental", raw: `{}`},
+		{
+			name: "invalid standard offset",
+			raw:  `{"supplemental":{"metaZones":{"metazoneInfo":{"timezone":{"Test":{"usesMetazone":{"_mzone":"Test","_stdOffset":"+24:00","_dstOffset":"+01"}}}}}}}`,
+		},
+		{
+			name: "invalid daylight offset",
+			raw:  `{"supplemental":{"metaZones":{"metazoneInfo":{"timezone":{"Test":{"usesMetazone":{"_mzone":"Test","_stdOffset":"+00","_dstOffset":"+01:60"}}}}}}}`,
+		},
 		{
 			name: "missing metaZones",
 			raw:  `{"supplemental":{}}`,
@@ -358,12 +369,15 @@ func mustWriteMetazoneFixture(t *testing.T, root string) {
 									{
 										"usesMetazone": {
 											"_mzone": "Argentina",
+											"_stdOffset": "-03",
+											"_dstOffset": "-02",
 											"_to": "1991-03-01 02:00"
 										}
 									},
 									{
 										"usesMetazone": {
 											"_mzone": "Argentina_Western",
+											"_stdOffset": "-04",
 											"_from": "1991-03-01 02:00"
 										}
 									}
@@ -433,6 +447,10 @@ func mustWriteTimeZoneNamesFixture(t *testing.T, root, locale string) {
 						},
 						"zone": {
 							"America": {
+								"Argentina": {
+									"Rio_Gallegos": {"_type":"zone", "exemplarCity":"Río Gallegos"},
+									"La_Rioja": {"long":{"daylight":"Rioja Summer Time"}, "short":{"generic":"RT"}}
+								},
 								"Chicago": {
 									"exemplarCity": "Chicago"
 								},

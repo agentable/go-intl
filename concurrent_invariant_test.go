@@ -1,6 +1,7 @@
 package intl_test
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -221,4 +222,71 @@ func TestAllConstructorsConcurrentRaceStress(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestConcurrentFirstDateRange(t *testing.T) {
+	t.Parallel()
+
+	opts := datetimeformat.Options{
+		TimeZone: "America/New_York", NumberingSystem: "arab", Hour12: new(false),
+		Hour: "numeric", Minute: "numeric", Second: "numeric", FractionalSecondDigits: 3,
+	}
+	start := time.Date(2025, time.November, 2, 5, 30, 0, 123_000_000, time.UTC)
+	end := start.Add(time.Millisecond)
+	serial := mustDateTimeFormat(t, opts)
+	want := serial.FormatRange(start, end)
+	wantParts := serial.FormatRangeToParts(start, end)
+
+	shared := mustDateTimeFormat(t, opts)
+	*opts.Hour12 = true
+	concurrentFirstUse(func() {
+		if got := shared.AppendFormatRange([]byte(">"), start, end); string(got) != ">"+want {
+			t.Errorf("AppendFormatRange = %q, want %q", got, ">"+want)
+		}
+		if got := shared.FormatRangeToParts(start, end); !slices.Equal(got, wantParts) {
+			t.Errorf("FormatRangeToParts = %#v, want %#v", got, wantParts)
+		}
+	})
+}
+
+func TestConcurrentFirstDuration(t *testing.T) {
+	t.Parallel()
+
+	opts := durationformat.Options{
+		Style: durationformat.DigitalStyle, NumberingSystem: "arab", FractionalDigits: new(3),
+	}
+	value := durationformat.Duration{Days: 3, Hours: 5, Minutes: 27, Seconds: 9, Milliseconds: 125}
+	serial := mustDurationFormat(t, opts)
+	want, err := serial.Format(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantParts, err := serial.FormatToParts(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shared := mustDurationFormat(t, opts)
+	*opts.FractionalDigits = 0
+	concurrentFirstUse(func() {
+		if got, err := shared.AppendFormat([]byte(">"), value); err != nil || string(got) != ">"+want {
+			t.Errorf("AppendFormat = %q, %v, want %q", got, err, ">"+want)
+		}
+		if got, err := shared.FormatToParts(value); err != nil || !slices.Equal(got, wantParts) {
+			t.Errorf("FormatToParts = %#v, %v, want %#v", got, err, wantParts)
+		}
+	})
+}
+
+func concurrentFirstUse(check func()) {
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	for range 8 {
+		workers.Go(func() {
+			<-start
+			check()
+		})
+	}
+	close(start)
+	workers.Wait()
 }

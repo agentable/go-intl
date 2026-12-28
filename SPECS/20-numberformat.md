@@ -21,6 +21,10 @@ Resolve locale and numbering system, style, currency/unit options, digit options
 
 Round with the same decimal engine used for plurals. Percent scales the mathematical value before choosing an exponent. A carry can change compact magnitude or engineering exponent. Select compact suffixes using the *scaled display decimal* and selected compact exponent. Test an explicit positive-one pattern after rounding, ignoring leading integer zeros and trailing fraction zeros. For example, French long compact 1,000 remains `mille` with a two-digit integer minimum. Select currency names and unit inflections from the formatted decimal with visible precision and full magnitude restored. These decisions differ for a mantissa such as 1.00 and matter in languages whose plural rule sees visible zeros.
 
+Compact notation uses the largest applicable magnitude in the locale data.
+For example, Japanese switches from 兆 to 京 at 10¹⁶, including when a
+rounding carry crosses that boundary.
+
 ## Localized partitions
 
 Compile reachable affixes and plural placements at construction. Select currency-specific patterns and separators when supplied for standard symbol/code formatting, retaining independent currency digit rules. Narrow symbols fall back to ordinary symbols. Currency-name placement uses the applicable plural unit pattern, keeps the number's sign, and preserves any adjacent directional literals. Accounting consumes a negative sign only when its subpattern does so. Complete compact currency patterns own their signs and placement. Respect the locale's group sizes, minimum grouping threshold, digit substitution and numbering-system fallback.
@@ -36,6 +40,11 @@ day. When the pattern omits `{0}`, place any sign selected by `SignDisplay`
 before the word. Keep adjacent direction marks in separate `literal` parts.
 With the default sign setting, the range from −1 to 1 day retains both
 endpoints and assigns `minusSign` to `startRange`.
+
+If applying the range plural form would hide distinct quantities, keep
+each original endpoint and share only the range separator. In Nepali
+with long mile units, 2 to 1 displays as `२ माइल–माइल`. The final word
+represents one mile and belongs to `endRange`.
 
 Single-value formatting supports negative zero, NaN, and both infinities. Range formatting rejects NaN before writing output. The `intl.ErrInvalidValue`
 error names the first invalid endpoint (`start` before `end`) and reports

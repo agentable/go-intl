@@ -4,7 +4,11 @@ A skeleton expresses requested fields and widths. A locale pattern also supplies
 
 Read field runs using LDML quoting rules. Doubled apostrophes produce one literal apostrophe and quoted field letters stay literal. Distinguish format and stand-alone month/weekday forms, clock families, fractional seconds, flexible day periods and zone-name widths. An automatic AM/PM marker does not make dayPeriod a resolved caller option.
 
-Basic matching applies ECMA-402 presence and directional width penalties, including the specific time-zone-name fallbacks. Preserve the first candidate on tied scores and its chosen widths. Best fit can adjust field widths and select the appropriate clock family while retaining the locale's literals and grammar. Merely substituting the hour letter can put day-period words on the wrong side. Preserve explicit flexible day-period tokens across such changes.
+Basic matching applies ECMA-402 presence and directional width penalties, including the specific time-zone-name fallbacks. Preserve the first candidate on tied scores and its chosen widths. Best fit can adjust field widths while retaining the locale's literals and grammar.
+
+For both time-only and combined patterns, match hours within the requested clock family so the locale controls the presence and position of AM/PM. When the caller requests both an hour and a flexible day period, keep both fields across clock families. A day period requested alone does not add an hour.
+
+Use the executed time style to determine interval precision. Reuse a matched interval skeleton only when it covers the same fields. For example, a long style that displays seconds distinguishes 11:59:58 from 11:59:59 even if the closest available skeleton omits seconds.
 
 Generate executable supported patterns, interval patterns and date/time glue from the same locale data. Validate field grammar, escapes and placeholder cardinality when admitting data. Compile fractional-second insertion and locale decimal separators with the pattern. Keep fallback decisions deterministic when the available skeleton set lacks an exact field combination.
 

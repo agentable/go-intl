@@ -14,13 +14,32 @@ func TestProfileNormalize(t *testing.T) {
 	t.Parallel()
 
 	profile := Profile{
-		Locales: []string{"zh-Hans-CN", "en", "und", "en", ""},
+		Locales: []string{"zh-hans-cn", "en", "und", "en", "", "hy-SU", "hy-RU"},
 	}
 	if err := profile.Normalize(); err != nil {
 		t.Fatalf("Normalize() error = %v", err)
 	}
-	if got, want := strings.Join(profile.Locales, ","), "en,zh-Hans-CN"; got != want {
+	if got, want := strings.Join(profile.Locales, ","), "en,hy-AM,hy-RU,zh-Hans-CN"; got != want {
 		t.Fatalf("Locales = %q, want %q", got, want)
+	}
+}
+
+func TestProfileRejectsInvalidLocaleIdentities(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, locales, invalid string }{
+		{"empty subtag", `["en","en--US"]`, "en--US"},
+		{"extension", `["en-u-nu-latn"]`, "en-u-nu-latn"},
+		{"duplicate casing", `["en-US","en-us"]`, "en-us"},
+		{"duplicate alias", `["he","iw"]`, "iw"},
+		{"duplicate regional alias", `["hy-AM","hy-SU"]`, "hy-SU"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := writeProfileTestFile(t, `{"locales":`+tc.locales+`}`)
+			if _, err := Read(path); err == nil || !strings.Contains(err.Error(), tc.invalid) {
+				t.Fatalf("Read() error = %v, want invalid locale %q", err, tc.invalid)
+			}
+		})
 	}
 }
 

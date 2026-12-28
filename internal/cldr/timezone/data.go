@@ -17,10 +17,10 @@ import (
 var _payload string
 
 var (
-	_tzKeyBlob            = flateblob.Blob{Data: &_payload, Start: 4, End: 3400, RawLen: 7992}
-	_tzDisplayKeyBlob     = codec.Span{Data: &_payload, Start: 3400, End: 4102}
-	_tzMetazonePeriodBlob = flateblob.Blob{Data: &_payload, Start: 4102, End: 11296, RawLen: 26780}
-	_tzNamesIndexBlob     = codec.Span{Data: &_payload, Start: 11296, End: 11850}
-	_tzNamesBlob          = flateblob.Chunked{Data: &_payload, Start: 11850, End: 337153}
-	_tzFormatsBlob        = codec.Span{Data: &_payload, Start: 337153, End: 340741}
+	_tzKeyBlob            = flateblob.Blob{Data: &_payload, Start: 4, End: 3559, RawLen: 8465}
+	_tzDisplayKeyBlob     = codec.Span{Data: &_payload, Start: 3559, End: 4261}
+	_tzMetazonePeriodBlob = flateblob.Blob{Data: &_payload, Start: 4261, End: 11473, RawLen: 26801}
+	_tzNamesIndexBlob     = codec.Span{Data: &_payload, Start: 11473, End: 12015}
+	_tzNamesBlob          = flateblob.Chunked{Data: &_payload, Start: 12015, End: 377858}
+	_tzFormatsBlob        = codec.Span{Data: &_payload, Start: 377858, End: 381446}
 )
