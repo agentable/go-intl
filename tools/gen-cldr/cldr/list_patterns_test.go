@@ -45,6 +45,11 @@ func TestLoadListPatternsMapsAndInherits(t *testing.T) {
 		"en-US": wantListPatterns(),
 	}
 	assertListPatternsByLocale(t, "loadListPatterns()", got, want)
+	got, err = loadListPatterns(root, []string{"en-US"}, localeParents{"en-US": "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertListPatternsByLocale(t, "explicit parent", got, map[string]ListPatterns{"en-US": wantListPatterns()})
 }
 
 func TestLoadListPatternsRejectsInvalidShape(t *testing.T) {

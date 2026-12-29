@@ -22,4 +22,4 @@ A complete installation must supply at least one reachable name for each of the 
 
 Filter language keys using the language identifier grammar. Store only the twelve ECMA-402 date-time fields, mapping CLDR `dayperiod`, `week` and `zone` to `dayPeriod`, `weekOfYear` and `timeZoneName`.
 
-The locale pattern and any supplied separator must contain both `{0}` and `{1}`. Either may appear first or recur. A missing or null separator defaults to `{0}, {1}`. Reject an empty separator, unpaired braces and unknown placeholders before writing the tables.
+The locale pattern and any supplied separator must contain both `{0}` and `{1}`. Either may appear first or recur. A missing or null separator inherits the nearest supplied separator. When the parent chain has none, use `{0}, {1}`. Reject an empty separator, unpaired braces and unknown placeholders before writing the tables.

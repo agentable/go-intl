@@ -4,8 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	cldrpattern "github.com/agentable/go-intl/internal/pattern"
+
 	"github.com/agentable/go-intl/internal/cldr/number"
-	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 )
 
@@ -118,8 +119,8 @@ func TestNumberRoundTrip(t *testing.T) {
 
 func checkCompactMagnitude(t *testing.T, tag, ns, display string, magnitude int) {
 	t.Helper()
-	if magnitude < ecma402nf.MinCompactMagnitude || magnitude > ecma402nf.MaxCompactMagnitude {
-		t.Errorf("%s %s %s compact magnitude %d outside runtime bounds [%d, %d]", tag, ns, display, magnitude, ecma402nf.MinCompactMagnitude, ecma402nf.MaxCompactMagnitude)
+	if magnitude < cldrpattern.MinCompactMagnitude || magnitude > cldrpattern.MaxCompactMagnitude {
+		t.Errorf("%s %s %s compact magnitude %d outside runtime bounds [%d, %d]", tag, ns, display, magnitude, cldrpattern.MinCompactMagnitude, cldrpattern.MaxCompactMagnitude)
 	}
 }
 

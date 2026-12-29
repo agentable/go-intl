@@ -18,53 +18,48 @@ type ListPattern struct {
 }
 
 func loadListPatterns(root string, locales []string, parents localeParents) (map[string]ListPatterns, error) {
-	loaded := make(map[string]ListPatterns)
-	for _, locale := range locales {
-		if locale == undefinedLocale {
-			continue
-		}
-		path := filepath.Join(root, "cldr-misc-full", "main", locale, "listPatterns.json")
-		raw, ok, err := readOptionalFile(path)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		var doc struct {
-			Main map[string]struct {
-				ListPatterns map[string]ListPattern `json:"listPatterns"`
-			} `json:"main"`
-		}
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
-		}
-		body, ok := doc.Main[locale]
-		if !ok {
-			return nil, fmt.Errorf("listPatterns body missing for %s", locale)
-		}
-		if body.ListPatterns == nil {
-			return nil, fmt.Errorf("listPatterns data missing for %s", locale)
-		}
-		patterns := make(ListPatterns)
-		for _, key := range listPatternKeys {
-			pattern, ok := body.ListPatterns[key.cldr]
-			if !ok {
-				return nil, fmt.Errorf("listPatterns %s missing for %s", key.cldr, locale)
-			}
-			if err := validateListPattern(key.cldr, pattern); err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
-			}
-			if patterns[key.typ] == nil {
-				patterns[key.typ] = make(map[string]ListPattern)
-			}
-			patterns[key.typ][key.style] = pattern
-		}
-		if len(patterns) > 0 {
-			loaded[locale] = patterns
-		}
+	return inheritedLocaleData(root, locales, parents, readListPatterns)
+}
+
+func readListPatterns(root, locale string) (ListPatterns, error) {
+	path := filepath.Join(root, "cldr-misc-full", "main", locale, "listPatterns.json")
+	raw, ok, err := readOptionalFile(path)
+	if err != nil {
+		return nil, err
 	}
-	return inheritedLocaleData(locales, loaded, parents)
+	if !ok {
+		return nil, nil
+	}
+	var doc struct {
+		Main map[string]struct {
+			ListPatterns map[string]ListPattern `json:"listPatterns"`
+		} `json:"main"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	body, ok := doc.Main[locale]
+	if !ok {
+		return nil, fmt.Errorf("listPatterns body missing for %s", locale)
+	}
+	if body.ListPatterns == nil {
+		return nil, fmt.Errorf("listPatterns data missing for %s", locale)
+	}
+	patterns := make(ListPatterns)
+	for _, key := range listPatternKeys {
+		pattern, ok := body.ListPatterns[key.cldr]
+		if !ok {
+			return nil, fmt.Errorf("listPatterns %s missing for %s", key.cldr, locale)
+		}
+		if err := validateListPattern(key.cldr, pattern); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if patterns[key.typ] == nil {
+			patterns[key.typ] = make(map[string]ListPattern)
+		}
+		patterns[key.typ][key.style] = pattern
+	}
+	return patterns, nil
 }
 
 func validateListPattern(cldrKey string, pattern ListPattern) error {

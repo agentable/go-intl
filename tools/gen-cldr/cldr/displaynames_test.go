@@ -157,6 +157,42 @@ func TestLoadDisplayNamesUsesOrdinaryParents(t *testing.T) {
 	}
 }
 
+func TestDisplayNamesStopAtUnbundledParent(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	mustWriteMinimalLanguages(t, root, "zh")
+	mustWriteMinimalLanguages(t, root, "zh-Hant-HK")
+	mustWriteFile(t, filepath.Join(root, "cldr-localenames-full", "main", "zh-Hant", "territories.json"),
+		`{"main":{"zh-Hant":{"localeDisplayNames":{"territories":{"HK":"香港"}}}}}`)
+	got, err := loadDisplayNames(root, []string{"zh-Hant-HK", "zh-Hant", "zh"}, testCalendarKeys, localeParents{"zh-Hant": "und"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["zh-Hant"]; ok {
+		t.Error("advertised a locale without an inherited language table")
+	}
+	if hk, ok := got["zh-Hant-HK"]; !ok || hk.Parent != "" {
+		t.Errorf("zh-Hant-HK must stop before an unbundled parent, got %+v", got)
+	}
+}
+
+func TestDisplayNamesWithoutLocalLanguages(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	mustWriteDisplayNamesFixture(t, root, "es")
+	mustWriteFile(t, filepath.Join(root, "cldr-localenames-full", "main", "es-MX", "territories.json"),
+		`{"main":{"es-MX":{"localeDisplayNames":{"territories":{"MX":"","US":"EE.UU."}}}}}`)
+	got, err := loadDisplayNames(root, []string{"es-MX", "es"}, testCalendarKeys, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mx := got["es-MX"]
+	if name, ok := mx.Territories.Long["MX"]; !ok || name != "" || mx.Territories.Long["US"] != "EE.UU." || mx.Parent != "es" || !got[mx.Parent].Languages.hasNames() ||
+		mx.LocalePattern != "{0} ({1})" || mx.LocaleSeparator != "{0}, {1}" {
+		t.Errorf("lost local names or parent: %+v", got)
+	}
+}
+
 func TestReadLocaleParentsRejectsCycle(t *testing.T) {
 	t.Parallel()
 

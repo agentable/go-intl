@@ -59,19 +59,43 @@ func readLocaleParents(root string) (localeParents, error) {
 
 // List and relative-time records are inherited as a whole. A missing explicit
 // parent cannot be replaced by a shorter tag from a different branch.
-func inheritedLocaleData[T any](locales []string, loaded map[string]T, parents localeParents) (map[string]T, error) {
+func inheritedLocaleData[T ~map[string]V, V any](root string, locales []string, parents localeParents, read func(string, string) (T, error)) (map[string]T, error) {
+	loaded := make(map[string]T)
+	lookup := func(tag string) (T, error) {
+		if data, ok := loaded[tag]; ok {
+			return data, nil
+		}
+		data, err := read(root, tag)
+		if err == nil {
+			loaded[tag] = data
+		}
+		return data, err
+	}
 	out := make(map[string]T, len(locales))
 	for _, locale := range locales {
-		for tag := locale; tag != "" && tag != undefinedLocale; tag = parents.next(tag) {
-			if data, ok := loaded[tag]; ok {
-				out[locale] = data
-				break
+		for tag := locale; tag != "" && tag != undefinedLocale; tag = parentLocale(tag) {
+			data, err := lookup(tag)
+			if err != nil {
+				return nil, err
 			}
-			if parent, ok := parents[tag]; ok {
-				if _, found := loaded[parent]; !found || parent == undefinedLocale {
+			if len(data) == 0 {
+				parent, explicit := parents[tag]
+				if !explicit {
+					continue
+				}
+				// Load an unlisted parent without advertising it as a locale.
+				if parent != undefinedLocale {
+					data, err = lookup(parent)
+					if err != nil {
+						return nil, err
+					}
+				}
+				if len(data) == 0 {
 					return nil, fmt.Errorf("no data for %q or its explicit parent %q", tag, parent)
 				}
 			}
+			out[locale] = data
+			break
 		}
 	}
 	return out, nil

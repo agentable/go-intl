@@ -217,8 +217,8 @@ func compactExponentsForPluralRules(loc cldrnumber.Locale, cfg config) (compactE
 	if cfg.notation != string(CompactNotation) {
 		return nil, nil
 	}
-	entries := make(compactExponentSet, 0, ecma402nf.MaxCompactMagnitude-ecma402nf.MinCompactMagnitude+1)
-	for exponent := ecma402nf.MaxCompactMagnitude; exponent >= ecma402nf.MinCompactMagnitude; exponent-- {
+	entries := make(compactExponentSet, 0, cldrpattern.MaxCompactMagnitude-cldrpattern.MinCompactMagnitude+1)
+	for exponent := cldrpattern.MaxCompactMagnitude; exponent >= cldrpattern.MinCompactMagnitude; exponent-- {
 		other := loc.CompactPattern("", cfg.compactDisplay, exponent, "other")
 		if other == "" {
 			continue

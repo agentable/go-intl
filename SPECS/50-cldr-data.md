@@ -11,9 +11,25 @@ The manifest hashes each npm package's `package.json` metadata. Individual local
 
 Normalize and validate before publishing generated artifacts. Reject malformed templates, invalid references, cycles, duplicate canonical identities and ambiguous primary targets. Preserve meaningful absence and distinguish CLDR inheritance, an explicit value, a fallback policy and synthesized data. Compile plural functions and sparse range rules from the matching data profile. Preserve Unicode, FormatJS and Test262 licensing at their respective distribution boundaries.
 
+Require direct alias targets. For subdivisions, validate the first
+replacement after expanding a two-letter region to its `zzzz` form.
+Week data uses `sun` through `sat`. Reject unrecognized day names.
+
+Match the version of each plural source against the pinned CLDR version.
+Preserve the casing of language, script and region keys. The `other` rule
+may supply examples after `@` and must have no condition.
+
 The manifest lists canonical language IDs from the configured profile. The tools module checks the list and source digest against the profile during `task data:contract`. Root module tests use only the bundled manifest. Identical entries are deduplicated. Reject malformed IDs and distinct spellings of the same canonical ID. Generate plural rules for every configured ID and every locale in the number table, including loaded parents. Keep more specific regional rules when present.
 
-For list patterns and relative-time fields, use a locale's own record when available. Otherwise follow ordinary CLDR parent overrides before shortening the tag. Reject a missing record when its explicit parent is unavailable or is `und`. In particular, `zh-Hant` cannot inherit simplified Chinese date fields from `zh`.
+For list patterns and relative-time fields, use a locale's own record when available. Load an explicit parent outside the profile on demand without adding it to the supported list. Otherwise follow ordinary CLDR parent overrides before shortening the tag. Reject a missing record when its explicit parent is unavailable or is `und`. In particular, `zh-Hant` cannot inherit simplified Chinese date fields from `zh`.
+
+Display names may inherit a language table while retaining local territory
+and script translations. A present empty translation stops fallback.
+Inherit missing name composition patterns from the nearest ancestor.
+
+Compact patterns use powers of ten from 10³ through 10¹⁹. The `other`
+pattern must contain a number, including for currency alternatives.
+Keep the plain `0` fallback and allow forms such as French `mille` for 1.
 
 Each currency fraction record, including `DEFAULT`, must supply `_digits` in the supported range of 0 to 100. An explicit zero is valid. A currency absent from the table uses `DEFAULT`.
 
@@ -54,4 +70,4 @@ ISO patterns while preserving locale-specific interval formats.
 
 Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Both comparison and installation skip `testdata` directories. Identify generated Go files by their generator headers and binary payloads by both the `internal/cldr/<domain>/data.bin` path and the `GICL` prefix.
 
-Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. An I/O failure during installation can leave a partially written set. Surface the path and retain the candidate for recovery.
+Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. Replace each file with a completed sibling file so hard-linked backups keep their old bytes. An I/O failure during installation can still leave a mix of old and new files. Surface the path and retain the candidate for recovery.

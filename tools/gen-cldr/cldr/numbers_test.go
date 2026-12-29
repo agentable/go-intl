@@ -1078,6 +1078,27 @@ func TestParseCompactPatterns(t *testing.T) {
 	assertCompactPatterns(t, "parseCompactPatterns()", got, want)
 }
 
+func TestCompactPatternRequiresNumberForOther(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key, pattern    string
+		currency, valid bool
+	}{
+		{"1000-count-other", "mille", false, false},
+		{"1000-count-other-alt-alphaNextToNumber", "¤'0'K", true, false},
+		{"1000-count-1", "mille", false, true},
+		{"1000-count-one", "mille", false, true},
+		{"1000-count-other", "0", false, true},
+		{"10000000000000000000-count-other", "0K", false, true},
+		{"100000000000000000000-count-other", "0K", false, false},
+	} {
+		_, err := parseCompactDisplayPatterns(map[string]string{tc.key: tc.pattern}, tc.currency)
+		if (err == nil) != tc.valid {
+			t.Errorf("%s %q: got %v, want valid=%v", tc.key, tc.pattern, err, tc.valid)
+		}
+	}
+}
+
 func TestParseCompactPatternsRejectsInvalidKey(t *testing.T) {
 	t.Parallel()
 

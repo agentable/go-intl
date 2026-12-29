@@ -506,15 +506,19 @@ func parseCompactDisplayPatterns(raw map[string]string, currency bool) (map[int]
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
 		}
-		if baseKey != key {
-			count += "-alt-alphaNextToNumber"
-		}
 		pattern := raw[key]
 		if pattern == "" {
 			continue
 		}
-		if _, err := cldrpattern.ParseCompact(exp, pattern); err != nil {
+		parsed, err := cldrpattern.ParseCompact(exp, pattern)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		if count == "other" && !parsed.HasNumber {
+			return nil, fmt.Errorf("%s: compact fallback %q needs a number", key, pattern)
+		}
+		if baseKey != key {
+			count += "-alt-alphaNextToNumber"
 		}
 		if out[exp] == nil {
 			out[exp] = make(map[string]string)
@@ -539,7 +543,8 @@ func compactPatternKey(key string) (int, string, error) {
 }
 
 func validCompactMagnitude(magnitude string) bool {
-	if len(magnitude) < 4 || magnitude[0] != '1' {
+	exp := len(magnitude) - 1
+	if exp < cldrpattern.MinCompactMagnitude || exp > cldrpattern.MaxCompactMagnitude || magnitude[0] != '1' {
 		return false
 	}
 	for _, digit := range magnitude[1:] {

@@ -25,7 +25,12 @@ func TestLoadIdentityAliases(t *testing.T) {
 	if got["languageAlias"]["iw"] != "he" || got["territoryAlias"]["SU"] != "RU AM" || got["subdivisionAlias"]["fi01"] != "AX" {
 		t.Fatalf("lost alias values/order: %v", got)
 	}
-	for _, input := range []string{"{", `{"supplemental":{}}`, strings.Replace(valid, `"he"`, `""`, 1)} {
+	for _, input := range []string{"{", `{"supplemental":{}}`, strings.Replace(valid, `"he"`, `""`, 1),
+		strings.Replace(valid, `"he"`, `"iw"`, 1),
+		strings.Replace(valid, `"iw":`, `"he":{"_replacement":"iw"},"iw":`, 1),
+		strings.Replace(valid, `"fi01":`, `"fi02":{"_replacement":"fi01"},"fi01":`, 1),
+		strings.Replace(valid, `"AX"`, `"!"`, 1),
+	} {
 		mustWriteFile(t, path, input)
 		if _, err := loadIdentityAliases(root); err == nil {
 			t.Fatal("accepted missing/malformed alias source")

@@ -4,6 +4,9 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"path/filepath"
+	"strings"
+
+	"github.com/agentable/go-intl/internal/localeid"
 )
 
 // IdentityAliases contains CLDR replacements for Unicode language identifiers.
@@ -35,8 +38,26 @@ func loadIdentityAliases(root string) (IdentityAliases, error) {
 		}
 		result[kind] = map[string]string{}
 		for from, row := range rows {
-			if row.Replacement == "" {
-				return nil, fmt.Errorf("%s: empty replacement for %s %s", path, kind, from)
+			targets := strings.Fields(row.Replacement)
+			if len(targets) == 0 || strings.Join(targets, " ") != row.Replacement {
+				return nil, fmt.Errorf("%s: malformed replacement for %s %s", path, kind, from)
+			}
+			// The runtime uses the first subdivision once. A second lookup
+			// must leave the resulting Unicode extension unchanged.
+			if kind == "subdivisionAlias" {
+				target := strings.ToLower(targets[0])
+				if len(target) == 2 {
+					target += "zzzz"
+				}
+				if _, valid := localeid.UnicodeSubdivisionRegion(target); !valid {
+					return nil, fmt.Errorf("%s: invalid subdivision replacement %s for %s", path, target, from)
+				}
+				targets = []string{target}
+			}
+			for _, target := range targets {
+				if _, chained := rows[target]; chained {
+					return nil, fmt.Errorf("%s: chained %s %s -> %s", path, kind, from, target)
+				}
 			}
 			result[kind][from] = row.Replacement
 		}

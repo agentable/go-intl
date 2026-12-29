@@ -85,7 +85,7 @@ func formatScientificAppend(parts []Part, d decimal.Decimal, notation Notation, 
 	return parts, stylePluralOperand{formatted: formatted, exponent: pluralExponent, finite: true}
 }
 
-type compactPatternSet [ecma402nf.MaxCompactMagnitude + 1]*compactPatternEntry
+type compactPatternSet [cldrpattern.MaxCompactMagnitude + 1]*compactPatternEntry
 
 type compactPatternEntry struct {
 	exponent int
@@ -121,7 +121,7 @@ func compileCompactPatternFamily(loc cldrnumber.Locale, opts ResolvedOptions, nu
 		return loc.CompactPattern(numberingSystem, display, magnitude, plural)
 	}
 	var set compactPatternSet
-	for magnitude := ecma402nf.MinCompactMagnitude; magnitude < len(set); magnitude++ {
+	for magnitude := cldrpattern.MinCompactMagnitude; magnitude < len(set); magnitude++ {
 		other := patternFor(magnitude, "other")
 		if other == "" {
 			set[magnitude] = set[magnitude-1]

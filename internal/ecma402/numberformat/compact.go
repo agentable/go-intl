@@ -2,11 +2,7 @@ package ecma402nf
 
 import (
 	"github.com/agentable/go-intl/internal/decimal"
-)
-
-const (
-	MinCompactMagnitude = 3
-	MaxCompactMagnitude = 19
+	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 )
 
 type CompactExponentLookup func(magnitude int) (exponent int, ok bool)
@@ -31,7 +27,7 @@ func FormatCompactAppend(dst []byte, d decimal.Decimal, options ResolvedDigitOpt
 
 func compactExponentForMagnitude(lookup CompactExponentLookup) exponentForMagnitude {
 	return func(magnitude int) (int, bool) {
-		if magnitude < MinCompactMagnitude || lookup == nil {
+		if magnitude < cldrpattern.MinCompactMagnitude || lookup == nil {
 			return 0, false
 		}
 		return lookup(magnitude)

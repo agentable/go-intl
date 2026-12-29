@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/agentable/go-intl/internal/localeid"
 	pluralop "github.com/agentable/go-intl/internal/plural"
 )
 
@@ -78,10 +79,13 @@ var categoryOrder = [...]Category{
 
 // Render compiles the required plural rules and any available range tables
 // for the supplied data locales.
-func Render(pluralsPath, rangesPath, outDir string, locales []string) error {
+func Render(pluralsPath, rangesPath, outDir, wantVersion string, locales []string) error {
 	version, err := validatePluralInputVersions(pluralsPath, rangesPath)
 	if err != nil {
 		return err
+	}
+	if version != wantVersion {
+		return fmt.Errorf("CLDR plural input version %q, want pinned %q", version, wantVersion)
 	}
 	cardinal, ordinal, err := parsePluralRules(pluralsPath, locales)
 	if err != nil {
@@ -184,9 +188,32 @@ func readSupplementalMap(path, key string) (jsontext.Value, error) {
 	return payload, nil
 }
 
+// Validate casing without resolving historical language aliases in CLDR.
+func validRuleLocale(loc string) bool {
+	lang, rest, found := strings.Cut(loc, "-")
+	if canonical, ok := localeid.CanonicalUnicodeLanguageSubtag(lang); !ok || canonical != lang {
+		return false
+	}
+	if !found {
+		return true
+	}
+	part, region, hasRegion := strings.Cut(rest, "-")
+	if script, ok := localeid.CanonicalUnicodeScriptSubtag(part); ok {
+		if script != part {
+			return false
+		}
+		if !hasRegion {
+			return true
+		}
+		rest = region
+	}
+	canonical, ok := localeid.CanonicalUnicodeRegionSubtag(rest)
+	return ok && canonical == rest
+}
+
 func parsePluralLocaleRules(path, typeKey, loc string, rules map[string]string) ([]Rule, error) {
-	if strings.TrimSpace(loc) == "" {
-		return nil, fmt.Errorf("parse %s %s: blank locale key %q", path, typeKey, loc)
+	if !validRuleLocale(loc) {
+		return nil, fmt.Errorf("parse %s %s: invalid locale key %q", path, typeKey, loc)
 	}
 	if len(rules) == 0 {
 		return nil, fmt.Errorf("parse %s %s %s: plural rules missing", path, typeKey, loc)
@@ -203,6 +230,9 @@ func parsePluralLocaleRules(path, typeKey, loc string, rules map[string]string) 
 		}
 		expr, _, _ := strings.Cut(rules[key], "@")
 		expr = strings.TrimSpace(expr)
+		if category == categoryOther && expr != "" {
+			return nil, fmt.Errorf("parse %s %s %s: unexpected condition for other", path, typeKey, loc)
+		}
 		if category != categoryOther && expr == "" {
 			return nil, fmt.Errorf("parse %s %s %s: missing condition for %s", path, typeKey, loc, categoryName)
 		}
@@ -238,8 +268,8 @@ func parsePluralRanges(path string, locales []string) (map[string]map[RangeKey]C
 }
 
 func parsePluralLocaleRanges(path, loc string, rules map[string]string) (map[RangeKey]Category, error) {
-	if strings.TrimSpace(loc) == "" {
-		return nil, fmt.Errorf("parse %s pluralRanges: blank locale key %q", path, loc)
+	if !validRuleLocale(loc) {
+		return nil, fmt.Errorf("parse %s pluralRanges: invalid locale key %q", path, loc)
 	}
 	if len(rules) == 0 {
 		return nil, fmt.Errorf("parse %s pluralRanges %s: range rules missing", path, loc)

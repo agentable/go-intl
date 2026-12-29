@@ -41,45 +41,40 @@ func ValidateRelativeTimeFields(data map[string]RelativeTimeFields) error {
 }
 
 func loadRelativeTimeFields(root string, locales []string, parents localeParents) (map[string]RelativeTimeFields, error) {
-	loaded := make(map[string]RelativeTimeFields)
-	for _, locale := range locales {
-		if locale == undefinedLocale {
-			continue
-		}
-		path := filepath.Join(root, "cldr-dates-full", "main", locale, "dateFields.json")
-		raw, ok, err := readOptionalFile(path)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		var doc struct {
-			Main map[string]struct {
-				Dates struct {
-					Fields map[string]map[string]jsontext.Value `json:"fields"`
-				} `json:"dates"`
-			} `json:"main"`
-		}
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
-		}
-		body, ok := doc.Main[locale]
-		if !ok {
-			return nil, fmt.Errorf("dateFields body missing for %s", locale)
-		}
-		if body.Dates.Fields == nil {
-			return nil, fmt.Errorf("dateFields data missing for %s", locale)
-		}
-		fields, err := parseRelativeTimeFields(body.Dates.Fields)
-		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
-		}
-		if len(fields) > 0 {
-			loaded[locale] = fields
-		}
+	return inheritedLocaleData(root, locales, parents, readRelativeTimeFields)
+}
+
+func readRelativeTimeFields(root, locale string) (RelativeTimeFields, error) {
+	path := filepath.Join(root, "cldr-dates-full", "main", locale, "dateFields.json")
+	raw, ok, err := readOptionalFile(path)
+	if err != nil {
+		return nil, err
 	}
-	return inheritedLocaleData(locales, loaded, parents)
+	if !ok {
+		return nil, nil
+	}
+	var doc struct {
+		Main map[string]struct {
+			Dates struct {
+				Fields map[string]map[string]jsontext.Value `json:"fields"`
+			} `json:"dates"`
+		} `json:"main"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	body, ok := doc.Main[locale]
+	if !ok {
+		return nil, fmt.Errorf("dateFields body missing for %s", locale)
+	}
+	if body.Dates.Fields == nil {
+		return nil, fmt.Errorf("dateFields data missing for %s", locale)
+	}
+	fields, err := parseRelativeTimeFields(body.Dates.Fields)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return fields, nil
 }
 
 func parseRelativeTimeFields(raw map[string]map[string]jsontext.Value) (RelativeTimeFields, error) {

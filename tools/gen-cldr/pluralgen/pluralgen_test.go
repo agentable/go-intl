@@ -186,6 +186,18 @@ func TestParsePluralRulesRejectsInvalidDataShape(t *testing.T) {
 	}
 }
 
+func TestParsePluralRulesRejectsMisCasedLocaleAndConditionalOther(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []pluralRuleKind{cardinalRuleKind, ordinalRuleKind} {
+		for _, tc := range []struct{ loc, condition string }{{"pt-pt", ""}, {"kok-latn", ""}, {"en", "n = 2 @integer 2"}} {
+			_, err := parsePluralLocaleRules("rules.json", kind.cldrTypeKey(), tc.loc, map[string]string{"pluralRule-count-other": tc.condition})
+			if err == nil || !containsAll(err.Error(), tc.loc, "rules.json", kind.cldrTypeKey()) {
+				t.Errorf("%s %q other %q: got %v", kind, tc.loc, tc.condition, err)
+			}
+		}
+	}
+}
+
 func TestParsePluralRulesRequiresCondition(t *testing.T) {
 	t.Parallel()
 
@@ -244,17 +256,17 @@ func TestParsePluralRangesRejectsIncompleteKey(t *testing.T) {
 	}
 }
 
-func TestParsePluralRangesRejectsBlankLocale(t *testing.T) {
+func TestParsePluralRangesRejectsInvalidLocale(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "pluralRanges.json")
-	for _, loc := range []string{"", "  "} {
+	for _, loc := range []string{"", "  ", "pt-pt"} {
 		writeTestFile(t, path, `{"supplemental":{"plurals":{
 			"fr":{"pluralRange-start-one-end-one":"one"},
 			"`+loc+`":{"pluralRange-start-one-end-other":"one"}
 		}}}`)
 		if _, err := parsePluralRanges(path, []string{"en"}); err == nil || !containsAll(err.Error(), path, "pluralRanges", "locale") {
-			t.Errorf("parsePluralRanges with locale %q error = %v, want blank locale with source context", loc, err)
+			t.Errorf("parsePluralRanges with locale %q error = %v, want invalid locale with source context", loc, err)
 		}
 	}
 }
@@ -320,7 +332,11 @@ func TestRenderGeneratesPluralRuleFiles(t *testing.T) {
 	writePluralRuleFixtures(t, dir)
 	out := filepath.Join(dir, "out")
 
-	err := Render(filepath.Join(dir, "plurals.json"), filepath.Join(dir, "pluralRanges.json"), out, testPluralLocales())
+	plurals, ranges := filepath.Join(dir, "plurals.json"), filepath.Join(dir, "pluralRanges.json")
+	if err := Render(plurals, ranges, out, "49.0.0", testPluralLocales()); err == nil || !containsAll(err.Error(), "48.1.0", "49.0.0") {
+		t.Fatalf("mismatched version: %v", err)
+	}
+	err := Render(plurals, ranges, out, "48.1.0", testPluralLocales())
 	if err != nil {
 		t.Fatal(err)
 	}

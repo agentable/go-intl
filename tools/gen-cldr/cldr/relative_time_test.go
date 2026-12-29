@@ -68,6 +68,11 @@ func TestLoadRelativeTimeFieldsMapsAndInherits(t *testing.T) {
 		"en-GB":  world,
 	}
 	assertRelativeTimeFieldsByLocale(t, "loadRelativeTimeFields()", got, want)
+	got, err = loadRelativeTimeFields(root, []string{"en-GB"}, localeParents{"en-GB": "en-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRelativeTimeFieldsByLocale(t, "explicit parent", got, map[string]RelativeTimeFields{"en-GB": world})
 }
 
 func TestLoadRelativeTimeFieldsRejectsInvalidShape(t *testing.T) {

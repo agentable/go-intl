@@ -114,6 +114,29 @@ func TestGenerationUsesCandidateAliasesOnFirstInstall(t *testing.T) {
 	}
 }
 
+func TestInstallPreservesHardLink(t *testing.T) {
+	target, candidate := t.TempDir(), t.TempDir()
+	path := filepath.Join("cldr", "number", "data.bin")
+	backup := filepath.Join(target, "testdata", "backup.bin")
+	writeTestFile(t, backup, "GICL old")
+	current := filepath.Join(target, path)
+	if err := os.MkdirAll(filepath.Dir(current), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(backup, current); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(candidate, path), "GICL fresh")
+	if err := install(target, candidate); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{backup: "GICL old", current: "GICL fresh"} {
+		if got, err := os.ReadFile(file); err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v, want %q", file, got, err, want)
+		}
+	}
+}
+
 func TestInstallPreservesHandwrittenFiles(t *testing.T) {
 	target, candidate := t.TempDir(), t.TempDir()
 	sample := filepath.Join(target, "cldr", "codec", "testdata", "truncated.bin")

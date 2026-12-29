@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+const (
+	MinCompactMagnitude = 3
+	MaxCompactMagnitude = 19
+)
+
 type CompactPattern struct {
 	CompactAffixes
 	Negative  *CompactAffixes

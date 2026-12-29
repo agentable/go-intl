@@ -241,11 +241,5 @@ func localeNumberingOverrideLocales(numbers extract.Numbers) []string {
 }
 
 func weekdayOrdinal(day string) uint64 {
-	idx := slices.Index(weekdayOrder[:], day)
-	if idx < 0 {
-		return 0
-	}
-	return uint64(idx)
+	return uint64(cldr.WeekdayOrdinal(day))
 }
-
-var weekdayOrder = [...]string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}

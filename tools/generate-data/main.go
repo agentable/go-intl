@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json/v2"
 	"flag"
 	"fmt"
@@ -138,7 +139,7 @@ func install(target, candidate string) error {
 		if _, owned := current[path]; owned {
 			continue
 		}
-		if _, err := dir.Stat(path); err == nil {
+		if _, err := dir.Lstat(path); err == nil {
 			return fmt.Errorf("refuse to replace handwritten file %s", path)
 		} else if !os.IsNotExist(err) {
 			return err
@@ -148,7 +149,7 @@ func install(target, candidate string) error {
 		if err := dir.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			return fmt.Errorf("mkdir %s: %w", path, err)
 		}
-		if err := dir.WriteFile(path, fresh[path], 0o644); err != nil {
+		if err := replaceGeneratedFile(dir, path, fresh[path]); err != nil {
 			return fmt.Errorf("install %s: %w", path, err)
 		}
 	}
@@ -160,4 +161,24 @@ func install(target, candidate string) error {
 		}
 	}
 	return nil
+}
+
+// Replace the directory entry so a hard-linked backup keeps its original bytes.
+func replaceGeneratedFile(dir *os.Root, path string, data []byte) error {
+	tmp := path + ".tmp-" + rand.Text()
+	file, err := dir.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = dir.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = dir.Remove(tmp)
+	}
+	return err
 }

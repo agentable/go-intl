@@ -128,6 +128,15 @@ func TestLoadHourCyclePreferenceRejectsInvalidAllowedToken(t *testing.T) {
 	}
 }
 
+func TestWeekDataRejectsUnknownDay(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"firstDay", "weekendStart", "weekendEnd"} {
+		if err := validateWeekDataMap(field, map[string]string{"001": "sun", "US": "snu"}); err == nil {
+			t.Errorf("%s accepted snu", field)
+		}
+	}
+}
+
 func TestLoadWeekDataRejectsInvalidMinDays(t *testing.T) {
 	t.Parallel()
 

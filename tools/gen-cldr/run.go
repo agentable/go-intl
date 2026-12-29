@@ -177,7 +177,7 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		// a loaded parent outside the configured profile.
 		ruleLocales := slices.AppendSeq(slices.Clone(profile.Locales), maps.Keys(input.Numbers))
 		slices.Sort(ruleLocales)
-		if err := pluralgen.Render(cfg.PluralsFile, filepath.Join(supplemental, "pluralRanges.json"), cfg.PluralOut, slices.Compact(ruleLocales)); err != nil {
+		if err := pluralgen.Render(cfg.PluralsFile, filepath.Join(supplemental, "pluralRanges.json"), cfg.PluralOut, want.CLDR, slices.Compact(ruleLocales)); err != nil {
 			return fmt.Errorf("render plural rules for profile and number locales in %s: %w", source.Root, err)
 		}
 	}

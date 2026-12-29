@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -200,12 +201,24 @@ func validateWeekDataShape(data rawWeekData) error {
 	return validateWeekDataMap("minDays", data.MinDays)
 }
 
+// WeekdayOrdinal follows time.Weekday and returns -1 for unknown CLDR values.
+func WeekdayOrdinal(day string) int {
+	return slices.Index([]string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}, day)
+}
+
 func validateWeekDataMap(name string, values map[string]string) error {
 	if values == nil {
 		return fmt.Errorf("expected supplemental weekData %s map", name)
 	}
 	if values[worldRegion] == "" {
 		return fmt.Errorf("expected supplemental weekData %s %s default", name, worldRegion)
+	}
+	if name != "minDays" {
+		for region, day := range values {
+			if WeekdayOrdinal(day) < 0 {
+				return fmt.Errorf("weekData %s %s: invalid weekday %q", name, region, day)
+			}
+		}
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package cldr
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"fmt"
 	"path/filepath"
@@ -93,36 +94,48 @@ func ValidateDisplayNames(locale string, names map[string]DisplayNames, currenci
 
 func loadDisplayNames(root string, locales []string, calendarKeys map[string]bool, parents localeParents) (map[string]DisplayNames, error) {
 	loaded := make(map[string]DisplayNames)
-	for _, locale := range locales {
-		if locale == undefinedLocale {
-			continue
-		}
-		data, ok, err := readDisplayNamesLocale(root, locale, calendarKeys)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			loaded[locale] = data
-		}
-	}
-	out := make(map[string]DisplayNames, len(locales))
+	languageFiles := make(map[string]bool)
 	for _, tag := range locales {
 		if tag == undefinedLocale {
 			continue
 		}
-		parent := parents.next(tag)
-		for parent != "" {
-			if _, ok := loaded[parent]; ok {
-				break
-			}
-			parent = parents.next(parent)
+		data, hasLanguages, err := readDisplayNamesLocale(root, tag, calendarKeys)
+		if err != nil {
+			return nil, err
 		}
+		if hasLanguages || data.Territories.hasNames() || data.Scripts.hasNames() || data.Variants.hasNames() ||
+			data.Calendars.hasNames() || data.DateTimeFields.hasNames() || data.LocalePattern != "" {
+			loaded[tag] = data
+			languageFiles[tag] = hasLanguages
+		}
+	}
+	// A partial record can inherit language names. Drop orphans before
+	// linking parents so lookup never shortens an unbundled tag past und.
+	for tag := range loaded {
+		ancestor := tag
+		for ancestor != "" && !languageFiles[ancestor] {
+			ancestor = parents.next(ancestor)
+		}
+		if ancestor == "" {
+			delete(loaded, tag)
+		}
+	}
+	out := make(map[string]DisplayNames, len(locales))
+	for _, tag := range locales {
 		data, ok := loaded[tag]
-		if !ok {
-			data, ok = loaded[parent]
+		for next := parents.next(tag); next != ""; next = parents.next(next) {
+			ancestor, found := loaded[next]
+			if !found {
+				continue
+			}
+			if !ok {
+				data, ok = ancestor, true
+			}
+			data.Parent = cmp.Or(data.Parent, next)
+			data.LocalePattern = cmp.Or(data.LocalePattern, ancestor.LocalePattern)
+			data.LocaleSeparator = cmp.Or(data.LocaleSeparator, ancestor.LocaleSeparator)
 		}
 		if ok {
-			data.Parent = parent
 			out[tag] = data
 		}
 	}
@@ -154,9 +167,6 @@ func readDisplayNamesLocale(root, locale string, calendarKeys map[string]bool) (
 	if err != nil {
 		return DisplayNames{}, false, err
 	}
-	if !hasLanguages {
-		return DisplayNames{}, false, nil
-	}
 	data := DisplayNames{
 		Languages:       splitStyleData(languages, isDisplayLanguage),
 		Territories:     splitStyleData(territories, localeid.IsUnicodeRegionSubtag),
@@ -167,7 +177,7 @@ func readDisplayNamesLocale(root, locale string, calendarKeys map[string]bool) (
 		LocaleSeparator: separator,
 		Variants:        splitStyleData(variants, nil),
 	}
-	return data, true, nil
+	return data, hasLanguages, nil
 }
 
 // A present empty name stops fallback. A null or missing name does not.
