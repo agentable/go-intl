@@ -4,9 +4,11 @@ A skeleton expresses requested fields and widths. A locale pattern also supplies
 
 Read field runs using LDML quoting rules. Doubled apostrophes produce one literal apostrophe and quoted field letters stay literal. Distinguish format and stand-alone month/weekday forms, clock families, fractional seconds, flexible day periods and zone-name widths. An automatic AM/PM marker does not make dayPeriod a resolved caller option.
 
-Basic matching applies ECMA-402 presence and directional width penalties, including the specific time-zone-name fallbacks. Preserve the first candidate on tied scores and its chosen widths. Best fit can adjust field widths while retaining the locale's literals and grammar.
+Use a generic fallback only when the locale lacks that skeleton. Basic matching applies ECMA-402 presence and directional width penalties to the fields in the actual pattern, including the specific time-zone-name fallbacks. For example, the Czech `yMMMd` skeleton renders a numeric month in `d. M. y`. Preserve the first candidate on tied scores and its chosen widths. Best fit can adjust field widths while retaining the locale's literals and grammar.
 
-For both time-only and combined patterns, match hours within the requested clock family so the locale controls the presence and position of AM/PM. When the caller requests both an hour and a flexible day period, keep both fields across clock families. A day period requested alone does not add an hour.
+For both time-only and combined patterns, match hours within the requested clock family so the locale controls the presence and position of AM/PM. When the caller requests both an hour and a flexible day period, keep both fields across clock families. Keep the requested day period and minutes even when the selected pattern adds an hour. A day period requested alone does not add an hour.
+
+When a locale has no day-period rules of its own, use the language's rules with the locale's names. For example, `en-GB` uses the English rules to distinguish noon from the evening.
 
 Use the executed time style to determine interval precision. Reuse a matched interval skeleton only when it covers the same fields. For example, a long style that displays seconds distinguishes 11:59:58 from 11:59:59 even if the closest available skeleton omits seconds.
 

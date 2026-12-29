@@ -36,6 +36,17 @@ func SupportedCalendars() []string {
 	return slices.Clone(calendarIDs)
 }
 
+// DayPeriodLocale selects the rule set for a calendar locale. Regional and
+// script variants can supply their own names while sharing the language rules.
+func DayPeriodLocale(loc Locale, language string) Locale {
+	dayPeriodOnce.Do(loadDayPeriods)
+	if _, ok := dayPeriodRules[loc]; ok {
+		return loc
+	}
+	base, _ := ResolveLocale(language)
+	return base
+}
+
 // DayPeriodFor returns the day-period type that contains the given wall-clock
 // time for the locale, or "" when no rule matches. Point rules (From == To) take
 // precedence over range rules.

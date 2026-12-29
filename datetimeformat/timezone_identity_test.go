@@ -27,6 +27,32 @@ func TestPrimaryTimeZoneDisplayIdentity(t *testing.T) {
 	}
 }
 
+func TestAbidjanTimeZoneNames(t *testing.T) {
+	t.Parallel()
+	historical := time.Date(1900, time.January, 15, 12, 0, 0, 0, time.UTC)
+	modern := time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		form               TimeZoneName
+		historical, modern string
+	}{
+		{ShortTimeZoneName, "GMT-0:16:08", "GMT"},
+		{LongTimeZoneName, "GMT-00:16:08", "Greenwich Mean Time"},
+		{ShortGenericTimeZoneName, "Côte d’Ivoire Time", "GMT"},
+		{LongGenericTimeZoneName, "Côte d’Ivoire Time", "Greenwich Mean Time"},
+		{LongOffsetTimeZoneName, "GMT-00:16:08", "GMT+00:00"},
+	} {
+		t.Run(string(tc.form), func(t *testing.T) {
+			t.Parallel()
+			f, err := New("en-US", Options{TimeZone: "Africa/Abidjan", TimeZoneName: tc.form, Hour: NumericFieldStyle})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertZoneNameMethods(t, f, historical, tc.historical)
+			assertZoneNameMethods(t, f, modern, tc.modern)
+		})
+	}
+}
+
 func TestDublinTimeZoneNames(t *testing.T) {
 	t.Parallel()
 	spring := time.Date(2025, time.March, 30, 1, 0, 0, 0, time.UTC)

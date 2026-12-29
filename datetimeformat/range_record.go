@@ -67,6 +67,11 @@ func newRangePatternRecord(selected selectedPattern, patterns *patternData, form
 	}
 	record := rangePatternRecord{fallback: compileRangeFallbackProgram(gregorian.IntervalFallback)}
 	record.addDatePatterns(selected.dateFormat, gregorian.IntervalFormats)
+	// Clock fields need a local date for cross-day ranges. A zone label alone
+	// leaves the precision of the displayed date unchanged.
+	if selected.fields&(localFieldClock|localFieldNano) != 0 {
+		record.dateEnd = dateRangeDay
+	}
 	record.addTimePatterns(selected.timeFormat, gregorian.IntervalFormats)
 	record.addDateFallbackPatterns(selected, patterns, formatMatcher)
 	return record
@@ -99,7 +104,7 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 	// while pure-date skeletons only add fields strictly coarser than their
 	// coarsest present date field (e.g. "y" adds only "era", not month/day).
 	dateOptions := formatOptions(selected.dateFormat)
-	startField := dateRangeDay
+	startField := r.dateEnd
 	if selected.kind == patternDate {
 		switch {
 		case dateOptions.Era != "":
@@ -124,6 +129,10 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 				}
 				r.dateFallbacks[field] = compilePatternProgram(endpoint)
 			}
+		} else if field == dateRangeMonth && dateOptions.Year == "" && selected.timeFormat.Hour != "" {
+			// A month and clock still need day context across months,
+			// especially when narrow month names coincide.
+			r.dateFallbacks[dateRangeMonth] = r.dateFallbacks[dateRangeDay]
 		}
 		if field == dateRangeEra {
 			break
@@ -271,7 +280,7 @@ func dateRangeFieldEqual(key rune, start, end localTime) bool {
 }
 
 func (r rangePatternRecord) timeRelation(format *DateTimeFormat, start, end localTime) rangeRelation {
-	for field, key := range dateRangeKeys {
+	for field, key := range dateRangeKeys[:r.dateEnd+1] {
 		if !dateRangeFieldEqual(key, start, end) {
 			return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
 		}

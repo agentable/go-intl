@@ -28,10 +28,12 @@ Greenwich Mean Time at +00:00 and Irish Standard Time at +01:00 even when
 the host models winter as negative daylight saving. The choice affects only
 the name. Keep the local clock, offset and transition data unchanged.
 
-Try the zone-specific name before the metazone name. Missing specific names
-fall back to localized GMT. Preserve offset width, numbering-system digits,
-sign, direction marks and historical seconds. Never use the host abbreviation
-as a localized display name.
+Try the zone-specific name before the metazone name. Use the `GMT` metazone
+name only when the actual offset is zero. In Abidjan in 1900, for example,
+`en-US` shows `GMT-00:16:08` for a long specific name and `Côte d’Ivoire Time`
+for a long generic name. Missing specific names fall back to localized GMT.
+Preserve offset width, numbering-system digits, sign, direction marks and
+historical seconds. Never use the host abbreviation as a localized display name.
 
 Gregorian pattern data supplies month/weekday context, eras, clock and calendar fields. ISO dates can share Gregorian backing where ECMA-402 requires it. Flexible day periods use locale-specific point rules before half-open ranges, including ranges wrapping midnight. Read at the pattern's displayed precision.
 

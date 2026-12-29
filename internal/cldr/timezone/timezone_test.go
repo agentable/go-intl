@@ -191,7 +191,7 @@ func TestSpecificNameUsesMetazoneOffsets(t *testing.T) {
 	}{
 		{"Europe/Dublin", 2025, 0, "Greenwich Mean Time", "Greenwich Mean Time"},
 		{"Europe/Dublin", 2025, 1, "Irish Standard Time", "Irish Standard Time"},
-		{"Europe/Dublin", 2025, 2, "Greenwich Mean Time", "Irish Standard Time"},
+		{"Europe/Dublin", 2025, 2, "GMT+02:00", "Irish Standard Time"},
 		{"Europe/London", 2025, 0, "Greenwich Mean Time", "British Summer Time"},
 		{"Africa/Windhoek", 2001, 1, "West Africa Time", "West Africa Time"},
 		{"Africa/Windhoek", 2001, 2, "GMT+02:00", "GMT+02:00"},

@@ -212,6 +212,7 @@ func compileIntervalPattern(pattern string) intervalProgram {
 		}
 	}
 	var seen [128]uint8
+	var separator string
 	previousSource := intl.Shared
 	previousOK := false
 	for i := range steps {
@@ -236,6 +237,15 @@ func compileIntervalPattern(pattern string) intervalProgram {
 
 		nextSource, nextOK := nextIntervalFieldSource(steps[i+1:], &counts, &seen)
 		steps[i].source = surroundingIntervalSource(previousSource, previousOK, nextSource, nextOK)
+		if previousSource == intl.StartRange && nextSource == intl.EndRange {
+			separator = token.literal
+		}
+		// A separate clock unit in "HH:mm–HH:mm 'Uhr'" applies to both
+		// times. Keep suffixes repeated before the separator with the endpoint.
+		if !nextOK && previousSource == intl.EndRange && isTimePatternField(steps[i-1].token.field) &&
+			strings.TrimLeftFunc(token.literal, unicode.IsSpace) != token.literal && !strings.HasPrefix(separator, token.literal) {
+			steps[i].source = intl.Shared
+		}
 	}
 	return steps
 }

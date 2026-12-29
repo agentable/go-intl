@@ -2,11 +2,46 @@ package datetimeformat
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	intl "github.com/agentable/go-intl"
 )
+
+func TestDateRangeMonthAndHourIncludeBothDays(t *testing.T) {
+	t.Parallel()
+
+	march := time.Date(2026, time.March, 8, 3, 5, 0, 0, time.UTC)
+	may := march.AddDate(0, 2, 3)
+	for _, tc := range []struct {
+		month      MonthStyle
+		start, end time.Time
+		want       string
+	}{
+		{NarrowMonthStyle, march, may, "M 8, 3 AM – M 11, 3 AM"},
+		{NarrowMonthStyle, may, march, "M 11, 3 AM – M 8, 3 AM"},
+		{NarrowMonthStyle, march, march.AddDate(0, 2, 0), "M 8, 3 AM – M 8, 3 AM"},
+		{LongMonthStyle, march, may, "March 8 at 3 AM – May 11 at 3 AM"},
+	} {
+		f, err := New("en-US", Options{Month: tc.month, Hour: NumericFieldStyle, TimeZone: "UTC"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := f.FormatRangeToParts(tc.start, tc.end)
+		if got := f.FormatRange(tc.start, tc.end); got != tc.want || joinRangePartValues(parts) != tc.want {
+			t.Errorf("range = %q, parts %v, want %q", got, parts, tc.want)
+		}
+		days := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartDay })
+		want := []RangePart{
+			{Type: PartDay, Value: strconv.Itoa(tc.start.Day()), Source: intl.StartRange},
+			{Type: PartDay, Value: strconv.Itoa(tc.end.Day()), Source: intl.EndRange},
+		}
+		if !slices.Equal(days, want) {
+			t.Errorf("days = %v, want %v", days, want)
+		}
+	}
+}
 
 func TestDateRangePreservesDistinctFields(t *testing.T) {
 	t.Parallel()

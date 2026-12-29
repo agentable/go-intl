@@ -88,6 +88,10 @@ func TimeZoneDisplayName(loc Locale, zone string, form TimeZoneName, isDST, useS
 		return name
 	}
 	metazone := period.metazone
+	// Open-ended GMT periods can include older, nonzero local mean times.
+	if metazone == "GMT" && offsetMs != 0 {
+		metazone = ""
+	}
 	if useStandard && metazone != "" && (form == TimeZoneNameShortGeneric || form == TimeZoneNameLongGeneric) {
 		standardKind := zoneNameLongStandard
 		if form == TimeZoneNameShortGeneric {

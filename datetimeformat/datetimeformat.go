@@ -23,6 +23,7 @@ type DateTimeFormat struct {
 	hasHour12Resolved bool
 	hour12Resolved    bool
 	cldrLoc           cldrdate.Locale
+	dayPeriodLoc      cldrdate.Locale
 	gregorian         *cldrdate.Gregorian
 	patterns          *patternData
 	formatMatcher     FormatMatcher
@@ -102,6 +103,10 @@ func NewForLocales(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	pat.applyResolvedComponents(&resolved)
 	uses24Hour = resolvedUses24HourTime(resolved)
 	pat.compilePrograms()
+	dayPeriodLoc := cldrLoc
+	if pat.timeFormat.DayPeriod != "" {
+		dayPeriodLoc = cldrdate.DayPeriodLocale(cldrLoc, resolved.Locale.Language())
+	}
 	fractionalDecimal := ""
 	if resolved.FractionalSecondDigits != 0 {
 		dec := cldrnumber.Locale(cldrLoc).NumberSymbols(numberingSystem).Decimal
@@ -122,6 +127,7 @@ func NewForLocales(locales locale.List, opts Options) (*DateTimeFormat, error) {
 		hasHour12Resolved: hasHour12Resolved,
 		hour12Resolved:    hour12Resolved,
 		cldrLoc:           cldrLoc,
+		dayPeriodLoc:      dayPeriodLoc,
 		gregorian:         patterns.gregorian,
 		patterns:          patterns,
 		formatMatcher:     cfg.formatMatcher,

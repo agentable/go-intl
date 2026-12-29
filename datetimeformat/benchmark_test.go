@@ -3,7 +3,33 @@ package datetimeformat
 import (
 	"testing"
 	"time"
+
+	cldrdate "github.com/agentable/go-intl/internal/cldr/date"
 )
+
+// Measure first use of the pattern cache independently of CLDR decoding.
+func BenchmarkDateTimeFormat_ColdPatterns(b *testing.B) {
+	loc, ok := cldrdate.ResolveLocale("en-US")
+	if !ok {
+		b.Fatal("missing en-US calendar")
+	}
+	gregorian := cldrdate.GregorianView(loc)
+	b.Run("date", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = buildPatternData(gregorian)
+		}
+	})
+	b.Run("all-precisions", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			data := buildPatternData(gregorian)
+			for digits := 1; digits <= 3; digits++ {
+				_ = data.timePatternCandidates(digits)
+			}
+		}
+	})
+}
 
 func BenchmarkDateTimeFormat_DateStyleShort_PerCall(b *testing.B) {
 	date := benchmarkDate()

@@ -104,7 +104,7 @@ func (f *DateTimeFormat) flexibleDayPeriodValue(t localTime) string {
 	if !f.pattern.hasSecond {
 		t.Second = 0
 	}
-	if period := cldrdate.DayPeriodFor(f.cldrLoc, t.Hour, t.Minute, t.Second); period != "" {
+	if period := cldrdate.DayPeriodFor(f.dayPeriodLoc, t.Hour, t.Minute, t.Second); period != "" {
 		return period
 	}
 	if t.Hour < 12 {

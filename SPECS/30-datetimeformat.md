@@ -18,7 +18,16 @@ For an interval compare *semantic displayed fields*, including the relevant loca
 
 For dates, compare through the finest selected field even if the locale
 has no interval pattern. Two days in March collapse to one month when
-the formatter shows only the year and month. A weekday requires day precision.
+the formatter shows only the year and month. Adding a zone name alone
+preserves this precision. A weekday or a clock time requires day precision.
+
+When the month is the only date field alongside an hour, include the day
+at both endpoints across a month boundary. For example, with narrow months
+in `en-US`, March 8 to May 11 at 3 AM reads `M 8, 3 AM – M 11, 3 AM`.
+
+Mark a clock unit that applies to both times as `shared`. In the German
+interval `03:05–03:06 Uhr`, each colon belongs to its own endpoint and
+the final ` Uhr` applies to both.
 
 Share a date field only when its local calendar value matches at both
 endpoints. If the interval pattern would share different values, use the

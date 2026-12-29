@@ -1711,13 +1711,34 @@ func TestDateTimeFormatCombinesDateAndTimeStylesWithCLDRConnector(t *testing.T) 
 
 func TestDateTimeFormatBasicMatcherWithComponents(t *testing.T) {
 	t.Parallel()
-
-	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{FormatMatcher: BasicFormatMatcher, Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle})
-	if err != nil {
-		t.Fatalf("New(FormatMatcher=basic) error = %v", err)
-	}
-	if got, want := mustDateFormat(t, format, time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)), "May 8, 2026"; got != want {
-		t.Fatalf("Format() = %q, want %q", got, want)
+	instant := time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		tag                 string
+		matcher             FormatMatcher
+		requested, resolved MonthStyle
+		want                string
+	}{
+		{"en-US", BasicFormatMatcher, ShortMonthStyle, ShortMonthStyle, "May 8, 2026"},
+		// Czech yMMMd renders a numeric month. In Basic, long is closer to short.
+		{"cs", BasicFormatMatcher, ShortMonthStyle, LongMonthStyle, "8. května 2026"},
+		{"cs", BasicFormatMatcher, NumericMonthStyle, NumericMonthStyle, "8. 5. 2026"},
+		{"cs", BestFitFormatMatcher, ShortMonthStyle, NumericMonthStyle, "8. 5. 2026"},
+		{"ja", BasicFormatMatcher, ShortMonthStyle, NumericMonthStyle, "2026年5月8日"},
+	} {
+		f, err := NewForLocales(locale.List{intltest.Locale(t, tc.tag)}, Options{
+			TimeZone: "UTC", FormatMatcher: tc.matcher,
+			Year: NumericFieldStyle, Month: tc.requested, Day: NumericFieldStyle,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.ResolvedOptions().Month; got != tc.resolved {
+			t.Errorf("%s %s %s: resolved month = %q, want %q", tc.tag, tc.matcher, tc.requested, got, tc.resolved)
+		}
+		text, parts := f.Format(instant), f.FormatToParts(instant)
+		if text != tc.want || joinPartValues(parts) != tc.want {
+			t.Errorf("%s %s %s: format = %q, parts = %v, want %q", tc.tag, tc.matcher, tc.requested, text, parts, tc.want)
+		}
 	}
 }
 

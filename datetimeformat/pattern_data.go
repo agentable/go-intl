@@ -10,12 +10,13 @@ import (
 	"github.com/agentable/go-intl/internal/pattern"
 )
 
-// The calendar and its derived patterns are read-only once cached by locale.
+// The calendar and each candidate list are read-only after publication.
 type patternData struct {
 	gregorian                *cldrdate.Gregorian
 	combinedCandidates       []skeletonFormat
 	dateCandidates           []skeletonFormat
 	timeCandidates           []skeletonFormat
+	fractionalOnce           [3]sync.Once
 	fractionalTimeCandidates [3][]skeletonFormat
 	styleOptions             [4]stylePatternData
 }
@@ -27,18 +28,20 @@ type stylePatternData struct {
 	dateTimeProgram pattern.Pattern
 }
 
-var patternDataCache sync.Map
+var patternDataCache sync.Map // map[cldrdate.Locale]func() *patternData
 
 func patternDataFor(loc cldrdate.Locale) *patternData {
 	if loc == cldrdate.Undefined {
 		return buildPatternData(&cldrdate.Gregorian{})
 	}
-	if data, ok := patternDataCache.Load(loc); ok {
-		return data.(*patternData)
+	load, ok := patternDataCache.Load(loc)
+	if !ok {
+		// Publish the initializer before concurrent callers start compiling.
+		load, _ = patternDataCache.LoadOrStore(loc, sync.OnceValue(func() *patternData {
+			return buildPatternData(cldrdate.GregorianView(loc))
+		}))
 	}
-	data := buildPatternData(cldrdate.GregorianView(loc))
-	actual, _ := patternDataCache.LoadOrStore(loc, data)
-	return actual.(*patternData)
+	return load.(func() *patternData)()
 }
 
 func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
@@ -48,9 +51,6 @@ func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
 		combinedCandidates: filterFormats(formats, func(f skeletonFormat) bool { return hasDateFormatFields(f) && hasTimeFormatFields(f) }),
 		dateCandidates:     filterFormats(formats, hasDateFormatOnly),
 		timeCandidates:     filterFormats(formats, hasTimeFormatOnly),
-	}
-	for i := range data.fractionalTimeCandidates {
-		data.fractionalTimeCandidates[i] = appendFractionalSecondCandidates(data.timeCandidates, i+1)
 	}
 	for idx, style := range dateTimeStyles {
 		dp := dateStylePattern(gregorian, style)
@@ -77,16 +77,23 @@ func availableFormatCandidates(gregorian *cldrdate.Gregorian) []skeletonFormat {
 	// ICU's canonical items supply fields missing from availableFormats. Locale
 	// patterns precede these fallbacks so equal scores retain localized literals.
 	for _, field := range []string{"G", "y", "L", "d", "E", "B", "H", "m", "s", "S", "v"} {
+		if _, ok := gregorian.AvailableFormats[field]; ok {
+			continue
+		}
 		formats = append(formats, parseSkeleton(field, field, ""))
 	}
 	return formats
 }
 
 func (d *patternData) timePatternCandidates(digits int) []skeletonFormat {
-	if digits >= 1 && digits <= len(d.fractionalTimeCandidates) {
-		return d.fractionalTimeCandidates[digits-1]
+	if digits < 1 || digits > len(d.fractionalTimeCandidates) {
+		return d.timeCandidates
 	}
-	return d.timeCandidates
+	i := digits - 1
+	d.fractionalOnce[i].Do(func() {
+		d.fractionalTimeCandidates[i] = appendFractionalSecondCandidates(d.timeCandidates, digits)
+	})
+	return d.fractionalTimeCandidates[i]
 }
 
 func (d *patternData) style(style Style) stylePatternData {
@@ -119,7 +126,14 @@ func knownDateTimeStyleIndex(style Style) (int, bool) {
 }
 
 func filterFormats(formats []skeletonFormat, keep func(skeletonFormat) bool) []skeletonFormat {
-	out := make([]skeletonFormat, 0, len(formats))
+	// Each filtered list stays cached for the lifetime of the locale.
+	count := 0
+	for _, format := range formats {
+		if keep(format) {
+			count++
+		}
+	}
+	out := make([]skeletonFormat, 0, count)
 	for _, format := range formats {
 		if keep(format) {
 			out = append(out, format)

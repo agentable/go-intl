@@ -1,11 +1,46 @@
 package datetimeformat
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	intl "github.com/agentable/go-intl"
 )
+
+func TestDateTimeRangeClockLiterals(t *testing.T) {
+	t.Parallel()
+
+	a := time.Date(2026, time.March, 8, 3, 5, 0, 0, time.UTC)
+	b := a.Add(time.Minute)
+	opts := Options{TimeZone: "UTC", Hour: TwoDigitFieldStyle, Minute: TwoDigitFieldStyle, HourCycle: H23HourCycle}
+	for _, tc := range []struct {
+		tag, inner, separator, suffix string
+		suffixSource                  intl.RangeSource
+	}{
+		{"de", ":", "–", " Uhr", intl.Shared},
+		{"ja", "時", "分～", "分", intl.EndRange},
+		{"th", ":", " น. – ", " น.", intl.EndRange},
+	} {
+		want := []RangePart{
+			{Type: PartLiteral, Value: tc.inner, Source: intl.StartRange},
+			{Type: PartLiteral, Value: tc.separator, Source: intl.Shared},
+			{Type: PartLiteral, Value: tc.inner, Source: intl.EndRange},
+			{Type: PartLiteral, Value: tc.suffix, Source: tc.suffixSource},
+		}
+		f, err := New(tc.tag, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pair := range [][2]time.Time{{a, b}, {b, a}} {
+			parts := f.FormatRangeToParts(pair[0], pair[1])
+			got := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartLiteral })
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: literals = %v, want %v", tc.tag, got, want)
+			}
+		}
+	}
+}
 
 func TestDateTimeRangeTextAndPartsShareExecutionDecisions(t *testing.T) {
 	t.Parallel()

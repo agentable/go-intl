@@ -24,6 +24,11 @@ func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeleto
 	var best skeletonFormat
 	bestScore := math.MinInt
 	for _, format := range formats {
+		// Basic scores the fields a pattern actually renders. Best fit uses
+		// the requested widths encoded by its CLDR skeleton for adjustment.
+		if matcher == BasicFormatMatcher && format.Skeleton != "" {
+			format = effectiveFormat(format)
+		}
 		if !matchesClock(opts, format) {
 			continue
 		}
@@ -47,7 +52,7 @@ func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeleto
 // An automatic AM/PM marker and its placement belong to the clock family.
 // An explicit flexible period can accompany either family.
 func matchesClock(opts skeletonOptions, format skeletonFormat) bool {
-	if opts.Hour != "" && opts.DayPeriod != "" {
+	if opts.DayPeriod != "" && (opts.Hour != "" || format.Hour != "") {
 		// Some B skeletons render a standard AM/PM marker instead.
 		_, flexible := firstPatternFieldWidth(format.Pattern, "B")
 		return format.Hour != "" && flexible

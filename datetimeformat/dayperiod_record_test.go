@@ -84,6 +84,83 @@ func TestDayPeriodRecordAndParts(t *testing.T) {
 	}
 }
 
+func TestDayPeriodInheritance(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		tag  string
+		hour int
+		want string
+	}{
+		{"en-GB", 0, "midnight"},
+		{"en-GB", 12, "noon"},
+		{"en-GB", 19, "in the evening"},
+		{"fr-CA", 12, "midi"},
+		{"fr-CA", 19, "du soir"},
+		{"zh-Hant", 12, "中午"},
+		{"zh-Hant", 19, "晚上"},
+	} {
+		f, err := New(tc.tag, Options{TimeZone: "UTC", DayPeriod: LongFieldStyle})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := time.Date(2026, 5, 8, tc.hour, 0, 0, 0, time.UTC)
+		if got := f.Format(at); got != tc.want {
+			t.Errorf("%s at %d:00 = %q, want %q", tc.tag, tc.hour, got, tc.want)
+		}
+		if got := f.FormatToParts(at); !slices.Equal(got, []Part{{Type: PartDayPeriod, Value: tc.want}}) {
+			t.Errorf("%s at %d:00 parts = %v", tc.tag, tc.hour, got)
+		}
+	}
+}
+
+func TestDayPeriodWithMinute(t *testing.T) {
+	t.Parallel()
+	for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+		for _, tc := range []struct {
+			cycle   HourCycle
+			weekday FieldStyle
+			second  NumericStyle
+			hour    string
+		}{
+			{H23HourCycle, "", "", "0"},
+			{H24HourCycle, ShortFieldStyle, TwoDigitFieldStyle, "24"},
+		} {
+			t.Run(string(matcher)+"/"+string(tc.cycle), func(t *testing.T) {
+				t.Parallel()
+				f, err := New("en-US", Options{
+					TimeZone: "UTC", FormatMatcher: matcher, HourCycle: tc.cycle,
+					DayPeriod: ShortFieldStyle, Minute: TwoDigitFieldStyle,
+					Weekday: tc.weekday, Second: tc.second,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := f.ResolvedOptions()
+				if r.Minute != TwoDigitFieldStyle || r.DayPeriod != ShortFieldStyle ||
+					r.HourCycle != tc.cycle || r.Second != tc.second || r.Weekday != tc.weekday {
+					t.Errorf("resolved = %+v", r)
+				}
+				for _, minute := range []int{7, 8} {
+					at := time.Date(2026, 5, 8, 0, minute, 8, 0, time.UTC)
+					parts := f.FormatToParts(at)
+					for _, want := range []Part{
+						{Type: PartDayPeriod, Value: "in the morning"},
+						{Type: PartMinute, Value: at.Format("04")},
+						{Type: PartHour, Value: tc.hour},
+					} {
+						if !slices.Contains(parts, want) {
+							t.Errorf("parts = %v, missing %v", parts, want)
+						}
+					}
+					if text := f.Format(at); text != joinPartValues(parts) {
+						t.Errorf("text = %q, parts = %v", text, parts)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestDayPeriodDisplayPrecision(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

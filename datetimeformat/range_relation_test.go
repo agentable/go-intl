@@ -624,6 +624,40 @@ func TestRangePrecisionWithoutIntervalPattern(t *testing.T) {
 	}
 }
 
+func TestRangeDatePrecisionWithZoneName(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, time.March, 8, 3, 5, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		options Options
+		within  time.Time
+		beyond  time.Time
+	}{
+		{Options{Year: NumericFieldStyle}, start.AddDate(0, 0, 1), start.AddDate(1, 0, 0)},
+		{Options{Year: NumericFieldStyle}, start.AddDate(0, 2, 0), start.AddDate(1, 0, 0)},
+		{Options{Month: LongMonthStyle}, start.AddDate(0, 0, 1), start.AddDate(0, 1, 0)},
+	} {
+		opts := tc.options
+		opts.TimeZone = "UTC"
+		opts.TimeZoneName = ShortOffsetTimeZoneName
+		f, err := New("en-US", opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pair := range [][2]time.Time{{start, tc.within}, {tc.within, start}} {
+			a, b := pair[0], pair[1]
+			parts := f.FormatRangeToParts(a, b)
+			if got, want := f.FormatRange(a, b), f.Format(a); got != want || joinRangePartValues(parts) != want {
+				t.Fatalf("range = %q, parts %v, want %q", got, parts, want)
+			}
+			assertRangePartsShared(t, parts)
+		}
+		if got, want := f.FormatRange(start, tc.beyond), f.Format(start)+" – "+f.Format(tc.beyond); got != want {
+			t.Errorf("range = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestRangeSharesOnlyMatchingZoneNames(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2024, 3, 10, 6, 30, 0, 0, time.UTC)
