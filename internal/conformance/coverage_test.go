@@ -19,8 +19,8 @@ func TestCoverageReportCountsFixturesAndDivergences(t *testing.T) {
 	writeCoverageFixtureFile(t, packageDir, "formatjs/basic.json", `[
 		{"id":"nf-formatjs","source":"formatjs:packages/intl-numberformat/tests/basic.test.ts","locale":"en-US","options":{},"input":2,"expected":"2"}
 	]`)
-	writeCoverageFixtureFile(t, packageDir, "node/basic.json", `[
-		{"id":"nf-node","source":"node:v26.15.0:numberFormats","locale":"en-US","options":{},"input":3,"expected":"3"}
+	writeCoverageFixtureFile(t, packageDir, "node-v26/basic.json", `[
+		{"id":"nf-node-v26-basic","source":"node:v26.15.0:numberFormats","locale":"en-US","options":{},"input":3,"expected":"3"}
 	]`)
 	writeDivergenceFile(t, packageDir, "id: nf-formatjs\nsource: formatjs:packages/intl-numberformat/tests/basic.test.ts\nowner: numberformat\nstatus: accepted\nreason: accepted reference mismatch\nreview_after: 2026-11-01\nremoval_path: refresh the native reference\n")
 
@@ -58,8 +58,8 @@ func TestCoverageReportSortsPackages(t *testing.T) {
 	writeCoverageFixtureFile(t, zetaDir, "manual/basic.json", `[
 		{"id":"zeta-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"}
 	]`)
-	writeCoverageFixtureFile(t, alphaDir, "node/basic.json", `[
-		{"id":"alpha-node","source":"node:v26","locale":"en-US","options":{},"input":1,"expected":"1"}
+	writeCoverageFixtureFile(t, alphaDir, "node-v26/basic.json", `[
+		{"id":"alpha-node-v26-basic","source":"node:v26.0.0:alpha","locale":"en-US","options":{},"input":1,"expected":"1"}
 	]`)
 
 	report, err := buildCoverageReport([]string{zetaDir, alphaDir})
@@ -499,8 +499,8 @@ func TestDateTimeWitnessMustCoverOriginalRange(t *testing.T) {
 	writeCoverageFixtureFile(t, root, "formatjs/range.json", `[
 		{"id":"original","source":"formatjs:date","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20"}
 	]`)
-	writeCoverageFixtureFile(t, root, "node/errors.json", `[
-		{"id":"bad-calendar","source":"node:v26.0.0:datetimeformat:errors","locale":"en","options":{"calendar":"bad!"},"input":"2021-01-10T00:00:00Z","errorCode":"invalid_option"}
+	writeCoverageFixtureFile(t, root, "node-v26/errors.json", `[
+		{"id":"datetimeformat-node-v26-bad-calendar","source":"node:v26.0.0:datetimeformat:errors","locale":"en","options":{"calendar":"bad!"},"input":"2021-01-10T00:00:00Z","errorCode":"invalid_option"}
 	]`)
 	const ledger = `id: original
 source: formatjs:date
@@ -510,14 +510,14 @@ reason: spacing
 review_after: 2999-01-01
 removal_path: refresh reference
 native_witness: `
-	writeDivergenceFile(t, root, ledger+"bad-calendar")
+	writeDivergenceFile(t, root, ledger+"datetimeformat-node-v26-bad-calendar")
 	if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) ||
-		!strings.Contains(err.Error(), "original") || !strings.Contains(err.Error(), "bad-calendar") {
+		!strings.Contains(err.Error(), "original") || !strings.Contains(err.Error(), "datetimeformat-node-v26-bad-calendar") {
 		t.Errorf("error fixture as range witness = %v", err)
 	}
 
-	writeDivergenceFile(t, root, ledger+"replacement")
-	const valid = `[{"id":"replacement","source":"node:v26.0.0:datetimeformat","locale":"en","options":{"timeZone":"UTC"},
+	writeDivergenceFile(t, root, ledger+"datetimeformat-node-v26-replacement")
+	const valid = `[{"id":"datetimeformat-node-v26-replacement","source":"node:v26.0.0:datetimeformat","locale":"en","options":{"timeZone":"UTC"},
 		"input":{"end":"2021-01-20T00:00:00Z","start":"2021-01-10T00:00:00Z"},"expectedRange":"Jan 10 – Jan 20",
 		"expectedRangeParts":[{"type":"month","value":"Jan","source":"shared"}]}]`
 	for _, data := range []string{
@@ -527,16 +527,16 @@ native_witness: `
 		strings.Replace(valid, "Jan 10 – Jan 20", "Jan 10 - Jan 20", 1),
 		strings.Replace(valid, `[{"type":"month","value":"Jan","source":"shared"}]`, `[]`, 1),
 	} {
-		writeCoverageFixtureFile(t, root, "node/range.json", data)
+		writeCoverageFixtureFile(t, root, "node-v26/range.json", data)
 		if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) {
 			t.Errorf("invalid range witness %s = %v", data, err)
 		}
 	}
-	writeCoverageFixtureFile(t, root, "node/range.json", valid)
+	writeCoverageFixtureFile(t, root, "node-v26/range.json", valid)
 	if err := ValidateDivergences(root); err != nil {
 		t.Fatalf("range witness with explicit UTC = %v", err)
 	}
-	writeDivergenceFile(t, root, strings.Replace(ledger, "owner: datetimeformat", "owner: other", 1)+"replacement")
+	writeDivergenceFile(t, root, strings.Replace(ledger, "owner: datetimeformat", "owner: other", 1)+"datetimeformat-node-v26-replacement")
 	if err := ValidateDivergences(root); err == nil || !strings.Contains(err.Error(), "owner") {
 		t.Fatalf("mismatched owner = %v", err)
 	}
@@ -546,7 +546,7 @@ func TestRelativeTimeDivergenceRequiresDifferentObservations(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(t.TempDir(), "relativetimeformat")
-	writeDivergenceFile(t, root, `id: original
+	writeDivergenceFile(t, root, `id: test-node-v26-original
 source: node:v26.15.0:relativetimeformat
 owner: relativetimeformat
 status: accepted
@@ -555,7 +555,7 @@ adopted_fixture: adopted
 review_after: 2999-01-01
 removal_path: resolve when observations agree
 `)
-	writeCoverageFixtureFile(t, root, "node/day.json", `[{"id":"original","source":"node:v26.15.0:relativetimeformat",
+	writeCoverageFixtureFile(t, root, "node-v26/day.json", `[{"id":"test-node-v26-original","source":"node:v26.15.0:relativetimeformat",
 		"locale":"en","options":{},"input":{"value":1,"unit":"day"},"expected":"in 1 day",
 		"expectedParts":[{"type":"literal","value":"in "},{"type":"integer","value":"1","unit":"day"},{"type":"literal","value":" day"}],
 		"expectedResolvedOptions":{"locale":"en","numeric":"always"}}]`)
@@ -581,7 +581,7 @@ func TestListFormatAdoptedFixture(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(t.TempDir(), "listformat")
-	const ledger = `id: original
+	const ledger = `id: test-node-v26-original
 source: node:v26.15.0:listformat
 owner: listformat
 status: accepted
@@ -589,7 +589,7 @@ reason: preserve empty elements
 review_after: 2999-01-01
 removal_path: replay
 `
-	writeCoverageFixtureFile(t, root, "node/list.json", `[{"id":"original","source":"node:v26.15.0:listformat","locale":"en","options":{},"input":[""],"expected":"","expectedParts":[]}]`)
+	writeCoverageFixtureFile(t, root, "node-v26/list.json", `[{"id":"test-node-v26-original","source":"node:v26.15.0:listformat","locale":"en","options":{},"input":[""],"expected":"","expectedParts":[]}]`)
 	check := func(want error) {
 		t.Helper()
 		if err := ValidateDivergences(root); !errors.Is(err, want) {
@@ -613,7 +613,7 @@ removal_path: replay
 	check(nil)
 
 	// An empty list has a present but empty array of parts.
-	writeCoverageFixtureFile(t, root, "node/list.json", `[{"id":"original","source":"node:v26.15.0:listformat","locale":"en","options":{},"input":[],"expected":"unexpected"}]`)
+	writeCoverageFixtureFile(t, root, "node-v26/list.json", `[{"id":"test-node-v26-original","source":"node:v26.15.0:listformat","locale":"en","options":{},"input":[],"expected":"unexpected"}]`)
 	writeCoverageFixtureFile(t, root, "manual/list.json", `[{"id":"adopted","source":"manual","locale":"en","options":{},"input":[],"expected":"","expectedParts":[]}]`)
 	check(nil)
 }
@@ -622,7 +622,7 @@ func TestDisplayNamesDivergenceRequiresNameAndPresence(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(t.TempDir(), "displaynames")
-	writeDivergenceFile(t, root, `id: original
+	writeDivergenceFile(t, root, `id: test-node-v26-original
 source: node:v26.15.0:displaynames
 owner: displaynames
 status: accepted
@@ -632,7 +632,7 @@ review_after: 2999-01-01
 removal_path: replay
 `)
 	const lookup = `"locale":"en","feature":"of","options":{"type":"language","fallback":"none"},"input":"zz"`
-	writeCoverageFixtureFile(t, root, "node/name.json", `[{"id":"original","source":"node:v26.15.0:displaynames",`+lookup+`,"expected":"","expectedOk":false}]`)
+	writeCoverageFixtureFile(t, root, "node-v26/name.json", `[{"id":"test-node-v26-original","source":"node:v26.15.0:displaynames",`+lookup+`,"expected":"","expectedOk":false}]`)
 	const prefix = `[{"id":"adopted","source":"manual",` + lookup
 	for _, result := range []string{`"expected":"name"`, `"expectedOk":true`, `"expected":"","expectedOk":false`} {
 		writeCoverageFixtureFile(t, root, "manual/name.json", prefix+","+result+"}]")
@@ -651,8 +651,8 @@ func TestTextDivergenceRequiresIndependentResult(t *testing.T) {
 	t.Parallel()
 	for _, owner := range []string{"locale", "pluralrules", "displaynames"} {
 		root := filepath.Join(t.TempDir(), owner)
-		writeCoverageFixtureFile(t, root, "node/text.json", `[{"id":"original","source":"node:v26.15.0:`+owner+`","locale":"en","feature":"canonicalize","options":{},"input":"sgn-NO","expected":"nsl"}]`)
-		writeDivergenceFile(t, root, "id: original\nsource: node:v26.15.0:"+owner+"\nowner: "+owner+"\nstatus: accepted\nreason: difference\nadopted_fixture: adopted\nreview_after: 2999-01-01\nremoval_path: replay\n")
+		writeCoverageFixtureFile(t, root, "node-v26/text.json", `[{"id":"test-node-v26-original","source":"node:v26.15.0:`+owner+`","locale":"en","feature":"canonicalize","options":{},"input":"sgn-NO","expected":"nsl"}]`)
+		writeDivergenceFile(t, root, "id: test-node-v26-original\nsource: node:v26.15.0:"+owner+"\nowner: "+owner+"\nstatus: accepted\nreason: difference\nadopted_fixture: adopted\nreview_after: 2999-01-01\nremoval_path: replay\n")
 		if err := ValidateDivergences(root); err == nil {
 			t.Errorf("%s skipped without an adopted result", owner)
 		}

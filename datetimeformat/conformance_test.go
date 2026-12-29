@@ -86,7 +86,6 @@ func conformanceDateTimeOptions(t testing.TB, fixture conformance.Fixture) Optio
 	t.Helper()
 
 	var options struct {
-		Calendar               string             `json:"calendar"`
 		NumberingSystem        string             `json:"numberingSystem"`
 		LocaleMatcher          intl.LocaleMatcher `json:"localeMatcher"`
 		FormatMatcher          FormatMatcher      `json:"formatMatcher"`
@@ -110,8 +109,12 @@ func conformanceDateTimeOptions(t testing.TB, fixture conformance.Fixture) Optio
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)
 	}
+	var calendar string
+	if raw, ok := fixture.OptionFields(t)["calendar"]; ok {
+		calendar = testcontract.StringOption(t, fixture.ID, "calendar", raw)
+	}
 	return Options{
-		Calendar:               options.Calendar,
+		Calendar:               calendar,
 		NumberingSystem:        options.NumberingSystem,
 		LocaleMatcher:          options.LocaleMatcher,
 		FormatMatcher:          options.FormatMatcher,

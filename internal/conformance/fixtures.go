@@ -322,10 +322,10 @@ func fixtureSourceMatchesDirectory(sourceDir string, fixture Fixture) bool {
 		return kind == fixtureSourceManual
 	case sourceDir == string(fixtureSourceFormatJS):
 		return kind == fixtureSourceFormatJS
-	case strings.HasPrefix(sourceDir, nodeFixtureDirPrefix):
-		return kind == fixtureSourceNode && nodeFixtureMatchesDirectory(sourceDir, fixture)
-	case sourceDir == string(fixtureSourceNode):
-		return kind == fixtureSourceNode
+	case kind == fixtureSourceNode:
+		return strings.HasPrefix(sourceDir, nodeFixtureDirPrefix) && nodeFixtureMatchesDirectory(sourceDir, fixture)
+	case sourceDir == string(fixtureSourceNode) || strings.HasPrefix(sourceDir, nodeFixtureDirPrefix):
+		return false
 	default:
 		return true
 	}
@@ -333,6 +333,9 @@ func fixtureSourceMatchesDirectory(sourceDir string, fixture Fixture) bool {
 
 func nodeFixtureMatchesDirectory(sourceDir string, fixture Fixture) bool {
 	version := strings.TrimPrefix(sourceDir, nodeFixtureDirPrefix)
+	if version == "" || strings.Trim(version, "0123456789") != "" {
+		return false
+	}
 	sourcePrefix := nodeFixtureSourcePrefix + version
 	return strings.Contains(fixture.ID, "-"+sourceDir+"-") &&
 		(strings.HasPrefix(fixture.Source, sourcePrefix+".") || strings.HasPrefix(fixture.Source, sourcePrefix+":"))

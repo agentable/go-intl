@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/unitid"
 )
 
@@ -157,7 +158,7 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("numberformat", "negative percent range affixes", numberRangeEdge(negativePercentRange)),
 		requiredNodeTopic("datetimeformat", "smoke format", nodeWitnessHasExpected(nodeSourceDateTimeFormat)),
 		requiredNodeTopic("datetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceDateTimeFormatErrors)),
-		requiredNodeTopic("datetimeformat", "calendar option rejection", nodeWitnessHasErrorForID(nodeSourceDateTimeFormatErrors, "calendar")),
+		requiredNodeTopic("datetimeformat", "calendar option rejection", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatErrors, invalidCalendar)),
 		requiredNodeTopic("datetimeformat", "offset timezone edge", offsetTimeZoneExpected("offsetTimeZone", "+05:30")),
 		requiredNodeTopic("datetimeformat", "offset timezone boundary", offsetTimeZoneExpected("offsetTimeZoneBoundary", "+23:59")),
 		requiredNodeTopic("datetimeformat", "day-period time-zone-name spacing", dateTimeEdgeExpected("day-period-time-zone-name-spacing")),
@@ -238,8 +239,13 @@ func nodeWitnessHasError(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasError)
 }
 
-func nodeWitnessHasErrorForID(suffix nodeWitnessSourceSuffix, idPart string) func(Fixture) bool {
-	return nodeWitnessFixtureMatcherForID(suffix, idPart, nodeWitnessFixtureHasError)
+func invalidCalendar(f Fixture) bool {
+	var options map[string]string
+	if f.ErrorCode != "invalid_option" || json.Unmarshal(f.Options, &options) != nil || len(options) != 1 {
+		return false
+	}
+	calendar := options["calendar"]
+	return calendar != "" && !localeid.IsUnicodeType(calendar)
 }
 
 func nodeWitnessHasDisplayNameLookup(suffix nodeWitnessSourceSuffix) func(Fixture) bool {

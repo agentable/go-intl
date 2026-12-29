@@ -147,7 +147,7 @@
     "options": {
       "numberingSystem": "arab"
     },
-    "input": null,
+    "input": "NaN",
     "expected": "NaN",
     "expectedParts": [
       {
@@ -178,7 +178,7 @@
     "options": {
       "numberingSystem": "arab"
     },
-    "input": null,
+    "input": "NaN",
     "expected": "ليس رقمًا",
     "expectedParts": [
       {

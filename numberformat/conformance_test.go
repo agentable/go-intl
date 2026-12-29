@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"math"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -103,6 +102,14 @@ type conformanceNumberRange struct {
 	End   pubdecimal.Value
 }
 
+func TestConformanceNumberNull(t *testing.T) {
+	t.Parallel()
+	r := conformanceNumberRangeInput(t, conformance.Fixture{Input: jsontext.Value(`{"start":null,"end":"NaN"}`)})
+	if r.Start.String() != "0" || r.End.String() != "NaN" || conformanceNumberInput(t, jsontext.Value("null")).String() != "0" {
+		t.Errorf("null must coerce to zero, got %s to %s", r.Start, r.End)
+	}
+}
+
 func conformanceNumberRangeInput(t testing.TB, fixture conformance.Fixture) conformanceNumberRange {
 	t.Helper()
 
@@ -124,7 +131,7 @@ func conformanceNumberInput(t testing.TB, raw jsontext.Value) pubdecimal.Value {
 
 	raw = bytes.TrimSpace(raw)
 	if bytes.Equal(raw, []byte("null")) {
-		return pubdecimal.Float(math.NaN())
+		return pubdecimal.Int(0)
 	}
 	if len(raw) > 0 && raw[0] == '"' {
 		var value string

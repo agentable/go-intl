@@ -4,9 +4,15 @@ Constructors take a typed `Options` struct by value. `Options{}` represents omit
 
 In conformance fixtures, omit an option to request its default. If the Go
 options would silently treat an explicit value as omitted, such as
-`"style": ""` in ListFormat or `"minimumIntegerDigits": 0` in NumberFormat,
+`"calendar": ""` in DateTimeFormat or `"minimumIntegerDigits": 0` in NumberFormat,
 reject the fixture before construction so only a constructor error can
-satisfy an `invalid_option` expectation.
+satisfy an `invalid_option` expectation. The calendar rejection case must
+isolate one malformed, nonempty calendar identifier.
+
+Keep each Node case under its matching major version directory, such as
+`node-v26/`. Replay visits nested directories and includes the original
+cases for recorded differences. For NumberFormat input and range endpoints,
+JSON `null` converts to zero. Use the string `"NaN"` for a NaN input.
 
 Keep abstract operations private. Share locale resolution, option grammar, pure decimal formatting, and mathematical-value conversion across the formatters that need the same semantics. Each formatter retains its own public inputs and error-returning operations. Preserve immutable internal slots. Return fresh slices or copies of pointed-to results whenever a caller could otherwise mutate subsequent observations.
 

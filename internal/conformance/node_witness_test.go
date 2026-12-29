@@ -165,8 +165,13 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		{
 			name:  "error id",
 			match: nodeWitnessTopicMatch(t, "datetimeformat", "calendar option rejection"),
-			valid: Fixture{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option"},
+			valid: Fixture{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option", Options: jsontext.Value(`{"calendar":"bad!"}`)},
 			invalids: []Fixture{
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option", Options: jsontext.Value(`{}`)},
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option", Options: jsontext.Value(`{"calendar":"","dateStyle":"bad"}`)},
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option", Options: jsontext.Value(`{"calendar":"gregory","dateStyle":"bad"}`)},
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option", Options: jsontext.Value(`{"calendar":"bad!","dateStyle":"bad"}`)},
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option", Options: jsontext.Value(`{"calendar":"gregory"}`)},
 				{ID: "datetimeformat-node-v26-invalid-calendar", Source: "manual:errors", ErrorCode: "invalid_option"},
 				{ID: "datetimeformat-node-v26-invalid-date-style", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option"},
 				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors)},
@@ -301,11 +306,11 @@ func TestNodeWitnessCoverageChecksRequestedBehavior(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(t.TempDir(), "datetimeformat")
-	writeCoverageFixtureFile(t, root, "node/smoke.json", `[
-		{"id":"date","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2021-01-10T00:00:00Z","expected":"1/10/2021"}
+	writeCoverageFixtureFile(t, root, "node-v26/smoke.json", `[
+		{"id":"test-node-v26-date","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2021-01-10T00:00:00Z","expected":"1/10/2021"}
 	]`)
-	writeCoverageFixtureFile(t, root, "node/errors.json", `[
-		{"id":"invalid-calendar","source":"node:v26.0.0:datetimeformat:errors","locale":"en","options":{"calendar":"bad!"},"input":"2021-01-10T00:00:00Z","errorCode":"invalid_option"}
+	writeCoverageFixtureFile(t, root, "node-v26/errors.json", `[
+		{"id":"test-node-v26-invalid-calendar","source":"node:v26.0.0:datetimeformat:errors","locale":"en","options":{"calendar":"bad!"},"input":"2021-01-10T00:00:00Z","errorCode":"invalid_option"}
 	]`)
 	const boundary = `[{"id":"datetimeformat-node-v26-offset-timezone-boundary","source":"node:v26.15.0:datetimeformat:edge","locale":"en-US",
 		"feature":"offsetTimeZoneBoundary","options":{"timeZone":"+23:59"},"input":"2021-01-10T00:00:00Z","expected":"23:59",
@@ -319,24 +324,24 @@ func TestNodeWitnessCoverageChecksRequestedBehavior(t *testing.T) {
 			t.Errorf("ValidateNodeWitnessCoverage() = %v, want missing %q", err, topic)
 		}
 	}
-	writeCoverageFixtureFile(t, root, "node/edge.json", boundary)
+	writeCoverageFixtureFile(t, root, "node-v26/edge.json", boundary)
 	check(root, "offset timezone edge")
-	writeCoverageFixtureFile(t, root, "node/edge.json", strings.ReplaceAll(ordinary, "+05:30", "+23:59"))
+	writeCoverageFixtureFile(t, root, "node-v26/edge.json", strings.ReplaceAll(ordinary, "+05:30", "+23:59"))
 	check(root, "offset timezone edge")
-	writeCoverageFixtureFile(t, root, "node/edge.json", ordinary)
+	writeCoverageFixtureFile(t, root, "node-v26/edge.json", ordinary)
 	check(root, "offset timezone boundary")
 
 	relative := filepath.Join(t.TempDir(), "relativetimeformat")
-	const literal = `[{"id":"any-id","source":"node:v26.15.0:relativetimeformat","locale":"en-US",
+	const literal = `[{"id":"test-node-v26-any-id","source":"node:v26.15.0:relativetimeformat","locale":"en-US",
 		"options":{"numeric":"auto"},"input":{"unit":"day","value":-1},"expected":"yesterday"}]`
 	for _, data := range []string{
 		strings.NewReplacer("auto", "always", "yesterday", "1 day ago").Replace(literal),
 		strings.NewReplacer("-1", "-7", "yesterday", "7 days ago").Replace(literal),
 	} {
-		writeCoverageFixtureFile(t, relative, "node/smoke.json", data)
+		writeCoverageFixtureFile(t, relative, "node-v26/smoke.json", data)
 		check(relative, "numeric auto literal")
 	}
-	writeCoverageFixtureFile(t, relative, "node/smoke.json", literal)
+	writeCoverageFixtureFile(t, relative, "node-v26/smoke.json", literal)
 	check(relative, "constructor error/refusal")
 }
 
@@ -429,17 +434,17 @@ func TestNodeWitnessListContext(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(t.TempDir(), "listformat")
-	writeCoverageFixtureFile(t, root, "node/smoke.json", `[{"id":"list","source":"node:v26.0.0:listformat","locale":"en","options":{},"input":["a"],"expected":"a"}]`)
-	writeCoverageFixtureFile(t, root, "node/errors.json", `[{"id":"invalid","source":"node:v26.0.0:listformat:errors","locale":"en","options":{"style":"bad"},"input":[],"errorCode":"invalid_option"}]`)
+	writeCoverageFixtureFile(t, root, "node-v26/smoke.json", `[{"id":"test-node-v26-list","source":"node:v26.0.0:listformat","locale":"en","options":{},"input":["a"],"expected":"a"}]`)
+	writeCoverageFixtureFile(t, root, "node-v26/errors.json", `[{"id":"test-node-v26-invalid","source":"node:v26.0.0:listformat:errors","locale":"en","options":{"style":"bad"},"input":[],"errorCode":"invalid_option"}]`)
 	for _, tc := range []struct{ topic, input, row string }{
-		{"spanish", `["uno","iglesia"]`, `[{"id":"es","source":"node:v26.15.0:listformat:contextual-spanish","locale":"es","feature":"format",
+		{"spanish", `["uno","iglesia"]`, `[{"id":"test-node-v26-es","source":"node:v26.15.0:listformat:contextual-spanish","locale":"es","feature":"format",
 			"options":{"type":"conjunction"},"input":["uno","iglesia"],"expected":"uno e iglesia",
 			"expectedParts":[{"type":"element","value":"uno"},{"type":"literal","value":" e "},{"type":"element","value":"iglesia"}]}]`},
-		{"hebrew", `["א","B"]`, `[{"id":"he","source":"node:v26.15.0:listformat:contextual-hebrew","locale":"he","feature":"format",
+		{"hebrew", `["א","B"]`, `[{"id":"test-node-v26-he","source":"node:v26.15.0:listformat:contextual-hebrew","locale":"he","feature":"format",
 			"options":{"type":"conjunction"},"input":["א","B"],"expected":"א ו-B",
 			"expectedParts":[{"type":"element","value":"א"},{"type":"literal","value":" ו-"},{"type":"element","value":"B"}]}]`},
 	} {
-		path := "node/" + tc.topic + ".json"
+		path := "node-v26/" + tc.topic + ".json"
 		writeCoverageFixtureFile(t, root, path, strings.Replace(tc.row, tc.input, `["a","ב"]`, 1))
 		if err := ValidateNodeWitnessCoverage([]string{root}); !errors.Is(err, errMissingNodeWitnessCoverage) || !strings.Contains(err.Error(), tc.topic) {
 			t.Errorf("unrelated input covered %s: %v", tc.topic, err)
