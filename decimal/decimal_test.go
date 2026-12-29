@@ -101,7 +101,9 @@ func TestParseAndUnmarshalText(t *testing.T) {
 	zeros := strings.Repeat("0", 400)
 	large := "1" + zeros
 	exponent := strings.Repeat("9", 400)
+	digits := strings.Repeat("1", 400)
 	for _, tc := range []struct{ text, want string }{
+		{digits, digits}, {digits + "e-399", "1." + digits[1:] + "e0"},
 		{"-123.450", "-123.45"}, {"  ", "0"}, {"0x1e", "30"},
 		{"-0e" + exponent, "-0"}, {zeros + "123.45" + zeros, "123.45"},
 		{"." + zeros + "123" + zeros + "e400", "0.123"},
@@ -113,12 +115,15 @@ func TestParseAndUnmarshalText(t *testing.T) {
 			t.Errorf("UnmarshalText(%q) = %q, %v, want %q", tc.text, u, err, tc.want)
 		}
 	}
-	for _, text := range []string{large, "1e400"} {
+	for _, text := range []string{large, digits, "1e400"} {
 		if got, err := decimal.Parse(text); err != nil || got.String() != "Infinity" {
 			t.Errorf("Parse(%q) = %q, %v, want Infinity", text, got, err)
 		}
 	}
-	for _, text := range []string{" 1e400 ", "-1.0e400", "1e1000000000", large + ".0", "1e400!", "1e" + exponent + "!", "1e", "+"} {
+	for _, text := range []string{
+		" 1e400 ", "-1.0e400", "1e1000000000", large + ".0", digits + ".0",
+		digits + "!", "1e400!", "1e" + exponent + "!", "1e", "+",
+	} {
 		u := decimal.Int(42)
 		err := u.UnmarshalText([]byte(text))
 		if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, internaldecimal.ErrInvalidDecimal) {
@@ -154,11 +159,15 @@ func ExampleValue_UnmarshalText() {
 
 func BenchmarkParseLong(b *testing.B) {
 	const size = 64 << 10
+	digits := strings.Repeat("1", size)
 	for _, tc := range []struct{ name, input string }{
 		{"LeadingZeros", strings.Repeat("0", size-1) + "1"},
 		{"Exponent", "1e" + strings.Repeat("9", size-2)},
 		{"TrailingZeros", "1." + strings.Repeat("0", size-2)},
 		{"SignificantDigits", "1." + strings.Repeat("1", size-2)},
+		{"OverflowDigits", digits},
+		{"UnderflowDigits", "-" + digits + "e-66000"},
+		{"CancelledExponent", digits + "e-65535"},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()

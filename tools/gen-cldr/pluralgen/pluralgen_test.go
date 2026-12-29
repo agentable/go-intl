@@ -171,6 +171,23 @@ func TestParsePluralRulesRejectsInvalidDataShape(t *testing.T) {
 	}
 }
 
+func TestParsePluralRulesRequiresCondition(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []pluralRuleKind{cardinalRuleKind, ordinalRuleKind} {
+		for _, condition := range []string{"  ", " @integer 1"} {
+			rules := map[string]string{
+				"pluralRule-count-one":   condition,
+				"pluralRule-count-other": " @integer 0",
+			}
+			_, err := parsePluralLocaleRules("rules.json", kind.cldrTypeKey(), "en", rules)
+			if err == nil || !containsAll(err.Error(), "rules.json", kind.cldrTypeKey(), "en", "one", "condition") {
+				t.Errorf("%s one rule %q: got %v, want missing condition with source context", kind, condition, err)
+			}
+		}
+	}
+}
+
 func TestParsePluralRangesRejectsUnknownCategory(t *testing.T) {
 	t.Parallel()
 
@@ -358,6 +375,7 @@ func TestCompileCondition(t *testing.T) {
 		want string
 	}{
 		{in: "i = 1 and v = 0", want: "o.I.Equal(1) && o.V == 0"},
+		{in: "v % 010 = 0 and n % 0010 = 1", want: "(o.V % 10) == 0 && o.N.Mod(10).Equal(1)"},
 		{in: "i % 10 = 2..4 and i % 100 != 12..14", want: "o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14)"},
 		{in: "n % 100 = 3..10", want: "(o.W == 0 && o.N.Mod(100).Between(3, 10))"},
 		{in: "n = 1..4,6", want: "(o.W == 0 && (o.N.Between(1, 4) || o.N.Equal(6)))"},
@@ -406,6 +424,22 @@ func TestRenderRuleFileRejectsUnsupportedCondition(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), `compile cardinalEn one rule for en: unsupported plural operand "j"`) {
 		t.Fatalf("renderRuleFile() error = %v, want unsupported operand context", err)
+	}
+}
+
+func TestRenderRuleFileRejectsInvalidModulus(t *testing.T) {
+	t.Parallel()
+
+	for _, expr := range []string{
+		"v % 0 = 0", "n % 0 = 0", "i % -1 = 0", "w % 1.5 = 1", "f % = 0",
+		"v % 2147483648 = 1", "n % 9223372036854775808 = 1",
+	} {
+		_, err := renderRuleFile(cardinalRuleKind, map[string][]Rule{
+			"en": {{Locale: "en", Category: categoryOne, Expr: expr}},
+		})
+		if err == nil || !containsAll(err.Error(), "one rule for en", "modulus", expr) {
+			t.Errorf("renderRuleFile(%q) error = %v, want invalid modulus with rule context", expr, err)
+		}
 	}
 }
 

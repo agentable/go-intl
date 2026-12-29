@@ -257,36 +257,42 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 	} else if fraction == "" {
 		integer = strings.TrimRight(integer, "0")
 	}
-	d := Decimal{negative: negative}
-	digits := d.makeDigits(len(integer) + len(fraction))
-	copy(digits, integer)
-	copy(digits[len(integer):], fraction)
-
-	// Only full decimal digits can justify expanding a stored value beyond
-	// the Intl range. A short exponent must never allocate its expanded form.
-	if mode == exactDecimal || (mode == storedNumber && plainInteger) {
+	// Check the range before copying the coefficient. Only full integer
+	// digits can represent a stored value outside the Intl range.
+	exact := mode == exactDecimal || (mode == storedNumber && plainInteger)
+	switch {
+	case exact:
 		if totalExp > math.MaxInt32 || totalExp < math.MinInt32 {
 			return Decimal{}, ErrInvalidDecimal
 		}
-		d.exp = int32(totalExp)
+	case totalExp > 309:
+		return intlOverflow(negative, mode)
+	case totalExp < -323:
+		return WithSign(Zero, negative), nil
+	}
+	d := Decimal{negative: negative, exp: int32(totalExp)} // #nosec G115 -- exact or Intl bounds checked above.
+	digits := d.makeDigits(len(integer) + len(fraction))
+	copy(digits, integer)
+	copy(digits[len(integer):], fraction)
+	if exact {
 		return d, nil
 	}
 	if overflowsIntl(totalExp, digits) {
-		if mode == storedNumber {
-			return Decimal{}, ErrStoredOverflow
-		}
-		return WithSign(PosInfinity, negative), nil
-	}
-	if totalExp < -323 {
-		return WithSign(Zero, negative), nil
+		return intlOverflow(negative, mode)
 	}
 	if totalExp == -323 {
-		if _, lo := mvBounds(); compareDigitStrings(digits, lo) <= 0 {
+		if _, lo := mvBounds(); string(digits) <= lo {
 			return WithSign(Zero, negative), nil
 		}
 	}
-	d.exp = int32(totalExp) // #nosec G115 -- bounded to [-323, 309].
 	return d, nil
+}
+
+func intlOverflow(negative bool, mode parseMode) (Decimal, error) {
+	if mode == storedNumber {
+		return Decimal{}, ErrStoredOverflow
+	}
+	return WithSign(PosInfinity, negative), nil
 }
 
 func overflowsIntl(exp int64, digits []byte) bool {
@@ -294,25 +300,5 @@ func overflowsIntl(exp int64, digits []byte) bool {
 		return exp > 309
 	}
 	hi, _ := mvBounds()
-	return compareDigitStrings(digits, hi) >= 0
-}
-
-func compareDigitStrings(a []byte, b string) int {
-	n := min(len(a), len(b))
-	for i := range n {
-		if a[i] != b[i] {
-			if a[i] < b[i] {
-				return -1
-			}
-			return 1
-		}
-	}
-	switch {
-	case len(a) < len(b):
-		return -1
-	case len(a) > len(b):
-		return 1
-	default:
-		return 0
-	}
+	return string(digits) >= hi
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/testcontract"
 )
 
 // TestResolvedOptionsJSONKeyOrder pins the marshaled key order to the ECMA-402
@@ -99,4 +100,14 @@ func TestResolvedPluralCategoriesRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte("99"), &category); err == nil {
 		t.Fatal("accepted a numeric category")
 	}
+	category = Other
+	if err := json.Unmarshal([]byte("null"), &category); !errors.Is(err, intl.ErrInvalidValue) || category != Other {
+		t.Errorf("null decoded to %v, %v", category, err)
+	}
+	var opts ResolvedOptions
+	err := json.Unmarshal([]byte(`{"pluralCategories":[null,"other"]}`), &opts)
+	if e, ok := errors.AsType[*json.SemanticError](err); !ok || e.JSONPointer != "/pluralCategories/0" || !errors.Is(err, intl.ErrInvalidValue) {
+		t.Errorf("null category error = %v", err)
+	}
+	testcontract.AssertIntlError(t, err, intl.InvalidValue, "pluralrules", "category", "null", "")
 }

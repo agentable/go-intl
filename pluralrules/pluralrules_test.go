@@ -155,6 +155,32 @@ func TestPluralRulesSelectUsesExactLargeOperands(t *testing.T) {
 	}
 }
 
+func TestPluralRulesLargeVisibleFraction(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		tag  string
+		typ  Type
+		in   string
+		want Category
+	}{
+		{"en", Ordinal, "100000000000000000023", Few},
+		{"en", Ordinal, "100000000000000000013", Other},
+		{"en", Ordinal, "100000000000000000023.5", Other},
+		{"ar", Cardinal, "100000000000000000023", Many},
+		{"ar", Cardinal, "100000000000000000023.5", Other},
+		{"ru", Cardinal, "100000000000000000023", Other},
+	} {
+		rules, err := New(tc.tag, Options{Type: tc.typ, MinimumFractionDigits: new(1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rules.Select(decimalValue(tc.in)); got != tc.want {
+			t.Errorf("%s Select(%s) = %s, want %s", tc.tag, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestPluralRulesDecimalInputUsesMathematicalValue(t *testing.T) {
 	t.Parallel()
 

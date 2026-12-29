@@ -19,9 +19,10 @@ yields `144115188075855870` and the Russian cardinal category `many`.
 The exact integer `144115188075855872` selects `few`. Use `decimal.Int`,
 `decimal.Uint` or `decimal.BigInt` to preserve each integer digit.
 
-`decimal.Parse` applies the Intl string range even to a sequence of decimal
-digits. A magnitude at or above 2¹⁰²⁴ − 2⁹⁷⁰ becomes infinity with the input
-sign. A magnitude at or below 2⁻¹⁰⁷⁵ becomes signed zero. A caller with a
+`decimal.Parse` applies the Intl string range to decimal strings and to
+binary, octal and hexadecimal integers. A magnitude at or above
+2¹⁰²⁴ − 2⁹⁷⁰ becomes infinity with the input sign. A magnitude at or
+below 2⁻¹⁰⁷⁵ becomes signed zero. A caller with a
 `big.Int` uses `decimal.BigInt` to preserve the exact integer across both
 formatting and plural selection.
 
@@ -36,6 +37,29 @@ NaN, and signed underflow.
 
 ## Rounding choices
 
-Fraction-digit rounding quantizes to the selected decimal increment. Significant-digit rounding selects magnitude from the input. More/less precision resolves the two candidates using their rounding magnitudes under the specified priority. Preserve the winning branch and its visible zeros. Rounding increments greater than one require a compatible fraction-digit branch and equal minimum and maximum fraction digits. Apply `stripIfInteger` to the final representation.
+Fraction-digit rounding quantizes to the selected decimal increment.
+Increments greater than one require fraction-digit rounding with equal
+minimum and maximum fraction digits. Significant-digit rounding selects
+the initial magnitude from the input.
 
-For `ceil` and `floor`, direction follows the signed number line. `expand` moves away from zero and `trunc` moves toward zero. At equal distance, `halfCeil`, `halfFloor`, `halfExpand`, and `halfTrunc` take those respective directions. `halfEven` selects the candidate with an even increment index. Avoid reducing these choices to a single absolute-value rounding mode. Recompute the notation exponent after a carry, and preserve a negative sign on rounded zero for the sign-display step.
+When both candidates compete, compare their rounding magnitudes after
+any carry. At equal magnitudes, `morePrecision` selects significant digits
+and `lessPrecision` selects fraction digits. Keep the winning candidate's
+visible zeros before applying `stripIfInteger`. With two fixed fraction
+digits and at most three significant digits, `morePrecision` formats
+`1.2` as `1.2` and `9.995` as `10.00`. The carry into 10 makes the
+fraction-digit candidate more precise.
+
+For `ceil` and `floor`, direction follows the signed number line. `expand` moves away from zero and `trunc` moves toward zero. At equal distance, `halfCeil`, `halfFloor`, `halfExpand`, and `halfTrunc` take those respective directions. `halfEven` selects the candidate with an even increment index. Preserve a negative sign on rounded zero for the sign-display step.
+
+For scientific, engineering and compact notation, go-intl checks for a
+carry by rounding the signed mantissa. This project choice differs from
+the absolute-value preview in ECMA-402 `ComputeExponent`. In English
+scientific notation with zero fraction digits, `ceil` gives `-9E0` for
+`-9.9` and `floor` gives `-1E1`. If the exponent changes, rescale the
+original value and round it at the new scale. With increment 2 and zero
+fraction digits, English compact notation therefore formats `999.5` as
+`0K` because `0.9995` is closer to 0 than to 2.
+
+The [NumberFormat differences](../numberformat/testdata/divergences.md)
+record where Node treats string range limits or a carry differently.

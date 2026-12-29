@@ -317,5 +317,56 @@
       "roundingPriority": "auto",
       "trailingZeroDisplay": "auto"
     }
+  },
+  {
+    "id": "numberformat-manual-adopted-half-degree",
+    "source": "manual:cldr:adopted-number-patterns",
+    "locale": "he",
+    "options": {
+      "style": "unit",
+      "unit": "degree",
+      "unitDisplay": "long"
+    },
+    "input": 0.5,
+    "expected": "0.5 מעלות",
+    "expectedParts": [
+      {
+        "type": "integer",
+        "value": "0"
+      },
+      {
+        "type": "decimal",
+        "value": "."
+      },
+      {
+        "type": "fraction",
+        "value": "5"
+      },
+      {
+        "type": "literal",
+        "value": " "
+      },
+      {
+        "type": "unit",
+        "value": "מעלות"
+      }
+    ],
+    "expectedResolvedOptions": {
+      "locale": "he",
+      "numberingSystem": "latn",
+      "style": "unit",
+      "unit": "degree",
+      "unitDisplay": "long",
+      "minimumIntegerDigits": 1,
+      "minimumFractionDigits": 0,
+      "maximumFractionDigits": 3,
+      "useGrouping": "auto",
+      "notation": "standard",
+      "signDisplay": "auto",
+      "roundingIncrement": 1,
+      "roundingMode": "halfExpand",
+      "roundingPriority": "auto",
+      "trailingZeroDisplay": "auto"
+    }
   }
 ]

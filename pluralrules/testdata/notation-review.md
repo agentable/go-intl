@@ -48,6 +48,31 @@ produces 0.00100 with V=5/F=100 instead of V=3/F=1 (both T=1); for ar 0.001
 it retains N=0.001 instead of the source-rounded zero. These are the reasons
 not to reuse NumberFormat's style-operand restoration for PluralRules.
 
+## Carry after source rounding
+
+With Catalan cardinal rules and `maximumFractionDigits: 0`, the first
+endpoint rounds to the second before computing the scientific or engineering
+exponent. The scaled values 9.5 and 999.5 carry to E=6. Catalan selects
+`many` for that exponent. Equal rounded endpoints return the start category
+in either order. Compact notation scales the original input first.
+
+The columns show `select(a)`, `select(b)`, `selectRange(a,b)` and
+`selectRange(b,a)` in order. Go used CLDR 48.1.0. The host observations
+used Node v26.15.0, V8 14.6.202.34-node.58, ICU 78.3 and CLDR 48.0.
+
+| Notation | a | b | Go | Node |
+| --- | ---: | ---: | --- | --- |
+| scientific | 949999.5 | 950000 | many, many, many, many | other, many, other, other |
+| engineering | 999499.5 | 999500 | many, many, many, many | other, many, other, other |
+| compact | 999499.5 | 999500 | other, many, other, other | other, many, other, other |
+
+`TestSelectRangeExponentCarry` also checks the two inputs one tenth
+below the carry thresholds. Both select `other`. Recheck the table when
+ECMA-402 changes `ResolvePlural` or `ResolvePluralRange`, the Catalan
+exponent rule changes, or the Node reference is refreshed. V8 delegates
+both operations to ICU in `deps/v8/src/objects/js-plural-rules-internal.cc`
+(`Select` and `SelectRange`).
+
 ## Sources and reproduction
 
 - `.references/ecma402/spec/pluralrules.html:ResolvePlural/PluralRuleSelect`
@@ -58,10 +83,10 @@ not to reuse NumberFormat's style-operand restoration for PluralRules.
   and `.references/node/deps/icu-small/source/i18n/number_decimalquantity.cpp:getPluralOperand/fractionCount`
   at `c883ccf3b2`: native classification consumes ICU FormattedNumber and restores
   its exponent for N/I and fraction counts.
-- `internal/ecma402/numberformat/exponent.go:ScientificExponent` owns exponent
-  carry handling; `internal/plural/plural.go:GetOperands` owns decimal operands.
-- `numberformat/affix.go:pluralFormattedWithExponent` implements the different
-  NumberFormat style contract; it is not needed by this source-string path.
+- `internal/ecma402/numberformat/exponent.go:ScientificExponent` handles
+  exponent carry. PluralRules uses `internal/plural/plural.go:GetBytesOperands`
+  for the rounded source string. NumberFormat uses `GetShiftedBytesOperands`
+  to restore the magnitude for unit and currency names.
 
 For each Node row, run `new Intl.PluralRules(locale, {notation,
 minimumFractionDigits: min, maximumFractionDigits: max}).select(value)`.

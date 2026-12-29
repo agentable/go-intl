@@ -1,5 +1,32 @@
 # Accepted reference differences
-# Original FormatJS expectations remain unchanged. Each adopted_fixture in manual/adopted-number-patterns.json checks text, parts and resolved options for the same call.
+# Original reference expectations remain unchanged. Each adopted_fixture checks text, parts and resolved options for the same call.
+
+id: numberformat-node-v26-signed-underflow
+source: node:v26.15.0:numberformat:edge
+owner: numberformat
+status: accepted
+adopted_fixture: numberformat-manual-signed-underflow
+reason: Node keeps the decimal string and prints -1E-400. ECMA-402 ToIntlMathematicalValue converts this magnitude to negative zero before scientific formatting, giving -0E0.
+review_after: 2027-06-30
+removal_path: Replay the string input on the next Node update and resolve when the negative zero and exponent agree.
+
+id: numberformat-node-v26-hex-overflow
+source: node:v26.15.0:numberformat:edge
+owner: numberformat
+status: accepted
+adopted_fixture: numberformat-manual-hex-overflow
+reason: Node treats the hexadecimal string for 2¹⁰²⁴ − 2⁹⁷⁰ as a BigInt and prints 1.79769E308. ECMA-402 ToIntlMathematicalValue applies the overflow midpoint to all numeric strings, giving infinity.
+review_after: 2027-06-30
+removal_path: Replay the hexadecimal string on the next Node update and resolve when the infinity part agrees.
+
+id: numberformat-node-v26-compact-increment-carry
+source: node:v26.15.0:numberformat:edge
+owner: numberformat
+status: accepted
+adopted_fixture: numberformat-manual-compact-increment-carry
+reason: Node prints 2K after rescaling the rounded preview of 1000. ECMA-402 PartitionNumberPattern scales the original 999.5 by the new exponent. With increment 2 the resulting 0.9995 rounds to 0K.
+review_after: 2027-06-30
+removal_path: Replay this compact increment on the next Node update and resolve when text and parts agree.
 
 id: numberformat-formatjs-misc-test-ts-e01356b640dd68c3651b243cef6bc555647f2cf43b4425bd6c220a91a7b5d781
 source: formatjs:packages/intl-numberformat/tests/misc.test.ts
@@ -45,3 +72,12 @@ adopted_fixture: numberformat-manual-adopted-signed-range-negative
 reason: Reviewed 2026-10-04. pt-PT EUR suffix, signDisplay always, range -3.1 to -2.9: FormatJS expects -3,10 - 2,90 NBSP EUR. Adopted text keeps - on both endpoints and shares the currency suffix with pinned CLDR 48.1.0 separator. ECMA CollapseNumberRange explicitly permits retaining endpoint affixes. The adopted fixture asserts complete text/range parts/sources/resolved JSON: signs are startRange/endRange and currency/NBSP are shared. Host Node v26.10.0 / ICU 78.3 / CLDR 48.0 shares one -; its legal attribution is a different strategy. Original FormatJS fixture only observes text. Sources: numberformat/range.go, .references/ecma402/spec/numberformat.html (CollapseNumberRange), .references/formatjs/packages/ecma402-abstract/NumberFormat/CollapseNumberRange.ts.
 review_after: 2026-12-31
 removal_path: Re-evaluate this exact input if the reference expectation, cited normative contract, or pinned data changes; retain the independent complete public assertions and resolve only when the observations agree.
+
+id: numberformat-node-v26-15-0-half-degree
+source: node:v26.15.0:numberformat:edge
+owner: numberformat
+status: accepted
+adopted_fixture: numberformat-manual-adopted-half-degree
+reason: Hebrew long degrees select the one category for 0.5. Node renders the phrase for exactly one degree, making 0.5 and 1 indistinguishable. Use the numeric other pattern for the fraction so both endpoints remain visible in a range.
+review_after: 2027-06-30
+removal_path: Replay the half-degree fixture after a Node or CLDR upgrade and resolve when both the number and the unit agree.

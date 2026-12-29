@@ -77,6 +77,37 @@ func TestSelectRangeNotationIdentity(t *testing.T) {
 	}
 }
 
+func TestSelectRangeExponentCarry(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		notation Notation
+		start    string
+		end      int64
+		want     Category
+	}{
+		{ScientificNotation, "949999.4", 950000, Other},
+		{ScientificNotation, "949999.5", 950000, Many},
+		{EngineeringNotation, "999499.4", 999500, Other},
+		{EngineeringNotation, "999499.5", 999500, Many},
+		{CompactNotation, "999499.5", 999500, Other},
+	} {
+		rules, err := New("ca", Options{Notation: tc.notation, MaximumFractionDigits: new(0)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start, end := decimalValue(tc.start), pubdecimal.Int(tc.end)
+		if got := rules.Select(start); got != tc.want {
+			t.Errorf("%s Select(%s) = %s, want %s", tc.notation, start, got, tc.want)
+		}
+		for _, pair := range [][2]pubdecimal.Value{{start, end}, {end, start}} {
+			if got, err := rules.SelectRange(pair[0], pair[1]); err != nil || got != tc.want {
+				t.Errorf("%s SelectRange(%s, %s) = %s, %v, want %s, nil", tc.notation, pair[0], pair[1], got, err, tc.want)
+			}
+		}
+	}
+}
+
 func TestOrdinalRangeCategoryPairs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -99,6 +99,51 @@ func TestUnitPatternsMayOmitNumericPartition(t *testing.T) {
 	}
 }
 
+func TestUnitPatternPreservesRoundedQuantity(t *testing.T) {
+	t.Parallel()
+
+	degree := Options{Unit: "degree", UnitDisplay: LongUnitDisplay}
+
+	zero := Part{Type: PartInteger, Value: "0"}
+	point := Part{Type: PartDecimal, Value: "."}
+	five := Part{Type: PartFraction, Value: "5"}
+	space := Part{Type: PartLiteral, Value: " "}
+	mark := Part{Type: PartLiteral, Value: "\u200e"}
+	degrees := Part{Type: PartUnit, Value: "מעלות"}
+	oneDegree := Part{Type: PartUnit, Value: "מעלה אחת"}
+	checkUnitOutput(t, "he", degree, pubdecimal.Float(0.5), zero, point, five, space, degrees)
+	checkUnitOutput(t, "he", Options{Unit: "degree-per-day", UnitDisplay: LongUnitDisplay}, pubdecimal.Float(-0.5),
+		mark, Part{Type: PartMinusSign, Value: "-"}, zero, point, five, space, Part{Type: PartUnit, Value: "מעלות/יום"})
+	padded := degree
+	padded.MinimumFractionDigits = new(1)
+	checkUnitOutput(t, "he", padded, pubdecimal.Int(0),
+		zero, point, Part{Type: PartFraction, Value: "0"}, space, degrees)
+	scientific := degree
+	scientific.Notation = ScientificNotation
+	checkUnitOutput(t, "he", scientific, pubdecimal.Float(0.01),
+		Part{Type: PartInteger, Value: "1"}, Part{Type: PartExponentSeparator, Value: "E"},
+		mark, Part{Type: PartExponentMinusSign, Value: "-"}, Part{Type: PartExponentInteger, Value: "2"}, space, degrees)
+	rounded := degree
+	rounded.MaximumFractionDigits = new(0)
+	checkUnitOutput(t, "he", rounded, pubdecimal.Float(0.5), oneDegree)
+	checkUnitOutput(t, "he", degree, pubdecimal.Int(1), oneDegree)
+	checkUnitOutput(t, "he", degree, pubdecimal.Int(2), Part{Type: PartUnit, Value: "שתי מעלות"})
+	checkUnitOutput(t, "da", Options{Unit: "mile-per-gallon", UnitDisplay: LongUnitDisplay}, pubdecimal.Float(1.5),
+		Part{Type: PartInteger, Value: "1"}, Part{Type: PartDecimal, Value: ","}, five, space, Part{Type: PartUnit, Value: "mil pr. gallon"})
+}
+
+func TestUnitDirectionMarksAreLiteral(t *testing.T) {
+	t.Parallel()
+
+	checkUnitOutput(t, "fa", Options{Unit: "kilometer-per-hour"}, pubdecimal.Int(-3),
+		Part{Type: PartLiteral, Value: "\u200e"}, Part{Type: PartMinusSign, Value: "−"},
+		Part{Type: PartInteger, Value: "۳"}, Part{Type: PartLiteral, Value: "\u200e "}, Part{Type: PartUnit, Value: "km/h"})
+	checkUnitOutput(t, "he", Options{Unit: "petabyte", UnitDisplay: NarrowUnitDisplay}, pubdecimal.Int(3),
+		Part{Type: PartUnit, Value: "PB"}, Part{Type: PartLiteral, Value: "\u200f"}, Part{Type: PartInteger, Value: "3"})
+	checkUnitOutput(t, "ur", Options{Unit: "celsius"}, pubdecimal.Int(3),
+		Part{Type: PartInteger, Value: "3"}, Part{Type: PartLiteral, Value: "\u200e"}, Part{Type: PartUnit, Value: "°C"})
+}
+
 func TestSimpleUnitKeepsDisplayPhraseInOnePart(t *testing.T) {
 	t.Parallel()
 
@@ -117,5 +162,24 @@ func TestSimpleUnitKeepsDisplayPhraseInOnePart(t *testing.T) {
 	}
 	if got := f.FormatToParts(pubdecimal.Int(3)); !reflect.DeepEqual(got, want) {
 		t.Errorf("FormatToParts() = %#v, want %#v", got, want)
+	}
+}
+
+func checkUnitOutput(t *testing.T, tag string, opts Options, value pubdecimal.Value, want ...Part) {
+	t.Helper()
+	opts.Style = UnitStyle
+	f, err := New(tag, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := partsText(want)
+	if got := f.Format(value); got != text {
+		t.Errorf("%s Format(%v) = %q, want %q", tag, value, got, text)
+	}
+	if got := string(f.AppendFormat([]byte("n="), value)); got != "n="+text {
+		t.Errorf("%s AppendFormat(%v) = %q, want %q", tag, value, got, "n="+text)
+	}
+	if got := f.FormatToParts(value); !reflect.DeepEqual(got, want) {
+		t.Errorf("%s FormatToParts(%v) = %#v, want %#v", tag, value, got, want)
 	}
 }

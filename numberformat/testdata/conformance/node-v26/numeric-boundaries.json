@@ -1,0 +1,44 @@
+[
+  {
+    "id": "numberformat-node-v26-signed-underflow",
+    "source": "node:v26.15.0:numberformat:edge",
+    "locale": "en",
+    "options": {"notation": "scientific", "maximumSignificantDigits": 6},
+    "input": "-1e-400",
+    "expected": "-1E-400",
+    "expectedParts": [
+      {"type": "minusSign", "value": "-"},
+      {"type": "integer", "value": "1"},
+      {"type": "exponentSeparator", "value": "E"},
+      {"type": "exponentMinusSign", "value": "-"},
+      {"type": "exponentInteger", "value": "400"}
+    ]
+  },
+  {
+    "id": "numberformat-node-v26-hex-overflow",
+    "source": "node:v26.15.0:numberformat:edge",
+    "locale": "en",
+    "options": {"notation": "scientific", "maximumSignificantDigits": 6},
+    "input": "0xfffffffffffffc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "expected": "1.79769E308",
+    "expectedParts": [
+      {"type": "integer", "value": "1"},
+      {"type": "decimal", "value": "."},
+      {"type": "fraction", "value": "79769"},
+      {"type": "exponentSeparator", "value": "E"},
+      {"type": "exponentInteger", "value": "308"}
+    ]
+  },
+  {
+    "id": "numberformat-node-v26-compact-increment-carry",
+    "source": "node:v26.15.0:numberformat:edge",
+    "locale": "en",
+    "options": {"notation": "compact", "maximumFractionDigits": 0, "roundingIncrement": 2},
+    "input": "999.5",
+    "expected": "2K",
+    "expectedParts": [
+      {"type": "integer", "value": "2"},
+      {"type": "compact", "value": "K"}
+    ]
+  }
+]

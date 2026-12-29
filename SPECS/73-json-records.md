@@ -34,6 +34,16 @@ field limits, cache keys and signatures when replacing five bytes of text
 with 401. Verify the result against the original value. Unknown provenance
 or a stored `Infinity` requires the original data to recover the digits.
 
+## Constructor inputs
+
+The tables below describe output records. For application settings, declare
+the JSON fields you accept and map them to the constructor's Go options.
+The [NumberFormat example](../numberformat/example_test.go) uses `*int`
+for `maximumFractionDigits`, so a limit of zero survives decoding. A
+`numberformat.UseGrouping` field distinguishes `false` from an omitted
+strategy. Use `json.RejectUnknownMembers(true)` with `encoding/json/v2`
+to catch misspelled settings.
+
 ## Resolved options
 
 ### Intl.NumberFormat
@@ -160,6 +170,9 @@ requires `firstDay` and a `weekend` array, maps every 7 to `time.Sunday`
 and leaves the receiver unchanged if any day is invalid. When encoding,
 supply Go weekdays from `time.Sunday` (0) through `time.Saturday` (6).
 A Go value of 7 is invalid, even though Sunday is 7 on the wire.
+Decoding honors the caller's JSON options, including rejection of unknown
+members. Each `pluralCategories` entry must name a category. JSON `null`
+is invalid even though `"zero"` is a valid category.
 
 `locale.Options.Variants` is a string. An empty value preserves the source
 variants. Locale JSON remains the full canonical string, including grammatical

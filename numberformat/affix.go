@@ -54,13 +54,6 @@ func currencyDisplayValue(loc cldrcurrency.Locale, opts ResolvedOptions, plural 
 	return code
 }
 
-func pluralCategoryForNotation(cardinalRule pluralRuleFunc, formatted string, exponent int) pluralop.Category {
-	if exponent == 0 {
-		return cardinalRule(pluralop.GetOperands(formatted, 0))
-	}
-	return cardinalRule(pluralop.GetShiftedBytesOperands([]byte(formatted), exponent))
-}
-
 const numberPluralCategoryCount = int(pluralop.Other) + 1
 
 var numberPluralCategories = [...]pluralop.Category{
@@ -223,13 +216,13 @@ func (p currencyNamePattern) append(number []Part, name string) []Part {
 	out := make([]Part, 0, len(number)+4)
 	out = appendLiteral(out, p.prefix)
 	if p.currencyFirst {
-		out = append(out, Part{Type: PartCurrency, Value: name})
+		out = appendBidiSymbol(out, Part{Type: PartCurrency, Value: name})
 		out = appendLiteral(out, p.between)
 		out = append(out, number...)
 	} else {
 		out = append(out, number...)
 		out = appendLiteral(out, p.between)
-		out = append(out, Part{Type: PartCurrency, Value: name})
+		out = appendBidiSymbol(out, Part{Type: PartCurrency, Value: name})
 	}
 	return appendLiteral(out, p.suffix)
 }
@@ -470,22 +463,21 @@ func compileCompoundUnitPattern(pattern string) simpleUnitPattern {
 	}
 }
 
+func isAffixLiteral(r rune) bool {
+	return unicode.IsSpace(r) || isBidiSignMark(r)
+}
+
 func appendCompoundUnitPrefix(parts []Part, text string) []Part {
-	unitText := strings.TrimRightFunc(text, unicode.IsSpace)
+	unitText := strings.TrimRightFunc(text, isAffixLiteral)
 	if unitText != "" {
 		parts = append(parts, Part{Type: PartUnit, Value: unitText})
 	}
-	if spaces := text[len(unitText):]; spaces != "" {
-		parts = append(parts, Part{Type: PartLiteral, Value: spaces})
-	}
-	return parts
+	return appendLiteral(parts, text[len(unitText):])
 }
 
 func appendCompoundUnitSuffix(parts []Part, text string) []Part {
-	unitText := strings.TrimLeftFunc(text, unicode.IsSpace)
-	if spaces := text[:len(text)-len(unitText)]; spaces != "" {
-		parts = append(parts, Part{Type: PartLiteral, Value: spaces})
-	}
+	unitText := strings.TrimLeftFunc(text, isAffixLiteral)
+	parts = appendLiteral(parts, text[:len(text)-len(unitText)])
 	if unitText != "" {
 		parts = append(parts, Part{Type: PartUnit, Value: unitText})
 	}
@@ -501,37 +493,43 @@ func (p simpleUnitPattern) append(parts []Part) []Part {
 	return joinPatternParts(p.prefix, parts, p.suffix)
 }
 
-// splitLeadingSign consumes only the leading sign partition. Its bidi literals
-// move with the sign when a style program supplies the corresponding affix.
-func splitLeadingSign(parts []Part) (Part, []Part) {
+// leadingSign finds the sign without joining it to adjacent direction marks.
+func leadingSign(parts []Part) (Part, int) {
 	i := 0
 	for i < len(parts) && parts[i].Type == PartLiteral && strings.TrimFunc(parts[i].Value, isBidiSignMark) == "" {
 		i++
 	}
-	if i == len(parts) || (parts[i].Type != PartMinusSign && parts[i].Type != PartPlusSign) {
+	if i == len(parts) || !isSignPart(parts[i].Type) {
+		return Part{}, 0
+	}
+	return parts[i], i + 1
+}
+
+// splitLeadingSign moves adjacent bidi literals with the sign when a style
+// program supplies the corresponding affix.
+func splitLeadingSign(parts []Part) (Part, []Part) {
+	sign, end := leadingSign(parts)
+	if end == 0 {
 		return Part{}, parts
 	}
-	sign := parts[i]
-	end := i + 1
 	for end < len(parts) && parts[end].Type == PartLiteral && strings.TrimFunc(parts[end].Value, isBidiSignMark) == "" {
 		end++
 	}
-	sign.Value = partsText(parts[:end])
+	if end > 1 {
+		sign.Value = partsText(parts[:end])
+	}
 	return sign, parts[end:]
 }
 
 func appendPatternTextParts(parts []Part, text string, typ PartType) []Part {
-	isLiteral := func(r rune) bool {
-		return unicode.IsSpace(r) || typ == PartCompact && isBidiSignMark(r)
-	}
 	for text != "" {
-		trimmed := strings.TrimLeftFunc(text, isLiteral)
+		trimmed := strings.TrimLeftFunc(text, isAffixLiteral)
 		if len(trimmed) != len(text) {
 			parts = append(parts, Part{Type: PartLiteral, Value: text[:len(text)-len(trimmed)]})
 			text = trimmed
 			continue
 		}
-		idx := strings.IndexFunc(text, isLiteral)
+		idx := strings.IndexFunc(text, isAffixLiteral)
 		if idx < 0 {
 			return append(parts, Part{Type: typ, Value: text})
 		}

@@ -125,7 +125,7 @@ func appendIntegerDirect(dst []byte, negative bool, mag uint64, state *decimalFo
 	category := pluralop.Other
 	if styleUsesPluralCategory(state.resolved) {
 		if fracZeros == 0 {
-			category = state.cardinalRule(pluralop.GetUnsignedIntegerOperands(mag))
+			category, _ = state.styleCategories(pluralop.GetUnsignedIntegerOperands(mag))
 		} else {
 			var opBuf [64]byte
 			op := opBuf[:0]
@@ -137,7 +137,7 @@ func appendIntegerDirect(dst []byte, negative bool, mag uint64, state *decimalFo
 			for range fracZeros {
 				op = append(op, '0')
 			}
-			category = state.cardinalRule(pluralop.GetBytesOperands(op, 0))
+			category, _ = state.styleCategories(pluralop.GetBytesOperands(op, 0))
 		}
 	}
 	var bodyBuf [96]byte
@@ -234,7 +234,7 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 
 	category := pluralop.Other
 	if styleUsesPluralCategory(resolved) {
-		category = state.cardinalRule(pluralop.GetShiftedBytesOperands(formatted, pluralExp))
+		category, _ = state.styleCategories(pluralop.GetShiftedBytesOperands(formatted, pluralExp))
 	}
 	return appendStyleDirect(dst, sign, body, hasCurrency, category, state)
 }
@@ -401,12 +401,19 @@ type stylePluralOperand struct {
 	finite    bool
 }
 
-func applyStylePattern(parts []Part, operand stylePluralOperand, state *decimalFormatState) ([]Part, pluralop.Category) {
-	category := pluralop.Other
-	if styleUsesPluralCategory(state.resolved) {
-		category = stylePluralCategory(operand, state.cardinalRule)
+func (o stylePluralOperand) operands() pluralop.OperandsRecord {
+	if o.exponent == 0 {
+		return pluralop.GetOperands(o.formatted, 0)
 	}
-	return applyStylePatternForPlural(parts, category, state), category
+	return pluralop.GetShiftedBytesOperands([]byte(o.formatted), o.exponent)
+}
+
+func applyStylePattern(parts []Part, operand stylePluralOperand, state *decimalFormatState) ([]Part, pluralop.Category) {
+	pattern, cardinal := pluralop.Other, pluralop.Other
+	if operand.finite && styleUsesPluralCategory(state.resolved) {
+		pattern, cardinal = state.styleCategories(operand.operands())
+	}
+	return applyStylePatternForPlural(parts, pattern, state), cardinal
 }
 
 func styleUsesPluralCategory(resolved ResolvedOptions) bool {
@@ -414,11 +421,17 @@ func styleUsesPluralCategory(resolved ResolvedOptions) bool {
 		(resolved.Style == CurrencyStyle && resolved.CurrencyDisplay == CurrencyDisplayName)
 }
 
-func stylePluralCategory(operand stylePluralOperand, cardinalRule pluralRuleFunc) pluralop.Category {
-	if !operand.finite {
-		return pluralop.Other
+// A word meaning one or two cannot convey every value in its plural category.
+// Keep the cardinal category for ranges even when the unit needs a numeric pattern.
+func (state *decimalFormatState) styleCategories(operands pluralop.OperandsRecord) (pattern, cardinal pluralop.Category) {
+	cardinal = state.cardinalRule(operands)
+	if state.unit == nil || !state.unit.pattern(cardinal).omitNumber {
+		return cardinal, cardinal
 	}
-	return pluralCategoryForNotation(cardinalRule, operand.formatted, operand.exponent)
+	if cardinal == pluralop.One && operands.N.Equal(1) || cardinal == pluralop.Two && operands.N.Equal(2) {
+		return cardinal, cardinal
+	}
+	return pluralop.Other, cardinal
 }
 
 // applyStylePatternForPlural preserves the input partition for range plural selection.

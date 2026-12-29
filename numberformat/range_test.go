@@ -569,6 +569,88 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 		parts   []RangePart
 	}{
 		{
+			name:    "fraction and whole degree stay distinct",
+			locale:  "he",
+			options: Options{Style: UnitStyle, Unit: "degree", UnitDisplay: LongUnitDisplay},
+			start:   pubdecimal.Float(0.5), end: pubdecimal.Int(1), want: "0.5–1 מעלות",
+			parts: []RangePart{
+				{Type: PartInteger, Value: "0", Source: intl.StartRange},
+				{Type: PartDecimal, Value: ".", Source: intl.StartRange},
+				{Type: PartFraction, Value: "5", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartUnit, Value: "מעלות", Source: intl.Shared},
+			},
+		},
+		{
+			name:    "both endpoints round to one degree",
+			locale:  "he",
+			options: Options{Style: UnitStyle, Unit: "degree", UnitDisplay: LongUnitDisplay, MaximumFractionDigits: new(0)},
+			start:   pubdecimal.Float(0.5), end: pubdecimal.Int(1), want: "~מעלה אחת",
+			parts: []RangePart{
+				{Type: PartApproximatelySign, Value: "~", Source: intl.Shared},
+				{Type: PartUnit, Value: "מעלה אחת", Source: intl.Shared},
+			},
+		},
+		{
+			name:    "fractional fuel economy retains both quantities",
+			locale:  "da",
+			options: Options{Style: UnitStyle, Unit: "mile-per-gallon", UnitDisplay: LongUnitDisplay},
+			start:   pubdecimal.Float(0.2), end: pubdecimal.Float(1.8), want: "0,2 mil pr. gallon-1,8 mil pr. gallon",
+			parts: []RangePart{
+				{Type: PartInteger, Value: "0", Source: intl.StartRange},
+				{Type: PartDecimal, Value: ",", Source: intl.StartRange},
+				{Type: PartFraction, Value: "2", Source: intl.StartRange},
+				{Type: PartLiteral, Value: " ", Source: intl.StartRange},
+				{Type: PartUnit, Value: "mil pr. gallon", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "-", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.EndRange},
+				{Type: PartDecimal, Value: ",", Source: intl.EndRange},
+				{Type: PartFraction, Value: "8", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.EndRange},
+				{Type: PartUnit, Value: "mil pr. gallon", Source: intl.EndRange},
+			},
+		},
+		{
+			name:    "currency prefix with one-sided spacing",
+			locale:  "en",
+			options: Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode},
+			start:   pubdecimal.Float(math.Inf(1)), end: pubdecimal.Int(1), want: "USD∞–USD\u00a01.00",
+		},
+		{
+			name:    "accounting keeps both parentheses around each amount",
+			locale:  "en",
+			options: Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode, CurrencySign: AccountingCurrencySign},
+			start:   pubdecimal.Int(-1), end: pubdecimal.Float(math.Inf(-1)), want: "(USD\u00a01.00)–(USD∞)",
+		},
+		{
+			name:    "compact currency suffix with one-sided spacing",
+			locale:  "bn",
+			options: Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode, Notation: CompactNotation},
+			start:   pubdecimal.Int(1), end: pubdecimal.Int(1000), want: "১\u00a0USD–১\u00a0হাUSD",
+		},
+		{
+			name:    "hyphen next to negative percent",
+			locale:  "zh",
+			options: Options{Style: PercentStyle},
+			start:   pubdecimal.Float(0.01), end: pubdecimal.Float(-0.02), want: "1% - -2%",
+			parts: []RangePart{
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartPercentSign, Value: "%", Source: intl.StartRange},
+				{Type: PartLiteral, Value: " - ", Source: intl.Shared},
+				{Type: PartMinusSign, Value: "-", Source: intl.EndRange},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartPercentSign, Value: "%", Source: intl.EndRange},
+			},
+		},
+		{
+			name:    "hyphen next to negative zero",
+			locale:  "zh",
+			options: Options{Style: CurrencyStyle, Currency: "CNY"},
+			start:   pubdecimal.Int(1), end: pubdecimal.Float(math.Copysign(0, -1)), want: "¥1.00 - -¥0.00",
+		},
+		{
 			name:   "negative percent shares paired affixes",
 			locale: "en",
 			options: Options{
@@ -708,6 +790,9 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			if got := mustFormatRange(t, format, tc.start, tc.end); got != tc.want {
 				t.Fatalf("FormatRange() = %q, want %q", got, tc.want)
 			}
+			if got, err := format.AppendFormatRange([]byte("!"), tc.start, tc.end); err != nil || string(got) != "!"+tc.want {
+				t.Fatalf("AppendFormatRange() = %q, %v", got, err)
+			}
 			parts := mustFormatRangeToParts(t, format, tc.start, tc.end)
 			if got := rangePartsText(parts); got != tc.want {
 				t.Fatalf("joined FormatRangeToParts() = %q, want %q; parts=%#v", got, tc.want, parts)
@@ -735,7 +820,7 @@ func rangePartsText(parts []RangePart) string {
 }
 
 func numberRangeSeparator(startParts []Part, sign string) string {
-	return string(appendRangeSeparator(nil, startParts, sign))
+	return string(appendRangeSeparator(nil, startParts, nil, sign))
 }
 
 func TestArabicDayRangePreservesSign(t *testing.T) {

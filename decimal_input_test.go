@@ -189,6 +189,8 @@ func TestDecimalParseMidpoints(t *testing.T) {
 		if delta < 0 {
 			text, formatted = decimal.BigInt(n).String(), "1.79769E308"
 		}
+		check(n.String(), text, formatted)
+		check("-"+n.String(), "-"+text, "-"+formatted)
 		for base, prefix := range map[int]string{2: "0b", 8: "0o", 16: "0x"} {
 			check(prefix+n.Text(base), text, formatted)
 		}

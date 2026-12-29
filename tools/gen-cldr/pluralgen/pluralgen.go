@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	pluralop "github.com/agentable/go-intl/internal/plural"
@@ -198,7 +199,11 @@ func parsePluralLocaleRules(path, typeKey, loc string, rules map[string]string) 
 			return nil, fmt.Errorf("parse %s %s %s: unknown plural category %q", path, typeKey, loc, categoryName)
 		}
 		expr, _, _ := strings.Cut(rules[key], "@")
-		out = append(out, Rule{Locale: loc, Category: category, Expr: strings.TrimSpace(expr)})
+		expr = strings.TrimSpace(expr)
+		if category != categoryOther && expr == "" {
+			return nil, fmt.Errorf("parse %s %s %s: missing condition for %s", path, typeKey, loc, categoryName)
+		}
+		out = append(out, Rule{Locale: loc, Category: category, Expr: expr})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("parse %s %s %s: plural rules missing", path, typeKey, loc)
@@ -388,7 +393,7 @@ func compileRuleBody(name string, rules []Rule) (string, error) {
 		}
 		condition, err := compileCondition(rule.Expr)
 		if err != nil {
-			return "", fmt.Errorf("compile %s %s rule for %s: %w", name, category.String(), rule.Locale, err)
+			return "", fmt.Errorf("compile %s %s rule for %s: %w in %q", name, category.String(), rule.Locale, err, rule.Expr)
 		}
 		fmt.Fprintf(&b, "\tif %s {\n\t\treturn %s\n\t}\n", condition, categoryConst(category))
 	}
@@ -674,7 +679,16 @@ func compileOperand(expr string) (compiledOperand, error) {
 	if !hasMod {
 		return value, nil
 	}
-	mod = strings.TrimSpace(mod)
+	// Generated int operations must also compile on 32-bit targets.
+	bits := 31
+	if value.exact {
+		bits = 63 // OperandValue.Mod takes int64.
+	}
+	divisor, err := strconv.ParseUint(strings.TrimSpace(mod), 10, bits)
+	if err != nil || divisor == 0 {
+		return compiledOperand{}, fmt.Errorf("invalid plural modulus %q", mod)
+	}
+	mod = strconv.FormatUint(divisor, 10)
 	if value.exact {
 		value.expr += ".Mod(" + mod + ")"
 	} else {

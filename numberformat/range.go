@@ -2,6 +2,7 @@ package numberformat
 
 import (
 	"bytes"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -69,7 +70,7 @@ func appendNumberRangeText(dst []byte, start, end decimal.Decimal, formatState *
 	}
 	dst = appendPartsText(dst, parts.prefix)
 	dst = appendPartsText(dst, parts.start)
-	dst = appendRangeSeparator(dst, parts.start, formatState.symbols.RangeSign)
+	dst = appendRangeSeparator(dst, parts.start, parts.end, formatState.symbols.RangeSign)
 	dst = appendPartsText(dst, parts.end)
 	return appendPartsText(dst, parts.suffix), nil
 }
@@ -93,12 +94,15 @@ func appendUnsignedStandardDecimal(dst []byte, d decimal.Decimal, state *decimal
 	return appendGroupedDigits(dst, intPart, fracPart, 0, state.grouping, symbols, state.digits), true
 }
 
-func appendRangeSeparator(dst []byte, startParts []Part, sign string) []byte {
+func appendRangeSeparator(dst []byte, startParts, endParts []Part, sign string) []byte {
 	if sign == "" {
 		sign = "–"
 	}
-	leadingSign, _ := splitLeadingSign(startParts)
-	if leadingSign.Type != "" || (len(startParts) > 0 && startParts[0].Type == PartPercentSign) {
+	startSign, _ := leadingSign(startParts)
+	endSign, _ := leadingSign(endParts)
+	// Separate a hyphen from an identical minus sign, as in "1% - -2%".
+	touchingMinus := endSign.Type == PartMinusSign && endSign.Value == strings.TrimSpace(sign)
+	if startSign.Type != "" || touchingMinus || (len(startParts) > 0 && startParts[0].Type == PartPercentSign) {
 		first, _ := utf8.DecodeRuneInString(sign)
 		if !unicode.IsSpace(first) {
 			dst = append(dst, ' ')
@@ -126,7 +130,7 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 		return out, nil
 	}
 	var sepBuf [32]byte
-	sep := appendRangeSeparator(sepBuf[:0], parts.start, formatState.symbols.RangeSign)
+	sep := appendRangeSeparator(sepBuf[:0], parts.start, parts.end, formatState.symbols.RangeSign)
 	out := make([]RangePart, len(parts.prefix)+len(parts.start)+1+len(parts.end)+len(parts.suffix))
 	n := len(parts.prefix)
 	fillRangeParts(out[:n], parts.prefix, intl.Shared)
@@ -206,6 +210,11 @@ func fillRangeParts(out []RangePart, parts []Part, source intl.RangeSource) {
 func collapseRangeEndpointParts(startParts, endParts []Part) (prefix, start, end, suffix []Part) {
 	prefixCount := commonCollapsiblePrefixCount(startParts, endParts)
 	suffixCount := compatibleCollapsibleSuffixCount(startParts[prefixCount:], endParts[prefixCount:])
+	// Currency spacing depends on the adjacent digit. If only one endpoint
+	// needs it, keep both complete affixes, including accounting parentheses.
+	if splitsCurrencySpacing(startParts, prefixCount, suffixCount) || splitsCurrencySpacing(endParts, prefixCount, suffixCount) {
+		return nil, startParts, endParts, nil
+	}
 	prefixWidth := partWidth(startParts[:prefixCount])
 	suffixWidth := partWidth(startParts[len(startParts)-suffixCount:])
 
@@ -215,7 +224,7 @@ func collapseRangeEndpointParts(startParts, endParts []Part) (prefix, start, end
 	// so the paired form "-1–2%" stays distinct. A wider suffix such as
 	// NBSP + % also collapses across zero and must keep both signs.
 	pairedPercent := prefixWidth == 1 && suffixWidth == 1 && containsPartType(sharedSuffix, PartPercentSign)
-	signed := prefixCount > 0 && isRangeSign(sharedPrefix[0].Type)
+	signed := prefixCount > 0 && isSignPart(sharedPrefix[0].Type)
 	if prefixCount > 0 && suffixCount > 0 && prefixWidth+suffixWidth > 1 && (!signed || pairedPercent) {
 		return sharedPrefix, startParts[prefixCount : len(startParts)-suffixCount], endParts[prefixCount : len(endParts)-suffixCount], sharedSuffix
 	}
@@ -228,7 +237,14 @@ func collapseRangeEndpointParts(startParts, endParts []Part) (prefix, start, end
 	return nil, startParts, endParts, nil
 }
 
-func isRangeSign(typ PartType) bool {
+func splitsCurrencySpacing(parts []Part, prefix, suffix int) bool {
+	space := func(p Part) bool { return p.Type == PartLiteral && strings.TrimSpace(p.Value) == "" }
+	end := len(parts) - suffix
+	return prefix < end && (prefix > 0 && parts[prefix-1].Type == PartCurrency && space(parts[prefix]) ||
+		suffix > 0 && parts[end].Type == PartCurrency && space(parts[end-1]))
+}
+
+func isSignPart(typ PartType) bool {
 	return typ == PartMinusSign || typ == PartPlusSign
 }
 
@@ -246,7 +262,7 @@ func compatibleCollapsibleSuffixCount(startParts, endParts []Part) int {
 	for count < len(startParts) && count < len(endParts) {
 		start := startParts[len(startParts)-1-count]
 		end := endParts[len(endParts)-1-count]
-		if isRangeSign(start.Type) || isRangeSign(end.Type) {
+		if isSignPart(start.Type) || isSignPart(end.Type) {
 			// Keep the whole affix, including direction marks, with its sign.
 			return 0
 		}
@@ -266,7 +282,7 @@ func commonCollapsiblePrefixCount(startParts, endParts []Part) int {
 	for count < len(startParts) && count < len(endParts) {
 		start := startParts[count]
 		end := endParts[count]
-		if isRangeSign(start.Type) || isRangeSign(end.Type) {
+		if isSignPart(start.Type) || isSignPart(end.Type) {
 			if count == 0 && start == end {
 				return 1
 			}

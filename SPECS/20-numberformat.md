@@ -29,14 +29,23 @@ rounding carry crosses that boundary.
 
 Compile reachable affixes and plural placements at construction. Select currency-specific patterns and separators when supplied for standard symbol/code formatting, retaining independent currency digit rules. Narrow symbols fall back to ordinary symbols. Currency-name placement uses the applicable plural unit pattern, keeps the number's sign, and preserves any adjacent directional literals. Accounting consumes a negative sign only when its subpattern does so. Complete compact currency patterns own their signs and placement. Respect the locale's group sizes, minimum grouping threshold, digit substitution and numbering-system fallback.
 
-Keep direction marks at the edges of a currency symbol in `literal` parts.
-For Egyptian pounds, the `currency` part is `ج.م.` at both standard and
-compact scales. The following right-to-left mark stays in the text.
+Keep direction marks at the edges of a currency symbol or name in
+`literal` parts. For Egyptian pounds, the `currency` part is `ج.م.` at both
+standard and compact scales. The following right-to-left mark stays in the
+text. Between a number and a unit, group direction marks and adjacent
+spaces into a `literal` part. Spaces within a phrase such as `fluid ounces`
+stay in the `unit` part.
 
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 
 A unit word can express the quantity on its own, as in Arabic `يوم` for one
-day. When the pattern omits `{0}`, place any sign selected by `SignDisplay`
+day. Use a `one` or `two` pattern that omits `{0}` only when the absolute
+rounded quantity is exactly 1 or 2 respectively. For other quantities in
+those categories, use the same width's `other` pattern to retain the number.
+In Hebrew, both 0.5 and 1 select `one`, but long degrees display as
+`0.5 מעלות` and `מעלה אחת`. Keep the original category for range selection.
+
+When the pattern omits `{0}`, place any sign selected by `SignDisplay`
 before the word. Keep adjacent direction marks in separate `literal` parts.
 With the default sign setting, the range from −1 to 1 day retains both
 endpoints and assigns `minusSign` to `startRange`.
@@ -45,6 +54,12 @@ If applying the range plural form would hide distinct quantities, keep
 each original endpoint and share only the range separator. In Nepali
 with long mile units, 2 to 1 displays as `२ माइल–माइल`. The final word
 represents one mile and belongs to `endRange`.
+
+When only one endpoint needs a space next to its currency code, repeat
+the complete currency affixes, including any accounting parentheses.
+If the separator would touch an identical minus sign, surround the
+separator with spaces. In Chinese `1% - -2%`, the second hyphen belongs
+to the end value.
 
 Single-value formatting supports negative zero, NaN, and both infinities. Range formatting rejects NaN before writing output. The `intl.ErrInvalidValue`
 error names the first invalid endpoint (`start` before `end`) and reports

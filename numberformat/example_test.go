@@ -1,6 +1,7 @@
 package numberformat_test
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -40,6 +41,36 @@ func Example_options() {
 
 	// Output:
 	// -2
+}
+
+func ExampleNew_jsonOptions() {
+	for _, data := range []string{
+		`{"maximumFractionDigits":0,"useGrouping":false}`,
+		`{"maximumFractionDigits":0}`,
+		`{"useGrouping":false}`,
+		`{}`,
+	} {
+		var input struct {
+			Max   *int                     `json:"maximumFractionDigits,omitzero"`
+			Group numberformat.UseGrouping `json:"useGrouping,omitzero"`
+		}
+		if err := json.Unmarshal([]byte(data), &input, json.RejectUnknownMembers(true)); err != nil {
+			panic(err)
+		}
+		format, err := numberformat.New("en-US", numberformat.Options{
+			MaximumFractionDigits: input.Max,
+			UseGrouping:           input.Group,
+		})
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(format.FormatFloat(1234.5))
+	}
+	// Output:
+	// 1235
+	// 1,235
+	// 1234.5
+	// 1,234.5
 }
 
 // ExampleNumberFormat_FormatToParts demonstrates Intl.NumberFormat.prototype.formatToParts from ECMA-402.

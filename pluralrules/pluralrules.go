@@ -1,6 +1,8 @@
 package pluralrules
 
 import (
+	"encoding/json/jsontext"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -45,6 +47,18 @@ func (c *Category) UnmarshalText(text []byte) error {
 	}
 	*c = Category(category)
 	return nil
+}
+
+// UnmarshalJSONFrom rejects null, which would otherwise become the valid
+// category Zero. All other values follow the regular text decoding rules.
+func (c *Category) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if dec.PeekKind() != 'n' {
+		return errors.ErrUnsupported
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	return c.UnmarshalText([]byte("null"))
 }
 
 // PluralRules selects locale-aware plural categories for numbers and ranges.

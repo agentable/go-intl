@@ -9,6 +9,10 @@ Numeric enum values are no longer accepted during JSON decoding.
 
 Compute the CLDR operands from decimal text before digit substitution. Preserve integer magnitude, the visible fraction with and without trailing zeros, and both fraction lengths. Generate read-only cardinal and ordinal functions from CLDR. An unknown data locale has no rule and cannot advertise support. Never fabricate an English fallback. Resolved categories must reflect the selected rule.
 
+Only `other` may omit its condition. Samples after `@` do not count as a
+condition. A modulus must be a positive decimal integer that fits the
+generated operation on all supported architectures.
+
 CLDR `=` ranges contain integers only, including after modulo. A visible zero fraction still represents an integer. For Arabic cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding `3.5` to `4` selects `few`. The `!=` relation excludes the entire list of matching values and ranges.
 
 In compact notation, use NumberFormat's scaling and rounding, including a
@@ -26,7 +30,14 @@ matching CLDR rule. At zero fraction digits and rounding increment 5,
 `one`, while European Portuguese selects `many`. See the
 [compact reference review](../pluralrules/testdata/compact-review.md).
 
-Under scientific and engineering notation preserve the source magnitude for N/I/V/W/F/T and compute C/E from the rounded magnitude, with carry and engineering multiples of three. Option-supplied visible zeros affect either path.
+For scientific and engineering notation, round the source value first.
+Use that decimal text, including visible zeros, for N/I/V/W/F/T. Compute
+C/E from the rounded value, allowing a carry and keeping engineering
+exponents divisible by three. With zero maximum fraction digits, Catalan
+scientific 949,999.5 rounds to 950,000 before the exponent calculation,
+so the mantissa carries and E becomes 6. Both endpoints of the range
+949,999.5 to 950,000 select `many`, as does the range itself.
+See the [notation reference review](../pluralrules/testdata/notation-review.md).
 
 `SelectRange` rejects NaN and returns `Other` with `intl.ErrInvalidValue`.
 The error names the first invalid endpoint (`start` before `end`) and reports

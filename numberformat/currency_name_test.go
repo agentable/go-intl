@@ -59,6 +59,16 @@ func TestCurrencyNamePatternMatchesNative(t *testing.T) {
 			parts: []Part{{Type: PartLiteral, Value: "\u200e"}, {Type: PartMinusSign, Value: "-"}, {Type: PartInteger, Value: "123"}, {Type: PartDecimal, Value: "."}, {Type: PartFraction, Value: "00"}, {Type: PartLiteral, Value: " "}, {Type: PartCurrency, Value: "دولار أمريكي"}},
 		},
 		{
+			name: "ar trailing direction mark after name", locale: "ar", currency: "USN", value: pubdecimal.Int(-3),
+			want: "\u200e-3.00 دولار أمريكي (اليوم التالي)\u200f",
+			parts: []Part{
+				{Type: PartLiteral, Value: "\u200e"}, {Type: PartMinusSign, Value: "-"},
+				{Type: PartInteger, Value: "3"}, {Type: PartDecimal, Value: "."}, {Type: PartFraction, Value: "00"},
+				{Type: PartLiteral, Value: " "}, {Type: PartCurrency, Value: "دولار أمريكي (اليوم التالي)"},
+				{Type: PartLiteral, Value: "\u200f"},
+			},
+		},
+		{
 			name: "accounting keeps numeric minus", locale: "en", value: pubdecimal.Int(-123),
 			opts:  Options{CurrencySign: AccountingCurrencySign},
 			want:  "-123.00 US dollars",

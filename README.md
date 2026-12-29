@@ -107,6 +107,8 @@ fmt.Println(quantity.FormatFloat(1234.5)) // 1235
 ```
 
 Omitting `MaximumFractionDigits` keeps the fraction and prints `1234.5`.
+If these settings come from JSON, [map the input fields explicitly](SPECS/73-json-records.md#constructor-inputs)
+to preserve both `0` and `false`.
 
 ## Add localized receipt details
 
@@ -134,7 +136,10 @@ separately](datetimeformat/example_test.go).
 
 Pass a tag to `New` or an ordered `locale.List` to `NewForLocales`.
 Check which preferences a formatter supports with `SupportedLocalesOf`.
-Read `ResolvedOptions().Locale` to see which locale it selected.
+The default best-fit matcher can select a different language. Set
+`LocaleMatcher: intl.Lookup` to limit matching to the requested tags and
+their lookup fallbacks. Read `ResolvedOptions().Locale` to see which locale
+the formatter selected, including the default `en` when no tag matches.
 
 For example, add `"github.com/agentable/go-intl/locale"` to the imports
 to normalize a customer's preferences and remove duplicate tags before matching.

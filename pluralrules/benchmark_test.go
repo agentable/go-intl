@@ -59,6 +59,29 @@ func BenchmarkPluralRules_Ordinal_BigInt(b *testing.B) {
 	}
 }
 
+func BenchmarkPluralRules_Cardinal_BigInt(b *testing.B) {
+	n, ok := new(big.Int).SetString(strings.Repeat("9", 9998)+"23", 10)
+	if !ok {
+		b.Fatal("invalid benchmark integer")
+	}
+	v := pubdecimal.BigInt(n)
+	for _, digits := range []int{0, 1} {
+		b.Run("minimumFractionDigits="+strconv.Itoa(digits), func(b *testing.B) {
+			rules, err := New("ar", Options{MinimumFractionDigits: new(digits)})
+			if err != nil {
+				b.Fatal(err)
+			}
+			if got := rules.Select(v); got != Many {
+				b.Fatalf("Select(BigInt) = %s, want many", got)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = rules.Select(v)
+			}
+		})
+	}
+}
+
 func BenchmarkPluralRules_SelectRange_Cached(b *testing.B) {
 	rules := benchmarkPluralRules(b, Options{})
 

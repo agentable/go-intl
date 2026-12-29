@@ -1,0 +1,60 @@
+[
+  {
+    "id": "numberformat-manual-signed-underflow",
+    "source": "manual:ecma402:numeric-boundaries",
+    "locale": "en",
+    "options": {"notation": "scientific", "maximumSignificantDigits": 6},
+    "input": "-1e-400",
+    "expected": "-0E0",
+    "expectedParts": [
+      {"type": "minusSign", "value": "-"},
+      {"type": "integer", "value": "0"},
+      {"type": "exponentSeparator", "value": "E"},
+      {"type": "exponentInteger", "value": "0"}
+    ],
+    "expectedResolvedOptions": {
+      "locale": "en", "numberingSystem": "latn", "style": "decimal",
+      "minimumIntegerDigits": 1, "minimumSignificantDigits": 1, "maximumSignificantDigits": 6,
+      "useGrouping": "auto", "notation": "scientific", "roundingIncrement": 1,
+      "signDisplay": "auto", "roundingMode": "halfExpand", "roundingPriority": "auto",
+      "trailingZeroDisplay": "auto"
+    }
+  },
+  {
+    "id": "numberformat-manual-hex-overflow",
+    "source": "manual:ecma402:numeric-boundaries",
+    "locale": "en",
+    "options": {"notation": "scientific", "maximumSignificantDigits": 6},
+    "input": "0xfffffffffffffc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "expected": "∞",
+    "expectedParts": [
+      {"type": "infinity", "value": "∞"}
+    ],
+    "expectedResolvedOptions": {
+      "locale": "en", "numberingSystem": "latn", "style": "decimal",
+      "minimumIntegerDigits": 1, "minimumSignificantDigits": 1, "maximumSignificantDigits": 6,
+      "useGrouping": "auto", "notation": "scientific", "roundingIncrement": 1,
+      "signDisplay": "auto", "roundingMode": "halfExpand", "roundingPriority": "auto",
+      "trailingZeroDisplay": "auto"
+    }
+  },
+  {
+    "id": "numberformat-manual-compact-increment-carry",
+    "source": "manual:ecma402:numeric-boundaries",
+    "locale": "en",
+    "options": {"notation": "compact", "maximumFractionDigits": 0, "roundingIncrement": 2},
+    "input": "999.5",
+    "expected": "0K",
+    "expectedParts": [
+      {"type": "integer", "value": "0"},
+      {"type": "compact", "value": "K"}
+    ],
+    "expectedResolvedOptions": {
+      "locale": "en", "numberingSystem": "latn", "style": "decimal",
+      "minimumIntegerDigits": 1, "minimumFractionDigits": 0, "maximumFractionDigits": 0,
+      "useGrouping": "min2", "notation": "compact", "compactDisplay": "short",
+      "roundingIncrement": 2, "signDisplay": "auto", "roundingMode": "halfExpand",
+      "roundingPriority": "auto", "trailingZeroDisplay": "auto"
+    }
+  }
+]

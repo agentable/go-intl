@@ -1,7 +1,7 @@
 [
   {
     "id": "numberformat-manual-compact-threshold-positive",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -33,7 +33,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-negative",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -69,7 +69,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-below",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -97,7 +97,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-negative-ceil",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -129,7 +129,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-negative-floor",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -165,7 +165,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-trunc",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -193,7 +193,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-zero",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "en",
     "options": {
       "notation": "compact",
@@ -221,7 +221,7 @@
   },
   {
     "id": "numberformat-manual-compact-threshold-ten-thousand",
-    "source": "manual:ecma402:ComputeExponent",
+    "source": "manual:go-intl:compact-threshold-carry",
     "locale": "ja",
     "options": {
       "notation": "compact",

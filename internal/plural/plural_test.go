@@ -84,8 +84,20 @@ func TestOperandValueHighPrecisionComparisonsAndModulo(t *testing.T) {
 	if !large.Greater(math.MaxInt64) {
 		t.Fatalf("%s should be greater than MaxInt64", large)
 	}
-	if got := NewOperandValue("100000000000000000003.50").Mod(100).String(); got != "3.50" {
-		t.Fatalf("large operand %% 100 = %q, want 3.50", got)
+	for _, tc := range []struct {
+		input string
+		mod   int64
+		want  string
+	}{
+		{"100000000000000000003.50", 100, "3.50"},
+		{"100000000000000000023.50", 1, "0.50"},
+		{"100000000000000000023.50", 7, "4.50"},
+		{"100000000000000000023.0", 10, "3.0"},
+		{"0.001234567890123456789012", 1, "0.001234567890123456789012"},
+	} {
+		if got := NewOperandValue(tc.input).Mod(tc.mod).String(); got != tc.want {
+			t.Errorf("%s %% %d = %q, want %q", tc.input, tc.mod, got, tc.want)
+		}
 	}
 }
 

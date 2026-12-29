@@ -1,0 +1,20 @@
+[
+  {
+    "id": "numberformat-node-v26-15-0-half-degree",
+    "source": "node:v26.15.0:numberformat:edge",
+    "locale": "he",
+    "options": {
+      "style": "unit",
+      "unit": "degree",
+      "unitDisplay": "long"
+    },
+    "input": 0.5,
+    "expected": "מעלה אחת",
+    "expectedParts": [
+      {
+        "type": "unit",
+        "value": "מעלה אחת"
+      }
+    ]
+  }
+]
