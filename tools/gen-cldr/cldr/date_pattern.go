@@ -25,7 +25,7 @@ var executableDatePatternFields = map[byte]datePatternWidth{
 	'k': {min: 1, max: 2},
 	'm': {min: 1, max: 2},
 	's': {min: 1, max: 2},
-	'S': {min: 1, max: 9},
+	'S': {min: 1, max: 3},
 	'a': {min: 1, max: 5},
 	'b': {min: 1, max: 5},
 	'B': {min: 1, max: 5},

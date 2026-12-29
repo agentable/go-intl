@@ -32,6 +32,8 @@ func TestDateRoundTrip(t *testing.T) {
 		got := date.GregorianFor(loc)
 		assertGregorianEqual(t, locale, got, expectedGregorian(calendar))
 		assertDayPeriodNames(t, locale, got, calendar)
+		iso := dates[locale].Calendars[dateSupportedISO8601Calendar]
+		assertPatternsEqual(t, locale+"-u-ca-iso8601", *date.ISO8601Patterns(loc), expectedGregorian(iso).Patterns)
 	}
 
 	// Check every registered row, including intentional absence. Supplemental
@@ -149,8 +151,13 @@ func TestDateGregorianCalendarRoutes(t *testing.T) {
 		t.Fatal("dateSupportedCalendars() accepted calendars without encoder routes")
 	}
 
-	gotCalendars, err := dateSupportedCalendars(extract.Dates{
+	if _, err := dateSupportedCalendars(extract.Dates{
 		"en": {Calendars: map[string]cldr.Calendar{dateCLDRGregorianCalendar: {}}},
+	}); err == nil {
+		t.Fatal("dateSupportedCalendars() accepted a locale without ISO 8601 patterns")
+	}
+	gotCalendars, err := dateSupportedCalendars(extract.Dates{
+		"en": {Calendars: map[string]cldr.Calendar{dateCLDRGregorianCalendar: {}, dateSupportedISO8601Calendar: {}}},
 	})
 	if err != nil {
 		t.Fatalf("dateSupportedCalendars(gregorian): %v", err)
@@ -228,20 +235,25 @@ func assertGregorianEqual(t *testing.T, locale string, got, want date.Gregorian)
 	if got.Weekdays != want.Weekdays {
 		t.Errorf("GregorianFor(%q).Weekdays mismatch", locale)
 	}
+	assertPatternsEqual(t, locale, got.Patterns, want.Patterns)
+}
+
+func assertPatternsEqual(t *testing.T, locale string, got, want date.Patterns) {
+	t.Helper()
 	if got.DateFormats != want.DateFormats || got.TimeFormats != want.TimeFormats ||
 		got.DateTimeFormats != want.DateTimeFormats || got.DateTimeAtFormats != want.DateTimeAtFormats {
-		t.Errorf("GregorianFor(%q) style formats mismatch", locale)
+		t.Errorf("patterns(%q) style formats mismatch", locale)
 	}
 	if got.IntervalFallback != want.IntervalFallback {
-		t.Errorf("GregorianFor(%q).IntervalFallback = %q, want %q", locale, got.IntervalFallback, want.IntervalFallback)
+		t.Errorf("patterns(%q).IntervalFallback = %q, want %q", locale, got.IntervalFallback, want.IntervalFallback)
 	}
 	if !maps.Equal(got.AvailableFormats, want.AvailableFormats) {
-		t.Errorf("GregorianFor(%q).AvailableFormats mismatch", locale)
+		t.Errorf("patterns(%q).AvailableFormats mismatch", locale)
 	}
 	if !maps.Equal(got.AppendItems, want.AppendItems) {
-		t.Errorf("GregorianFor(%q).AppendItems mismatch", locale)
+		t.Errorf("patterns(%q).AppendItems mismatch", locale)
 	}
 	if !maps.EqualFunc(got.IntervalFormats, want.IntervalFormats, maps.Equal[map[string]string, map[string]string]) {
-		t.Errorf("GregorianFor(%q).IntervalFormats mismatch", locale)
+		t.Errorf("patterns(%q).IntervalFormats mismatch", locale)
 	}
 }

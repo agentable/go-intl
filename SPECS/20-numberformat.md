@@ -27,7 +27,29 @@ rounding carry crosses that boundary.
 
 ## Localized partitions
 
-Compile reachable affixes and plural placements at construction. Select currency-specific patterns and separators when supplied for standard symbol/code formatting, retaining independent currency digit rules. Narrow symbols fall back to ordinary symbols. Currency-name placement uses the applicable plural unit pattern, keeps the number's sign, and preserves any adjacent directional literals. Accounting consumes a negative sign only when its subpattern does so. Complete compact currency patterns own their signs and placement. Respect the locale's group sizes, minimum grouping threshold, digit substitution and numbering-system fallback.
+Compile reachable affixes and plural placements at construction. Use the
+locale's default numbering system when none is selected. For ordinary
+percent and currency patterns, prefer the locale's row for that system.
+If missing, follow the [CLDR root data](50-cldr-data.md). For example,
+`arab` supplies a pattern that places USD after the digits in
+`en-u-nu-arab` (`١٫٠٠ $`), while `deva` uses the locale's `latn` patterns.
+Respect local grouping sizes, minimum grouping thresholds and digit shapes.
+
+Use currency-specific patterns and separators when supplied for standard
+symbol or code formatting. Currency digit rules apply independently.
+Narrow symbols fall back to ordinary symbols. Currency names use the
+applicable plural unit pattern and keep the number's sign. Missing
+accounting patterns use the same system's standard pattern. Only suppress
+a minus sign when the accounting subpattern encodes the negative value.
+
+Complete compact currency patterns own their signs and placement. An
+unquoted minus in a negative compact pattern marks the position of either
+sign, even without a currency symbol. In Swahili, long compact −1000
+displays as `elfu -1`. With `AlwaysSignDisplay`, 1000 displays as `elfu +1`.
+
+Check currency spacing against the adjacent localized digit. Preserve
+existing literals, including direction marks. The `hanidec` glyphs do
+not match the Unicode decimal digit class.
 
 Keep direction marks at the edges of a currency symbol or name in
 `literal` parts. For Egyptian pounds, the `currency` part is `ج.م.` at both
@@ -72,4 +94,9 @@ crosses zero. English uses `-1–2%` and `-1% – 2%`. When the percent suffix
 also collapses across zero, keep each sign and its direction marks with
 its endpoint. Accounting parentheses can still enclose the whole range.
 
-Preserve endpoint order and signed-zero distinctions. Compare the formatted identities before deciding whether an approximate single value or an interval pattern conveys the range. Tag every range part with its source, including shared punctuation. [Decimal arithmetic](21-number-math.md)
+Preserve endpoint order and the signed zeros visible after [rounding](21-number-math.md)
+and sign selection. When both endpoints format to the same text, show a
+single approximate value and mark every part as shared. Otherwise, joining
+the two formatted endpoints with the locale's separator gives the full
+range. If two full ranges differ for the same formatter, their collapsed
+text must also differ. Tag every part with its source, including shared punctuation.

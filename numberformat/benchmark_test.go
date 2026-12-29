@@ -1,6 +1,8 @@
 package numberformat
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -58,6 +60,32 @@ func BenchmarkNumberFormat_AppendFormat_Cached(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		buf = format.AppendFormat(buf[:0], v)
+	}
+}
+
+func BenchmarkNumberFormat_AppendFormat_Currency(b *testing.B) {
+	for _, display := range []CurrencyDisplay{CurrencyDisplayCode, CurrencyDisplaySymbol} {
+		f, err := New("en-US", Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: display})
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, digits := range []int{7, 4096} {
+			b.Run(string(display)+"/"+strconv.Itoa(digits), func(b *testing.B) {
+				var v pubdecimal.Value
+				if err := v.UnmarshalText([]byte(strings.Repeat("1", digits))); err != nil {
+					b.Fatal(err)
+				}
+				want := partsText(f.FormatToParts(v))
+				dst := make([]byte, 0, len(want))
+				b.ReportAllocs()
+				for b.Loop() {
+					dst = f.AppendFormat(dst[:0], v)
+				}
+				if string(dst) != want {
+					b.Fatal("AppendFormat differs from parts")
+				}
+			})
+		}
 	}
 }
 
@@ -139,21 +167,27 @@ func BenchmarkNumberFormat_New(b *testing.B) {
 }
 
 func BenchmarkNumberFormat_SupportedLocalesOf(b *testing.B) {
-	for _, tag := range []string{"en", "nn"} {
-		for _, algorithm := range []intl.LocaleMatcher{intl.Lookup, intl.BestFit} {
-			b.Run(tag+"/"+string(algorithm), func(b *testing.B) {
-				requested := intltest.LocaleList(b, tag)
+	run := func(name, tag string, algorithm intl.LocaleMatcher) {
+		b.Run(name+"/"+string(algorithm), func(b *testing.B) {
+			requested := intltest.LocaleList(b, tag)
+			if _, err := SupportedLocalesOf(requested, algorithm); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
 				if _, err := SupportedLocalesOf(requested, algorithm); err != nil {
 					b.Fatal(err)
 				}
-				b.ReportAllocs()
-				for b.Loop() {
-					if _, err := SupportedLocalesOf(requested, algorithm); err != nil {
-						b.Fatal(err)
-					}
-				}
-			})
+			}
+		})
+	}
+	for _, tag := range []string{"en", "nn"} {
+		for _, algorithm := range []intl.LocaleMatcher{intl.Lookup, intl.BestFit} {
+			run(tag, tag, algorithm)
 		}
+	}
+	for _, n := range []int{1024, 2048, 4096, 8192} {
+		run("private-"+strconv.Itoa(n), "fr-u-nu-thai-x-shop"+strings.Repeat("-aaa", n), intl.Lookup)
 	}
 }
 

@@ -10,9 +10,9 @@ import (
 	"github.com/agentable/go-intl/internal/pattern"
 )
 
-// The calendar and each candidate list are read-only after publication.
+// Calendar patterns and each candidate list are read-only after publication.
 type patternData struct {
-	gregorian                *cldrdate.Gregorian
+	formats                  *cldrdate.Patterns
 	combinedCandidates       []skeletonFormat
 	dateCandidates           []skeletonFormat
 	timeCandidates           []skeletonFormat
@@ -28,34 +28,36 @@ type stylePatternData struct {
 	dateTimeProgram pattern.Pattern
 }
 
-var patternDataCache sync.Map // map[cldrdate.Locale]func() *patternData
+var patternDataCache sync.Map // map[*cldrdate.Patterns]func() *patternData
 
-func patternDataFor(loc cldrdate.Locale) *patternData {
-	if loc == cldrdate.Undefined {
-		return buildPatternData(&cldrdate.Gregorian{})
+// Identical CLDR rows share a pointer, even across locales. Localized
+// names stay on the formatter and never enter the compiled pattern cache.
+func patternDataFor(formats *cldrdate.Patterns) *patternData {
+	if formats.AvailableFormats == nil {
+		return buildPatternData(formats)
 	}
-	load, ok := patternDataCache.Load(loc)
+	load, ok := patternDataCache.Load(formats)
 	if !ok {
 		// Publish the initializer before concurrent callers start compiling.
-		load, _ = patternDataCache.LoadOrStore(loc, sync.OnceValue(func() *patternData {
-			return buildPatternData(cldrdate.GregorianView(loc))
+		load, _ = patternDataCache.LoadOrStore(formats, sync.OnceValue(func() *patternData {
+			return buildPatternData(formats)
 		}))
 	}
 	return load.(func() *patternData)()
 }
 
-func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
-	formats := availableFormatCandidates(gregorian)
+func buildPatternData(formats *cldrdate.Patterns) *patternData {
+	candidates := availableFormatCandidates(formats)
 	data := &patternData{
-		gregorian:          gregorian,
-		combinedCandidates: filterFormats(formats, func(f skeletonFormat) bool { return hasDateFormatFields(f) && hasTimeFormatFields(f) }),
-		dateCandidates:     filterFormats(formats, hasDateFormatOnly),
-		timeCandidates:     filterFormats(formats, hasTimeFormatOnly),
+		formats:            formats,
+		combinedCandidates: filterFormats(candidates, func(f skeletonFormat) bool { return hasDateFormatFields(f) && hasTimeFormatFields(f) }),
+		dateCandidates:     filterFormats(candidates, hasDateFormatOnly),
+		timeCandidates:     filterFormats(candidates, hasTimeFormatOnly),
 	}
 	for idx, style := range dateTimeStyles {
-		dp := dateStylePattern(gregorian, style)
-		tp := timeStylePattern(gregorian, style)
-		dtp := dateTimeStylePattern(gregorian, style)
+		dp := dateStylePattern(formats, style)
+		tp := timeStylePattern(formats, style)
+		dtp := dateTimeStylePattern(formats, style)
 		data.styleOptions[idx] = stylePatternData{
 			dateOptions:     stylePatternOptions(dp),
 			timeFormat:      parseSkeleton(tp, tp, ""),
@@ -66,18 +68,18 @@ func buildPatternData(gregorian *cldrdate.Gregorian) *patternData {
 	return data
 }
 
-func availableFormatCandidates(gregorian *cldrdate.Gregorian) []skeletonFormat {
-	keys := slices.Sorted(maps.Keys(gregorian.AvailableFormats))
+func availableFormatCandidates(data *cldrdate.Patterns) []skeletonFormat {
+	keys := slices.Sorted(maps.Keys(data.AvailableFormats))
 
 	formats := make([]skeletonFormat, len(keys), len(keys)+11)
 	for i, skeleton := range keys {
-		pattern := gregorian.AvailableFormats[skeleton]
+		pattern := data.AvailableFormats[skeleton]
 		formats[i] = parseSkeleton(skeleton, pattern, "")
 	}
 	// ICU's canonical items supply fields missing from availableFormats. Locale
 	// patterns precede these fallbacks so equal scores retain localized literals.
 	for _, field := range []string{"G", "y", "L", "d", "E", "B", "H", "m", "s", "S", "v"} {
-		if _, ok := gregorian.AvailableFormats[field]; ok {
+		if _, ok := data.AvailableFormats[field]; ok {
 			continue
 		}
 		formats = append(formats, parseSkeleton(field, field, ""))

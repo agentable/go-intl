@@ -31,7 +31,7 @@ func monthName(gregorian *cldrdate.Gregorian, month time.Month, width int, digit
 	}
 	switch width {
 	case 1, 2:
-		return localizedNumericField(int(month), width, digits)
+		return localizedNumericField(int64(month), width, digits)
 	case 3:
 		return names.Abbr[idx]
 	case 4:
@@ -55,12 +55,16 @@ func eraName(gregorian *cldrdate.Gregorian, era string, width int) string {
 	return gregorian.Eras.Abbr[idx]
 }
 
-func localizedNumericField(value, width int, digits numbering.DigitMapper) string {
+func localizedNumericField(value int64, width int, digits numbering.DigitMapper) string {
 	var buf [32]byte
+	return string(appendNumericField(buf[:0], value, width, digits))
+}
+
+func appendNumericField(dst []byte, value int64, width int, digits numbering.DigitMapper) []byte {
 	if width == 2 {
-		return string(digits.AppendTwoDigit(buf[:0], value%100))
+		return digits.AppendTwoDigit(dst, int(value%100))
 	}
-	return string(digits.AppendInt(buf[:0], value))
+	return digits.AppendInt64(dst, value)
 }
 
 func dayPeriodPatternName(gregorian *cldrdate.Gregorian, width int, t localTime) string {

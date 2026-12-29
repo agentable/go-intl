@@ -104,7 +104,7 @@ func stripParentIdenticalCurrencies(child, parent cldr.Currencies) cldr.Currenci
 }
 
 func currencyNamesEqual(a, b cldr.CurrencyNames) bool {
-	if a.Canonical != b.Canonical || a.Symbol != b.Symbol || a.Narrow != b.Narrow {
+	if a.HasCanonical != b.HasCanonical || a.Canonical != b.Canonical || a.Symbol != b.Symbol || a.Narrow != b.Narrow {
 		return false
 	}
 	for _, cat := range currencyPluralOrder {
@@ -146,7 +146,7 @@ func appendCurrencyNames(e *blobEncoder, names cldr.CurrencyNames) {
 	if pluralMask != 0 {
 		mask |= 1 << 0
 	}
-	if names.Canonical != "" {
+	if names.HasCanonical {
 		mask |= 1 << 1
 	}
 	if names.Symbol != "" {
@@ -164,7 +164,7 @@ func appendCurrencyNames(e *blobEncoder, names cldr.CurrencyNames) {
 			}
 		}
 	}
-	if names.Canonical != "" {
+	if names.HasCanonical {
 		e.appendInlineString(names.Canonical)
 	}
 	if names.Symbol != "" {

@@ -2,6 +2,7 @@ package displaynames
 
 import (
 	"slices"
+	"strings"
 
 	intl "github.com/agentable/go-intl"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
@@ -10,20 +11,7 @@ import (
 )
 
 var (
-	dateTimeFieldValues = [...]string{
-		"era",
-		"year",
-		"quarter",
-		"month",
-		"weekOfYear",
-		"weekday",
-		"day",
-		"dayPeriod",
-		"hour",
-		"minute",
-		"second",
-		"timeZoneName",
-	}
+	dateTimeFieldValues   = ecma402.DateTimeFieldCodes()
 	dateTimeFieldExpected = ecma402.ExpectedStringValues(dateTimeFieldValues[:])
 )
 
@@ -61,12 +49,12 @@ func codeRuleFor(typ Type) (codeRule, bool) {
 		}, true
 	case Region:
 		return codeRule{
-			canonicalize: canonicalRegionCode,
+			canonicalize: localeid.CanonicalUnicodeRegionSubtag,
 			expected:     "a two-letter ASCII or three-digit region code",
 		}, true
 	case Script:
 		return codeRule{
-			canonicalize: canonicalScriptCode,
+			canonicalize: localeid.CanonicalUnicodeScriptSubtag,
 			expected:     "a four-letter ASCII script code",
 		}, true
 	case Calendar:
@@ -97,25 +85,11 @@ func canonicalLanguageCode(code string) (string, bool) {
 	return "", false
 }
 
-func canonicalRegionCode(code string) (string, bool) {
-	if !localeid.IsUnicodeRegionSubtag(code) {
-		return "", false
-	}
-	return asciiUpper(code), true
-}
-
-func canonicalScriptCode(code string) (string, bool) {
-	if !localeid.IsUnicodeScriptSubtag(code) {
-		return "", false
-	}
-	return asciiTitle(code), true
-}
-
 func canonicalCalendarCode(code string) (string, bool) {
 	if !ecma402.IsWellFormedUnicodeType(code) {
 		return "", false
 	}
-	return asciiLower(code), true
+	return strings.ToLower(code), true
 }
 
 func canonicalDateTimeFieldCode(code string) (string, bool) {
@@ -130,62 +104,4 @@ func canonicalCurrencyCode(code string) (string, bool) {
 		return "", false
 	}
 	return ecma402.CanonicalCurrencyCode(code), true
-}
-
-func asciiLower(s string) string {
-	for i := range len(s) {
-		if s[i] >= 'A' && s[i] <= 'Z' {
-			buf := []byte(s)
-			for j := i; j < len(buf); j++ {
-				if buf[j] >= 'A' && buf[j] <= 'Z' {
-					buf[j] += 'a' - 'A'
-				}
-			}
-			return string(buf)
-		}
-	}
-	return s
-}
-
-func asciiUpper(s string) string {
-	for i := range len(s) {
-		if s[i] >= 'a' && s[i] <= 'z' {
-			buf := []byte(s)
-			for j := i; j < len(buf); j++ {
-				if buf[j] >= 'a' && buf[j] <= 'z' {
-					buf[j] -= 'a' - 'A'
-				}
-			}
-			return string(buf)
-		}
-	}
-	return s
-}
-
-func asciiTitle(s string) string {
-	if len(s) == 0 {
-		return s
-	}
-	need := s[0] >= 'a' && s[0] <= 'z'
-	if !need {
-		for i := 1; i < len(s); i++ {
-			if s[i] >= 'A' && s[i] <= 'Z' {
-				need = true
-				break
-			}
-		}
-	}
-	if !need {
-		return s
-	}
-	buf := []byte(s)
-	if buf[0] >= 'a' && buf[0] <= 'z' {
-		buf[0] -= 'a' - 'A'
-	}
-	for i := 1; i < len(buf); i++ {
-		if buf[i] >= 'A' && buf[i] <= 'Z' {
-			buf[i] += 'a' - 'A'
-		}
-	}
-	return string(buf)
 }

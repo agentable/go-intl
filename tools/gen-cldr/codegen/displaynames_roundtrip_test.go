@@ -5,7 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	dn "github.com/agentable/go-intl/displaynames"
 	"github.com/agentable/go-intl/internal/cldr/displaynames"
+	"github.com/agentable/go-intl/internal/ecma402"
+	"github.com/agentable/go-intl/internal/localeid"
 	"github.com/agentable/go-intl/internal/pattern"
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
@@ -34,12 +37,10 @@ func TestDisplayNamesRoundTrip(t *testing.T) {
 			checkStyleMap(t, locale, "language", width.style, "dialect", names)
 			checkStyleMap(t, locale, "language", width.style, "standard", names)
 		}
-		// Region, script, calendar, and date-time-field names, each over its own
-		// blob.
-		checkStyled(t, locale, "region", "", d.Territories)
-		checkStyled(t, locale, "script", "", d.Scripts)
-		checkStyled(t, locale, "calendar", "", d.Calendars)
-		checkStyled(t, locale, "dateTimeField", "", d.DateTimeFields)
+		checkStyled(t, locale, "region", d.Territories)
+		checkStyled(t, locale, "script", d.Scripts)
+		checkStyled(t, locale, "calendar", d.Calendars)
+		checkDateTimeFields(t, locale, d.DateTimeFields)
 	}
 
 	// The CLDR parent of zh-Hant is und. Even when zh has a translation,
@@ -82,18 +83,39 @@ func TestDisplayNamesCompositionRoundTrip(t *testing.T) {
 	}
 }
 
-// checkStyled asserts that every long/short/narrow code in s resolves back
-// through displaynames.Of for the given locale and kind. The aliasing the
-// accessor applies for calendar and date-time-field codes means a stored alias
-// key (e.g. CLDR "gregorian") would not round-trip under its ECMA-402 spelling;
-// those keys are exercised through the calendarAlias/dateTimeFieldAlias path in
-// the package-level smoke tests instead, so here we skip the small set of alias
-// source keys to keep the identity check exact.
-func checkStyled(t *testing.T, locale, kind, languageDisplay string, s cldr.StyledNames) {
+// Exercise all public field codes, including the three with different CLDR keys.
+func checkDateTimeFields(t *testing.T, locale string, fields cldr.StyledNames) {
 	t.Helper()
-	checkStyleMap(t, locale, kind, "long", languageDisplay, s.Long)
-	checkStyleMap(t, locale, kind, "short", languageDisplay, s.Short)
-	checkStyleMap(t, locale, kind, "narrow", languageDisplay, s.Narrow)
+	for _, width := range []struct {
+		style dn.Style
+		names map[string]string
+	}{
+		{dn.LongStyle, fields.Long},
+		{dn.ShortStyle, fields.Short},
+		{dn.NarrowStyle, fields.Narrow},
+	} {
+		names, err := dn.New(locale, dn.DateTimeField, dn.Options{Style: width.style, Fallback: dn.NoneFallback})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, code := range ecma402.DateTimeFieldCodes() {
+			want, exists := width.names[code]
+			if !exists {
+				t.Errorf("missing source field %s/%s/%s", locale, width.style, code)
+				continue
+			}
+			if got, ok, err := names.Of(code); err != nil || !ok || got != want {
+				t.Errorf("%s/%s Of(%q) = %q, %t, %v, want %q", locale, width.style, code, got, ok, err, want)
+			}
+		}
+	}
+}
+
+func checkStyled(t *testing.T, locale, kind string, s cldr.StyledNames) {
+	t.Helper()
+	checkStyleMap(t, locale, kind, "long", "", s.Long)
+	checkStyleMap(t, locale, kind, "short", "", s.Short)
+	checkStyleMap(t, locale, kind, "narrow", "", s.Narrow)
 }
 
 func checkStyleMap(t *testing.T, locale, kind, style, languageDisplay string, m map[string]string) {
@@ -102,7 +124,8 @@ func checkStyleMap(t *testing.T, locale, kind, style, languageDisplay string, m 
 		if languageDisplay == "standard" && strings.Contains(code, "-") {
 			continue // Compound names use the locale pattern in standard mode.
 		}
-		if displayNamesAliasMasks(kind, code) {
+		// Calendar aliases are looked up under their CLDR keys.
+		if kind == "calendar" && localeid.CalendarDisplayNameKey(code) != code {
 			continue
 		}
 		got, ok := displaynames.Of(locale, kind, style, languageDisplay, code, true)
@@ -111,19 +134,4 @@ func checkStyleMap(t *testing.T, locale, kind, style, languageDisplay string, m 
 				locale, kind, style, languageDisplay, code, got, ok, want)
 		}
 	}
-}
-
-// displayNamesAliasMasks reports whether the accessor would rewrite code before
-// lookup, which makes a direct identity check against the stored key invalid.
-// The accessor maps a small set of ECMA-402 spellings onto CLDR keys, so the
-// reverse (a stored CLDR key queried directly) is the alias target, not the
-// source; only the alias target keys are affected.
-func displayNamesAliasMasks(kind, code string) bool {
-	switch kind {
-	case "calendar":
-		return code == "gregory" || code == "ethioaa"
-	case "dateTimeField":
-		return code == "dayPeriod"
-	}
-	return false
 }

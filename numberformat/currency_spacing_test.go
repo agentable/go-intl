@@ -41,3 +41,42 @@ func TestCurrencySpacingReusesConstructor(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrencySpacingAppendMatchesParts(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ tag, want string }{
+		{"en-US", "(USD\u00a01,234.00)"},
+		{"en-u-nu-fullwide", "(USD\u00a0１,２３４.００)"},
+		{"en-u-nu-hanidec", "(USD一,二三四.〇〇)"},
+		{"fr-FR", "(1\u202f234,00\u00a0USD)"},
+	} {
+		f, err := numberformat.New(tc.tag, numberformat.Options{
+			Style:           numberformat.CurrencyStyle,
+			Currency:        "USD",
+			CurrencyDisplay: numberformat.CurrencyDisplayCode,
+			CurrencySign:    numberformat.AccountingCurrencySign,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.FormatInt(-1234); got != tc.want {
+			t.Errorf("%s FormatInt(-1234) = %q, want %q", tc.tag, got, tc.want)
+		}
+		const prefix = "total="
+		dst := make([]byte, len(prefix), 128)
+		copy(dst, prefix)
+		for _, value := range []decimal.Value{
+			decimal.Int(-1234), decimal.Float(math.Inf(1)), decimal.Float(math.NaN()),
+			decimal.Float(math.Copysign(0, -1)), decimal.Float(12.34), decimal.Uint(1000),
+		} {
+			var text strings.Builder
+			for _, part := range f.FormatToParts(value) {
+				text.WriteString(part.Value)
+			}
+			if got := f.AppendFormat(dst, value); string(got) != prefix+text.String() {
+				t.Errorf("%s AppendFormat(%v) = %q, want %q", tc.tag, value, got, prefix+text.String())
+			}
+		}
+	}
+}

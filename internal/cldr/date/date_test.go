@@ -16,7 +16,7 @@ const narrowIndexSubprocessEnv = "GO_INTL_DATE_NARROW_INDEX_SUBPROCESS"
 
 // TestNarrowIndexDoesNotDecodeMainBlobs asserts the narrow-index rule:
 // SupportedLocales and SupportedCalendars read only their narrow blobs and must
-// never trigger the gregorian or day-period decode.
+// never trigger a calendar or day-period decode.
 //
 // The assertion runs in a fresh process so other date-data tests cannot populate
 // the package-level Once state first.
@@ -28,6 +28,7 @@ func TestNarrowIndexDoesNotDecodeMainBlobs(t *testing.T) {
 	}
 	probes := []testcontract.LoadProbe{
 		{Name: "gregorian blob", Loaded: gregorianData.Loaded},
+		{Name: "iso8601 blob", Loaded: iso8601Data.Loaded},
 		{Name: "day-period blob", Loaded: func() bool { return dayPeriodRules != nil }},
 	}
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedLocales", SupportedLocales, probes...)

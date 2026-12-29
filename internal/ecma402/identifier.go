@@ -47,3 +47,21 @@ func InvalidCurrencyCodeOptionError(owner, name, value, loc string) error {
 func InvalidUnitIdentifierOptionError(owner, name, value, loc string) error {
 	return InvalidOptionErrorExpected(owner, name, value, loc, "a sanctioned unit identifier or <unit>-per-<unit> compound", nil)
 }
+
+// DateTimeFieldCodes returns the identifiers accepted by DisplayNames.of.
+func DateTimeFieldCodes() [12]string {
+	return [12]string{
+		"era",
+		"year",
+		"quarter",
+		"month",
+		"weekOfYear",
+		"weekday",
+		"day",
+		"dayPeriod",
+		"hour",
+		"minute",
+		"second",
+		"timeZoneName",
+	}
+}

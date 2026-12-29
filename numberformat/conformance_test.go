@@ -26,6 +26,13 @@ func runNumberConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 
 	hasSingle := fixture.Expected != nil || fixture.ExpectedParts != nil
 	hasRange := fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil
+	if hasRange {
+		if fixture.Feature != "" && fixture.Feature != "formatRange" && fixture.Feature != "formatRangeToParts" {
+			t.Fatalf("fixture %s: unsupported numberformat feature %q", fixture.ID, fixture.Feature)
+		}
+	} else {
+		testcontract.AssertFormatFeature(t, "numberformat", fixture)
+	}
 	if fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil || hasSingle && hasRange ||
 		fixture.ErrorCode != "" && (hasSingle || hasRange || fixture.ExpectedResolved != nil) {
 		t.Fatalf("fixture %s: unsupported numberformat observation", fixture.ID)
@@ -44,7 +51,7 @@ func runNumberConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	if fixture.ExpectedResolved != nil {
 		testcontract.AssertResolvedOptionsJSON(t, format.ResolvedOptions(), fixture.ExpectedResolved)
 	}
-	if fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil {
+	if hasRange {
 		rangeInput := conformanceNumberRangeInput(t, fixture)
 		if fixture.ExpectedRange != nil {
 			got, err := format.FormatRange(rangeInput.Start, rangeInput.End)
@@ -62,7 +69,7 @@ func runNumberConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 		}
 		return
 	}
-	if fixture.Expected == nil && fixture.ExpectedParts == nil {
+	if !hasSingle {
 		return
 	}
 	input := conformanceNumberInput(t, fixture.Input)
@@ -140,6 +147,7 @@ func conformanceNumberInput(t testing.TB, raw jsontext.Value) pubdecimal.Value {
 func conformanceNumberOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
+	fixture.CheckDigitOptions(t)
 	var options struct {
 		Style                    Style               `json:"style"`
 		Currency                 string              `json:"currency"`

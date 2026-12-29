@@ -256,7 +256,10 @@ func TestMatcherConcurrentDistinctRequests(t *testing.T) {
 // establish that an application has a translation for another locale.
 func TestExactMatcherAvailableResources(t *testing.T) {
 	t.Parallel()
-	matcher := NewExactMatcher([]string{"de-DE"}, nil)
+	matcher := NewExactMatcher([]string{"de-DE"}, AlgorithmLookup, func(tag string) string {
+		t.Fatalf("unexpected maximization of %q during prefix lookup", tag)
+		return ""
+	})
 	got := matcher.Match([]string{"de-AT"}, "", AlgorithmLookup)
 	if got.Locale != "" {
 		t.Fatalf("lookup returned unavailable resource %q", got.Locale)

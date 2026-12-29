@@ -24,6 +24,7 @@ func runListConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 		runSupportedLocalesFixture(t, fixture)
 		return
 	}
+	testcontract.AssertFormatFeature(t, "listformat", fixture)
 	if fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil || fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil ||
 		fixture.ErrorCode != "" && (fixture.Expected != nil || fixture.ExpectedParts != nil || fixture.ExpectedResolved != nil) {
 		t.Fatalf("fixture %s: unsupported listformat observation", fixture.ID)
@@ -82,9 +83,19 @@ func conformanceListSupportedLocalesError(t testing.TB, code string) error {
 func conformanceStringListInput(t testing.TB, fixture conformance.Fixture) []string {
 	t.Helper()
 
-	var input []string
-	if err := json.Unmarshal(fixture.Input, &input); err != nil {
-		t.Fatal(err)
+	if fixture.Input.Kind() != '[' {
+		t.Fatalf("fixture %s: input must be an array", fixture.ID)
+	}
+	var elements []*string
+	if err := json.Unmarshal(fixture.Input, &elements); err != nil {
+		t.Fatalf("fixture %s: %v", fixture.ID, err)
+	}
+	input := make([]string, len(elements))
+	for i, element := range elements {
+		if element == nil {
+			t.Fatalf("fixture %s: input[%d] must be a string", fixture.ID, i)
+		}
+		input[i] = *element
 	}
 	return input
 }
@@ -96,17 +107,19 @@ func conformanceListPart(part Part) conformance.Part {
 func conformanceListOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
-	var options struct {
-		LocaleMatcher intl.LocaleMatcher `json:"localeMatcher"`
-		Type          Type               `json:"type"`
-		Style         Style              `json:"style"`
+	var opts Options
+	for key, raw := range fixture.OptionFields(t) {
+		value := testcontract.StringOption(t, fixture.ID, key, raw)
+		switch key {
+		case "localeMatcher":
+			opts.LocaleMatcher = intl.LocaleMatcher(value)
+		case "type":
+			opts.Type = Type(value)
+		case "style":
+			opts.Style = Style(value)
+		default:
+			t.Fatalf("fixture %s: unknown option %q", fixture.ID, key)
+		}
 	}
-	if err := json.Unmarshal(fixture.Options, &options); err != nil {
-		t.Fatal(err)
-	}
-	return Options{
-		LocaleMatcher: options.LocaleMatcher,
-		Type:          options.Type,
-		Style:         options.Style,
-	}
+	return opts
 }

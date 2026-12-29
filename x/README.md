@@ -37,9 +37,12 @@ func main() {
 Use `MustParseList` for known, fixed tags and `ParseList` for user input.
 Construct the matcher once and share it across requests.
 
-Available locales must omit Unicode `u` extensions. The matcher ignores
-these extensions on requested tags and returns only a canonical locale
-from the available set.
+Available locales must omit Unicode `u` extensions. Best fit counts
+distinct canonical requests before removing those extensions to match
+resources. With `en` and `fr` available, `en-AU-u-nu-thai, en-AU-u-nu-latn, fr`
+selects `en`, while `en-AU, en-AU, fr` selects `fr` because the duplicate
+counts only once. If you cache results for a matcher, key them by the
+ordered list of complete canonical request tags.
 
 Build the available list in priority order. Iterating over a Go map can
 change which translation wins a tie. Index translations by the canonical

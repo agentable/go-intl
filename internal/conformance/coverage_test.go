@@ -576,3 +576,62 @@ removal_path: resolve when observations agree
 		t.Fatalf("matching observations = %v, want guidance to resolve the divergence", err)
 	}
 }
+
+func TestListFormatAdoptedFixture(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "listformat")
+	const ledger = `id: original
+source: node:v26.15.0:listformat
+owner: listformat
+status: accepted
+reason: preserve empty elements
+review_after: 2999-01-01
+removal_path: replay
+`
+	writeCoverageFixtureFile(t, root, "node/list.json", `[{"id":"original","source":"node:v26.15.0:listformat","locale":"en","options":{},"input":[""],"expected":"","expectedParts":[]}]`)
+	check := func(want error) {
+		t.Helper()
+		if err := ValidateDivergences(root); !errors.Is(err, want) {
+			t.Errorf("ValidateDivergences = %v, want %v", err, want)
+		}
+	}
+	writeDivergenceFile(t, root, ledger)
+	check(errMissingDivergenceWitness)
+	writeDivergenceFile(t, root, ledger+"adopted_fixture: adopted\n")
+	check(errUnknownDivergenceWitness)
+	const adopted = `[{"id":"adopted","source":"manual","locale":"en","options":{},"input":[""],"expected":"","expectedParts":[{"type":"element","value":""}]}]`
+	for _, invalid := range []string{
+		strings.Replace(adopted, `[""]`, `["x"]`, 1),
+		strings.Replace(adopted, `[{"type":"element","value":""}]`, `[]`, 1),
+		strings.Replace(adopted, `,"expectedParts":[{"type":"element","value":""}]`, "", 1),
+	} {
+		writeCoverageFixtureFile(t, root, "manual/list.json", invalid)
+		check(errInvalidDivergenceWitness)
+	}
+	writeCoverageFixtureFile(t, root, "manual/list.json", adopted)
+	check(nil)
+
+	// An empty list has a present but empty array of parts.
+	writeCoverageFixtureFile(t, root, "node/list.json", `[{"id":"original","source":"node:v26.15.0:listformat","locale":"en","options":{},"input":[],"expected":"unexpected"}]`)
+	writeCoverageFixtureFile(t, root, "manual/list.json", `[{"id":"adopted","source":"manual","locale":"en","options":{},"input":[],"expected":"","expectedParts":[]}]`)
+	check(nil)
+}
+
+func TestTextDivergenceRequiresIndependentResult(t *testing.T) {
+	t.Parallel()
+	for _, owner := range []string{"locale", "pluralrules", "displaynames"} {
+		root := filepath.Join(t.TempDir(), owner)
+		writeCoverageFixtureFile(t, root, "node/text.json", `[{"id":"original","source":"node:v26.15.0:`+owner+`","locale":"en","feature":"canonicalize","options":{},"input":"sgn-NO","expected":"nsl"}]`)
+		writeDivergenceFile(t, root, "id: original\nsource: node:v26.15.0:"+owner+"\nowner: "+owner+"\nstatus: accepted\nreason: difference\nadopted_fixture: adopted\nreview_after: 2999-01-01\nremoval_path: replay\n")
+		if err := ValidateDivergences(root); err == nil {
+			t.Errorf("%s skipped without an adopted result", owner)
+		}
+		if owner == "locale" {
+			writeCoverageFixtureFile(t, root, "manual/text.json", `[{"id":"adopted","source":"manual","locale":"en","feature":"canonicalize","options":{},"input":"sgn-NO","expected":"nsi"}]`)
+			if err := ValidateDivergences(root); err != nil {
+				t.Errorf("text adoption = %v", err)
+			}
+		}
+	}
+}

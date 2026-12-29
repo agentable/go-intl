@@ -71,6 +71,20 @@ func TestNewOptionsOverrideTagExtensions(t *testing.T) {
 	}
 }
 
+func TestNewReplacesLongCalendar(t *testing.T) {
+	t.Parallel()
+
+	tag := "en-t-iw-u-ca-old" + strings.Repeat("-abcdefgh", 1024) + "-kn-nu-arab-x-keep"
+	loc, err := New(tag, Options{Calendar: "islamicc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "en-t-he-u-ca-islamic-civil-kn-nu-arab-x-keep"
+	if loc.String() != want || loc.Calendar() != "islamic-civil" || !loc.Numeric() || loc.NumberingSystem() != "arab" {
+		t.Fatalf("New() = %q, want %q with matching keywords", loc, want)
+	}
+}
+
 func TestNewLanguageIdentifierOptions(t *testing.T) {
 	t.Parallel()
 

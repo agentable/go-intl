@@ -16,6 +16,12 @@ Maximize and minimize the language, script and region through the generated like
 
 Canonicalize each result, preserving unrelated variants, extensions and private use. Inferring Chinese activates the `zh-guoyu` alias, so `und-CN-guoyu` maximizes to `zh-Hans-CN` and minimizes to `zh`. Both results retain their identity through text and JSON round trips.
 
+When sharing locale keys across runtimes, generate all keys from the original
+tags with the same canonicalizer.
+The bundled CLDR aliases map `sgn-NO` to `nsi` and `en-u-tz-cst6cdt` to
+`en-u-tz-uschi`. See the [Node observations](../locale/testdata/divergences.md)
+for differences in these aliases and in maximization.
+
 ## Locale information
 
 Locale info getters derive preferences from generated regional/script data and honor explicit Unicode keywords in their own domain. If the tag, subdivision and likely subtags supply no region, use world region `001`. For example, `qaa` starts its week on Monday and has no known text direction, while `qaa-Arab` has right-to-left direction. Return caller-owned collections. A regionless locale and a region with an empty zone set carry different information. Week information uses Monday=1 through Sunday=7 at the JSON boundary. Unknown script direction omits the direction field. [Record shapes](73-json-records.md)

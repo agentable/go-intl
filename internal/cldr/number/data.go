@@ -17,8 +17,8 @@ import (
 var _payload string
 
 var (
-	_numberIndexBlob     = codec.Span{Data: &_payload, Start: 4, End: 572}
-	_numberBlob          = flateblob.Chunked{Data: &_payload, Start: 572, End: 30823}
-	_numberSupportedBlob = codec.Span{Data: &_payload, Start: 30823, End: 31135}
-	_numberingSystemBlob = codec.Span{Data: &_payload, Start: 31135, End: 31225}
+	_numberIndexBlob     = codec.Span{Data: &_payload, Start: 4, End: 569}
+	_numberBlob          = flateblob.Chunked{Data: &_payload, Start: 569, End: 31457}
+	_numberSupportedBlob = codec.Span{Data: &_payload, Start: 31457, End: 31769}
+	_numberingSystemBlob = codec.Span{Data: &_payload, Start: 31769, End: 31859}
 )

@@ -108,6 +108,44 @@ func TestSelectRangeExponentCarry(t *testing.T) {
 	}
 }
 
+func TestSelectRangeDirectedRounding(t *testing.T) {
+	t.Parallel()
+
+	// The unsigned source digits agree even when only one mantissa carries.
+	for _, tc := range []struct {
+		tag                string
+		typ                Type
+		notation           Notation
+		n                  int64
+		negative, positive Category
+	}{
+		{"en", Ordinal, ScientificNotation, 91, One, One},
+		{"lv", Cardinal, ScientificNotation, 910, Zero, Zero},
+		{"ca", Cardinal, ScientificNotation, 950_000, Many, Other},
+		{"ca", Cardinal, EngineeringNotation, 999_500_000, Many, Many},
+	} {
+		rules, err := New(tc.tag, Options{
+			Type: tc.typ, Notation: tc.notation,
+			RoundingMode: FloorRoundingMode, MaximumFractionDigits: new(0),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, start := range []int64{-tc.n, tc.n} {
+			want := tc.positive
+			if start < 0 {
+				want = tc.negative
+			}
+			if got := rules.SelectInt(start); got != want {
+				t.Errorf("%s %s SelectInt(%d) = %s, want %s", tc.tag, tc.notation, start, got, want)
+			}
+			if got, err := rules.SelectRange(pubdecimal.Int(start), pubdecimal.Int(-start)); err != nil || got != want {
+				t.Errorf("%s %s SelectRange(%d, %d) = %s, %v, want %s, nil", tc.tag, tc.notation, start, -start, got, err, want)
+			}
+		}
+	}
+}
+
 func TestOrdinalRangeCategoryPairs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

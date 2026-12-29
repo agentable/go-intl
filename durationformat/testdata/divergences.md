@@ -26,3 +26,21 @@ adopted_fixture: durationformat-manual-day-minutes-seconds
 reason: With hours hidden, minutes and seconds form one list item. Node adds a second colon between the day and minutes.
 review_after: 2027-06-30
 removal_path: Replay on the next Node or ICU upgrade and resolve when the list separator agrees.
+
+id: durationformat-node-v26-15-0-ar-negative-second
+source: node:v26.15.0:durationformat
+owner: durationformat
+status: accepted
+adopted_fixture: durationformat-manual-ar-negative-second
+reason: Node renders positive and negative one second with the same Arabic word. Preserve the direction mark and minus sign on the first displayed unit even when its pattern omits the number.
+review_after: 2027-06-30
+removal_path: Replay after a Node or ICU upgrade and resolve when the text and parts preserve the sign.
+
+id: durationformat-node-v26-15-0-egypt-latin-digits
+source: node:v26.15.0:durationformat
+owner: durationformat
+status: accepted
+adopted_fixture: durationformat-manual-egypt-latin-digits
+reason: Node reports latn in resolvedOptions but still renders Arabic-Indic digits. Use the resolved numbering system for each clock field as required by FormatNumericHours, FormatNumericMinutes and FormatNumericSeconds.
+review_after: 2027-06-30
+removal_path: Replay after a Node or ICU upgrade and resolve when the text and parts use Latin digits.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,45 +59,65 @@ func loadDates(root string, locales []string) (map[string]Dates, error) {
 		if locale == undefinedLocale {
 			continue
 		}
-		path := filepath.Join(root, "cldr-dates-full", "main", locale, gregorianCalendarFile)
-		raw, ok, err := readOptionalFile(path)
+		dir := filepath.Join(root, "cldr-dates-full", "main", locale)
+		raw, ok, err := readOptionalFile(filepath.Join(dir, gregorianCalendarFile))
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
 			continue
 		}
-		var doc struct {
-			Main map[string]struct {
-				Dates struct {
-					Calendars map[string]jsontext.Value `json:"calendars"`
-				} `json:"dates"`
-			} `json:"main"`
-		}
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
-		}
-		if doc.Main == nil {
-			return nil, fmt.Errorf("dates body missing for %s", locale)
-		}
-		body, ok := doc.Main[locale]
-		if !ok {
-			return nil, fmt.Errorf("dates body missing for %s", locale)
-		}
-		if body.Dates.Calendars == nil {
-			return nil, fmt.Errorf("calendar data missing for %s", locale)
-		}
-		gregorian, ok := body.Dates.Calendars[gregorianCalendarType]
-		if !ok {
-			return nil, fmt.Errorf("%s calendar missing for %s", gregorianCalendarType, locale)
-		}
-		calendar, err := parseCalendar(gregorian)
+		gregorian, err := parseLocaleCalendar(raw, locale, gregorianCalendarType)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s calendar for %s: %w", gregorianCalendarType, locale, err)
+			return nil, err
 		}
-		out[locale] = Dates{Calendars: map[string]Calendar{gregorianCalendarType: calendar}, DayPeriodRules: rules}
+		raw, err = readRequiredFile(filepath.Join(dir, "ca-generic.json"))
+		if err != nil {
+			return nil, err
+		}
+		iso, err := parseLocaleCalendar(raw, locale, "iso8601")
+		if err != nil {
+			return nil, err
+		}
+		// Default dates use the yMd skeleton, independently of the short
+		// style. Recheck this common ISO pattern when upgrading CLDR.
+		if pattern := iso.AvailableFormats["yMd"]; pattern != "y-MM-dd" {
+			return nil, fmt.Errorf("iso8601 availableFormats.yMd for %s = %q, want y-MM-dd", locale, pattern)
+		}
+		// ISO patterns can differ by locale, but the names are aliases of
+		// Gregorian data. Reject a new profile that breaks this sharing rule.
+		if !reflect.DeepEqual(iso.Names, gregorian.Names) {
+			return nil, fmt.Errorf("iso8601 names differ from Gregorian names for %s", locale)
+		}
+		iso.Names = gregorian.Names
+		out[locale] = Dates{
+			Calendars:      map[string]Calendar{gregorianCalendarType: gregorian, "iso8601": iso},
+			DayPeriodRules: rules,
+		}
 	}
 	return out, nil
+}
+
+func parseLocaleCalendar(raw []byte, locale, calendar string) (Calendar, error) {
+	var doc struct {
+		Main map[string]struct {
+			Dates struct {
+				Calendars map[string]jsontext.Value `json:"calendars"`
+			} `json:"dates"`
+		} `json:"main"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return Calendar{}, fmt.Errorf("parse %s calendar for %s: %w", calendar, locale, err)
+	}
+	body, ok := doc.Main[locale].Dates.Calendars[calendar]
+	if !ok {
+		return Calendar{}, fmt.Errorf("%s calendar missing for %s", calendar, locale)
+	}
+	c, err := parseCalendar(body)
+	if err != nil {
+		return Calendar{}, fmt.Errorf("parse %s calendar for %s: %w", calendar, locale, err)
+	}
+	return c, nil
 }
 
 func parseCalendar(raw jsontext.Value) (Calendar, error) {

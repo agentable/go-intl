@@ -151,8 +151,17 @@ func writeDateCLDRFixture(t *testing.T, root string) {
 		if err := os.MkdirAll(dir, 0o777); err != nil {
 			t.Fatalf("mkdir dates %s: %v", loc, err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "ca-gregorian.json"), []byte(gregorianJSON(loc)), 0o666); err != nil {
+		gregorian := gregorianJSON(loc)
+		if err := os.WriteFile(filepath.Join(dir, "ca-gregorian.json"), []byte(gregorian), 0o666); err != nil {
 			t.Fatalf("write ca-gregorian %s: %v", loc, err)
+		}
+		iso := strings.NewReplacer(
+			"gregorian", "iso8601",
+			"M/d/yy", "y-MM-dd",
+			`"availableFormats":{`, `"availableFormats":{"yMd":"y-MM-dd",`,
+		).Replace(gregorian)
+		if err := os.WriteFile(filepath.Join(dir, "ca-generic.json"), []byte(iso), 0o666); err != nil {
+			t.Fatalf("write ca-generic %s: %v", loc, err)
 		}
 	}
 	supp := filepath.Join(root, "cldr-core", "supplemental")

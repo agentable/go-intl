@@ -20,6 +20,21 @@ type UnicodeExtension struct {
 	keywords   []UnicodeKeyword
 }
 
+// A Unicode key is an ASCII alphanumeric followed by a letter. Each
+// second letter has one bit for every possible first character.
+const maxUnicodeKeywords = 36 * 26
+
+type unicodeKeySet [26]uint64
+
+// add reports whether a valid lowercase key occurs for the first time.
+func (s *unicodeKeySet) add(key string) bool {
+	bit := singletonBit(key[0])
+	i := key[1] - 'a'
+	fresh := s[i]&bit == 0
+	s[i] |= bit
+	return fresh
+}
+
 func SplitUnicodeExtension(tag string) (string, UnicodeExtension, error) {
 	base, extension, err := RemoveUnicodeExtension(tag)
 	if err != nil || extension == "" {
@@ -76,20 +91,11 @@ func NewUnicodeExtension(attributes []string, keywords []UnicodeKeyword) Unicode
 	if len(keywords) == 0 {
 		return ext
 	}
-	ext.keywords = make([]UnicodeKeyword, 0, len(keywords))
+	ext.keywords = make([]UnicodeKeyword, 0, min(len(keywords), maxUnicodeKeywords))
+	var seen unicodeKeySet
 	for _, keyword := range keywords {
 		key := asciiLower(keyword.Key)
-		if key == "" {
-			continue
-		}
-		duplicate := false
-		for i := range ext.keywords {
-			if ext.keywords[i].Key == key {
-				duplicate = true
-				break
-			}
-		}
-		if duplicate {
+		if !IsUnicodeKey(key) || !seen.add(key) {
 			continue
 		}
 		value := asciiLower(keyword.Value)
@@ -303,6 +309,19 @@ func CanonicalUnicodeType(key, value string) (string, bool) {
 	return value, true
 }
 
+// CalendarDisplayNameKey maps ECMA-402 calendar identifiers (Unicode BCP 47 `u-ca`
+// keys) to CLDR's localeDisplayNames.types.calendar keys.
+func CalendarDisplayNameKey(code string) string {
+	switch code {
+	case "gregory":
+		return "gregorian"
+	case "ethioaa":
+		return "ethiopic-amete-alem"
+	default:
+		return code
+	}
+}
+
 // IsUnicodeLanguageSubtag reports whether subtag has Unicode language subtag
 // syntax: 2-3 or 5-8 ASCII letters.
 func IsUnicodeLanguageSubtag(subtag string) bool {
@@ -425,14 +444,15 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 		return UnicodeExtension{attributes: attributes}, nil
 	}
 
-	// Count keys first so keywords slice allocates once at exact capacity.
+	// Cap the allocation even if a key is repeated many times.
 	keyCount := 0
-	for j := i; j < len(parts); j++ {
+	for j := i; j < len(parts) && keyCount < maxUnicodeKeywords; j++ {
 		if len(parts[j]) == 2 {
 			keyCount++
 		}
 	}
 	keywords := make([]UnicodeKeyword, 0, keyCount)
+	var seen unicodeKeySet
 	sorted := true
 	for i < len(parts) {
 		key := asciiLower(parts[i])
@@ -447,14 +467,7 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 			}
 			i++
 		}
-		duplicate := false
-		for j := range keywords {
-			if keywords[j].Key == key {
-				duplicate = true
-				break
-			}
-		}
-		if duplicate {
+		if !seen.add(key) {
 			continue
 		}
 		var value string

@@ -239,13 +239,11 @@ func TestConcurrentFirstDateRange(t *testing.T) {
 
 	shared := mustDateTimeFormat(t, opts)
 	*opts.Hour12 = true
-	concurrentFirstUse(func() {
+	concurrentFirstParts(t, wantParts, func() ([]datetimeformat.RangePart, error) {
 		if got := shared.AppendFormatRange([]byte(">"), start, end); string(got) != ">"+want {
 			t.Errorf("AppendFormatRange = %q, want %q", got, ">"+want)
 		}
-		if got := shared.FormatRangeToParts(start, end); !slices.Equal(got, wantParts) {
-			t.Errorf("FormatRangeToParts = %#v, want %#v", got, wantParts)
-		}
+		return shared.FormatRangeToParts(start, end), nil
 	})
 }
 
@@ -268,23 +266,85 @@ func TestConcurrentFirstDuration(t *testing.T) {
 
 	shared := mustDurationFormat(t, opts)
 	*opts.FractionalDigits = 0
-	concurrentFirstUse(func() {
+	concurrentFirstParts(t, wantParts, func() ([]durationformat.Part, error) {
 		if got, err := shared.AppendFormat([]byte(">"), value); err != nil || string(got) != ">"+want {
 			t.Errorf("AppendFormat = %q, %v, want %q", got, err, ">"+want)
 		}
-		if got, err := shared.FormatToParts(value); err != nil || !slices.Equal(got, wantParts) {
-			t.Errorf("FormatToParts = %#v, %v, want %#v", got, err, wantParts)
-		}
+		return shared.FormatToParts(value)
 	})
 }
 
-func concurrentFirstUse(check func()) {
+func TestConcurrentFirstList(t *testing.T) {
+	t.Parallel()
+
+	serial := mustListFormat(t, listformat.Options{})
+	for _, list := range [][]string{{""}, {"tea", "coffee", "water"}} {
+		shared := mustListFormat(t, listformat.Options{})
+		concurrentFirstParts(t, serial.FormatToParts(list), func() ([]listformat.Part, error) {
+			return shared.FormatToParts(list), nil
+		})
+	}
+}
+
+func TestConcurrentFirstRelativeTime(t *testing.T) {
+	t.Parallel()
+
+	opts := relativetimeformat.Options{Numeric: relativetimeformat.NumericAuto}
+	serial := mustRelativeTimeFormat(t, opts)
+	for _, days := range []float64{-1, 3.5} {
+		want, err := serial.FormatToParts(days, relativetimeformat.Day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared := mustRelativeTimeFormat(t, opts)
+		concurrentFirstParts(t, want, func() ([]relativetimeformat.Part, error) {
+			return shared.FormatToParts(days, relativetimeformat.Day)
+		})
+	}
+}
+
+func TestConcurrentFirstNumberRange(t *testing.T) {
+	t.Parallel()
+
+	opts := numberformat.Options{Style: numberformat.CurrencyStyle, Currency: "USD"}
+	serial := mustNumberFormat(t, opts)
+	start := decimal.Int(1)
+	for _, end := range []decimal.Value{start, decimal.Int(3)} {
+		want, err := serial.FormatRangeToParts(start, end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared := mustNumberFormat(t, opts)
+		concurrentFirstParts(t, want, func() ([]numberformat.RangePart, error) {
+			return shared.FormatRangeToParts(start, end)
+		})
+	}
+}
+
+func concurrentFirstParts[P comparable](t *testing.T, want []P, read func() ([]P, error)) {
+	t.Helper()
+	if len(want) == 0 {
+		t.Fatal("expected nonempty parts to test caller ownership")
+	}
+	want = slices.Clone(want)
 	start := make(chan struct{})
 	var workers sync.WaitGroup
 	for range 8 {
 		workers.Go(func() {
 			<-start
-			check()
+			first, err := read()
+			if err != nil || !slices.Equal(first, want) {
+				t.Errorf("first parts = %#v, %v, want %#v", first, err, want)
+				return
+			}
+			second, err := read()
+			clear(first)
+			if err != nil || !slices.Equal(second, want) {
+				t.Errorf("second parts after clearing first = %#v, %v, want %#v", second, err, want)
+			}
+			if got, err := read(); err != nil || !slices.Equal(got, want) {
+				t.Errorf("subsequent parts = %#v, %v, want %#v", got, err, want)
+			}
 		})
 	}
 	close(start)

@@ -122,8 +122,7 @@ func NewForLocales(locales locale.List, opts Options) (*NumberFormat, error) {
 	fastInt := resolved.Notation == StandardNotation &&
 		digitOptions.RoundingIncrement == 1 &&
 		digitOptions.MinimumSignificantDigits == 0 &&
-		digitOptions.MaximumSignificantDigits == 0 &&
-		(currency == nil || !currency.hasSpacing())
+		digitOptions.MaximumSignificantDigits == 0
 	return &NumberFormat{
 		formatState: decimalFormatState{
 			dataLocale:      dataLocale,

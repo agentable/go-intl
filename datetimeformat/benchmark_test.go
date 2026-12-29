@@ -13,17 +13,17 @@ func BenchmarkDateTimeFormat_ColdPatterns(b *testing.B) {
 	if !ok {
 		b.Fatal("missing en-US calendar")
 	}
-	gregorian := cldrdate.GregorianView(loc)
+	formats := &cldrdate.GregorianView(loc).Patterns
 	b.Run("date", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			_ = buildPatternData(gregorian)
+			_ = buildPatternData(formats)
 		}
 	})
 	b.Run("all-precisions", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			data := buildPatternData(gregorian)
+			data := buildPatternData(formats)
 			for digits := 1; digits <= 3; digits++ {
 				_ = data.timePatternCandidates(digits)
 			}

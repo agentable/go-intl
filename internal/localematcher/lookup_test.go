@@ -20,6 +20,8 @@ func TestLookupMatcher(t *testing.T) {
 		{name: "preserves unicode extension", requested: []string{"th-u-ca-gregory"}, supported: []string{"th"}, def: "en", locale: "th", extension: "-u-ca-gregory"},
 		{name: "preserves private use after unicode extension", requested: []string{"en-US-u-nu-thai-x-private"}, supported: []string{"en"}, def: "fr", locale: "en", extension: "-u-nu-thai"},
 		{name: "truncates private use", requested: []string{"en-x-private"}, supported: []string{"en"}, def: "fr", locale: "en"},
+		{name: "keeps longest private prefix", requested: []string{"fr-x-shop-aaa"}, supported: []string{"fr-x-shop", "fr"}, locale: "fr-x-shop"},
+		{name: "never splits a private subtag", requested: []string{"fr-x-shopper"}, supported: []string{"fr-x-shop", "fr"}, locale: "fr"},
 		{name: "falls back for empty requested", requested: nil, supported: []string{"fr"}, def: "en", locale: "en"},
 	}
 	for _, tc := range tests {

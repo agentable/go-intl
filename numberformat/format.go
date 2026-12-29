@@ -1,6 +1,7 @@
 package numberformat
 
 import (
+	"slices"
 	"strconv"
 
 	pubdecimal "github.com/agentable/go-intl/decimal"
@@ -60,7 +61,7 @@ func (f *NumberFormat) appendInt(dst []byte, v int64) []byte {
 
 func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
 	state := &f.formatState
-	if state.currency.hasSpacing() {
+	if state.resolved.Notation != StandardNotation && state.currency.hasSpacing() {
 		var scratch [16]Part
 		parts := formatDecimalToPartsAppend(scratch[:0], d, state)
 		return appendPartsText(dst, parts)
@@ -277,7 +278,13 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 		}
 		p := state.currency.patterns.forSign(sign)
 		dst = append(dst, p.prefixText...)
+		if n := len(p.prefix); n > 0 && p.prefix[n-1].Type == PartCurrency {
+			dst = append(dst, state.currency.spaceAfterCurrency(body)...)
+		}
 		dst = append(dst, body...)
+		if len(p.suffix) > 0 && p.suffix[0].Type == PartCurrency {
+			dst = append(dst, state.currency.spaceBeforeCurrency(body)...)
+		}
 		return append(dst, p.suffixText...)
 	case UnitStyle:
 		p := state.unit.pattern(category)
@@ -298,6 +305,8 @@ func appendGroupedDigits(dst, intDigits, fracDigits []byte, trailingZeros int, g
 	if groupCount == 0 {
 		dst = digits.AppendLocalizedBytes(dst, intDigits)
 	} else {
+		// Reserve at least the grouped integer before appending small groups.
+		dst = slices.Grow(dst, len(intDigits)+groupCount*len(symbols.Group))
 		rem := len(intDigits) - grouping.primary
 		firstLen := rem % grouping.secondary
 		if firstLen == 0 {

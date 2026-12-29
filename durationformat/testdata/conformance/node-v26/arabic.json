@@ -1,0 +1,69 @@
+[
+  {
+    "id": "durationformat-node-v26-15-0-ar-negative-second",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "ar",
+    "options": {"style": "long"},
+    "input": {"seconds": -1},
+    "expected": "ثانية",
+    "expectedParts": [
+      {"type": "unit", "value": "ثانية", "unit": "second"}
+    ]
+  },
+  {
+    "id": "durationformat-node-v26-15-0-ar-positive-second",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "ar",
+    "options": {"style": "long"},
+    "input": {"seconds": 1},
+    "expected": "ثانية"
+  },
+  {
+    "id": "durationformat-node-v26-15-0-egypt-latin-digits",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "ar-EG",
+    "options": {"style": "digital", "numberingSystem": "latn"},
+    "input": {"hours": 1, "minutes": 2, "seconds": 3},
+    "expectedResolvedOptions": {
+      "locale": "ar-EG",
+      "numberingSystem": "latn",
+      "style": "digital",
+      "years": "short",
+      "yearsDisplay": "auto",
+      "months": "short",
+      "monthsDisplay": "auto",
+      "weeks": "short",
+      "weeksDisplay": "auto",
+      "days": "short",
+      "daysDisplay": "auto",
+      "hours": "numeric",
+      "hoursDisplay": "always",
+      "minutes": "2-digit",
+      "minutesDisplay": "always",
+      "seconds": "2-digit",
+      "secondsDisplay": "always",
+      "milliseconds": "numeric",
+      "millisecondsDisplay": "auto",
+      "microseconds": "numeric",
+      "microsecondsDisplay": "auto",
+      "nanoseconds": "numeric",
+      "nanosecondsDisplay": "auto"
+    },
+    "expected": "١:٠٢:٠٣",
+    "expectedParts": [
+      {"type": "integer", "value": "١", "unit": "hour"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "٠٢", "unit": "minute"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "٠٣", "unit": "second"}
+    ]
+  },
+  {
+    "id": "durationformat-node-v26-15-0-egypt-default-digits",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "ar-EG",
+    "options": {"style": "digital"},
+    "input": {"hours": 1, "minutes": 2, "seconds": 3},
+    "expected": "١:٠٢:٠٣"
+  }
+]

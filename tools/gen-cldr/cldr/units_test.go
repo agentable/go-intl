@@ -453,6 +453,11 @@ func TestLoadUnitsRejectsInvalidPluralPatterns(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, field, value string }{
 		{"missing fallback", "one", "{0} meter"},
+		{"missing quantity", "other", "meters"},
+		{"missing unit", "other", "{0}"},
+		{"blank", "other", "  "},
+		{"only spacing and direction marks", "other", "\u200f{0}\u00a0\u061c\u200e"},
+		{"only combining mark", "other", "{0}\u034f"},
 		{"wrong index", "other", "{1} meters"},
 		{"repeated index", "other", "{0} {0} meters"},
 		{"opening brace", "other", "{0 meters"},

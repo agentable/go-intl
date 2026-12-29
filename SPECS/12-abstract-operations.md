@@ -2,7 +2,18 @@
 
 Constructors take a typed `Options` struct by value. `Options{}` represents omitted properties. Use a pointer when an explicit zero or false has a distinct meaning, as in `MinimumFractionDigits`, `MaximumFractionDigits`, `FractionalDigits`, `Hour12`, and `locale.Options.Numeric`. Dereference and copy caller-owned pointers during construction. Resolve options in ECMA-402 order so multiple bad fields produce the same first error across entry points.
 
+In conformance fixtures, omit an option to request its default. If the Go
+options would silently treat an explicit value as omitted, such as
+`"style": ""` in ListFormat or `"minimumIntegerDigits": 0` in NumberFormat,
+reject the fixture before construction so only a constructor error can
+satisfy an `invalid_option` expectation.
+
 Keep abstract operations private. Share locale resolution, option grammar, pure decimal formatting, and mathematical-value conversion across the formatters that need the same semantics. Each formatter retains its own public inputs and error-returning operations. Preserve immutable internal slots. Return fresh slices or copies of pointed-to results whenever a caller could otherwise mutate subsequent observations.
+
+Store retained Unicode keywords with the resolved locale. For example, a
+formatter resolving `en-u-nu-arab-x-shop` to `en-u-nu-arab` must be able
+to release the discarded private-use suffix. Concurrent callers may edit
+their own parts while other calls continue using the same formatter.
 
 Use `errors.Is` to match public errors through the full chain. A direct call to `(*intl.Error).Is` checks only the current category. Invalid options, unsupported capabilities, and invalid argument values/codes have distinct categories (`ErrInvalidOption`, `ErrUnsupportedOption`, `ErrInvalidValue`). `ErrUnsupportedOption` also matches `errors.ErrUnsupported`. Preserve the underlying cause and expose owner, field name, rejected value, expected input and relevant locale through `*intl.Error` (`errors.AsType[*intl.Error]`). Keep malformed syntax separate from legitimate negotiation fallback.
 

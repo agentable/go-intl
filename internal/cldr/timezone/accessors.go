@@ -141,7 +141,7 @@ func displayNameKind(form TimeZoneName, isDST bool) zoneNameKind {
 
 func zoneSpecificName(loc Locale, zone string, kind zoneNameKind) string {
 	for {
-		rec, ok := namesByLocale.Get(loc)
+		rec, ok := namesForLocale(loc)
 		if !ok {
 			return ""
 		}
@@ -157,7 +157,7 @@ func zoneSpecificName(loc Locale, zone string, kind zoneNameKind) string {
 
 func metazoneName(loc Locale, metazone string, kind zoneNameKind) string {
 	for {
-		rec, ok := namesByLocale.Get(loc)
+		rec, ok := namesForLocale(loc)
 		if !ok {
 			return ""
 		}
@@ -190,7 +190,7 @@ func timeZoneNameValue(data metazoneNames, kind zoneNameKind) string {
 
 func locationName(loc Locale, zone string) string {
 	for {
-		rec, ok := namesByLocale.Get(loc)
+		rec, ok := namesForLocale(loc)
 		if !ok {
 			return ""
 		}
@@ -352,7 +352,8 @@ func removeMinuteField(pattern string) string {
 }
 
 func displayKey(zone string) string {
-	if key := displayKeys()[zone]; key != "" {
+	displayKeysOnce.Do(loadDisplayKeys)
+	if key := displayKeys[zone]; key != "" {
 		return key
 	}
 	return zone

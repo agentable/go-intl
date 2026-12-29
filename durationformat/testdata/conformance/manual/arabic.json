@@ -1,0 +1,55 @@
+[
+  {
+    "id": "durationformat-manual-ar-negative-second",
+    "source": "manual:durationformat/arabic",
+    "locale": "ar",
+    "options": {"style": "long"},
+    "input": {"seconds": -1},
+    "expected": "\u200e-ثانية",
+    "expectedParts": [
+      {"type": "literal", "value": "\u200e", "unit": "second"},
+      {"type": "minusSign", "value": "-", "unit": "second"},
+      {"type": "unit", "value": "ثانية", "unit": "second"}
+    ]
+  },
+  {
+    "id": "durationformat-manual-egypt-latin-digits",
+    "source": "manual:durationformat/arabic",
+    "locale": "ar-EG",
+    "options": {"style": "digital", "numberingSystem": "latn"},
+    "input": {"hours": 1, "minutes": 2, "seconds": 3},
+    "expectedResolvedOptions": {
+      "locale": "ar-EG",
+      "numberingSystem": "latn",
+      "style": "digital",
+      "years": "short",
+      "yearsDisplay": "auto",
+      "months": "short",
+      "monthsDisplay": "auto",
+      "weeks": "short",
+      "weeksDisplay": "auto",
+      "days": "short",
+      "daysDisplay": "auto",
+      "hours": "numeric",
+      "hoursDisplay": "always",
+      "minutes": "2-digit",
+      "minutesDisplay": "always",
+      "seconds": "2-digit",
+      "secondsDisplay": "always",
+      "milliseconds": "numeric",
+      "millisecondsDisplay": "auto",
+      "microseconds": "numeric",
+      "microsecondsDisplay": "auto",
+      "nanoseconds": "numeric",
+      "nanosecondsDisplay": "auto"
+    },
+    "expected": "1:02:03",
+    "expectedParts": [
+      {"type": "integer", "value": "1", "unit": "hour"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "02", "unit": "minute"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "03", "unit": "second"}
+    ]
+  }
+]

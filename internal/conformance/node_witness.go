@@ -44,6 +44,8 @@ const (
 	nodeSourcePluralRulesErrors           nodeWitnessSourceSuffix = "pluralrules:errors"
 	nodeSourceListFormat                  nodeWitnessSourceSuffix = "listformat"
 	nodeSourceListFormatErrors            nodeWitnessSourceSuffix = "listformat:errors"
+	nodeSourceListFormatSpanish           nodeWitnessSourceSuffix = "listformat:contextual-spanish"
+	nodeSourceListFormatHebrew            nodeWitnessSourceSuffix = "listformat:contextual-hebrew"
 	nodeSourceRelativeTimeFormat          nodeWitnessSourceSuffix = "relativetimeformat"
 	nodeSourceRelativeTimeFormatErrors    nodeWitnessSourceSuffix = "relativetimeformat:errors"
 	nodeSourceDurationFormat              nodeWitnessSourceSuffix = "durationformat"
@@ -136,15 +138,15 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 	return []nodeWitnessCoverageTopic{
 		requiredNodeTopic("locale", "smoke canonicalization/maximize", nodeWitnessHasExpected(nodeSourceLocale)),
 		requiredNodeTopic("locale", "Unicode extension canonicalization", nodeWitnessHasExpectedForFeature(nodeSourceLocaleCanonicalization, nodeFeatureCanonicalize)),
-		requiredNodeTopic("locale", "rg week-info override", localeInfoExpected("week-info-rg")),
-		requiredNodeTopic("locale", "sd week-info region", localeInfoExpected("week-info-sd")),
-		requiredNodeTopic("locale", "fw week-info override", localeInfoExpected("week-info-fw")),
+		requiredNodeTopic("locale", "rg week-info override", mondayWeekInfo("en-US-u-rg-gbzzzz")),
+		requiredNodeTopic("locale", "sd week-info region", mondayWeekInfo("und-u-sd-gbeng")),
+		requiredNodeTopic("locale", "fw week-info override", mondayWeekInfo("en-US-u-fw-mon")),
 		requiredNodeTopic("locale", "constructor error/refusal", nodeWitnessHasError(nodeSourceLocaleErrors)),
 		requiredNodeTopic("numberformat", "smoke format", nodeWitnessHasExpected(nodeSourceNumberFormat)),
 		requiredNodeTopic("numberformat", "resolved-options branches", nodeWitnessHasResolved(nodeSourceNumberFormatResolvedOptions)),
 		requiredNodeTopic("numberformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceNumberFormatErrors)),
 		requiredNodeTopic("numberformat", "unit casing rejection", nodeWitnessFixtureMatcher(nodeSourceNumberFormatErrors, unitCasingRejection)),
-		requiredNodeTopic("numberformat", "negative zero edge", numberEdgeExpected("negative-zero")),
+		requiredNodeTopic("numberformat", "negative zero edge", nodeWitnessFixtureMatcher(nodeSourceNumberFormatEdge, negativeZeroSign)),
 		requiredNodeTopic("numberformat", "rounding increment edge", numberEdgeExpected("rounding-increment")),
 		requiredNodeTopic("numberformat", "rounding priority edge", numberEdgeExpected("rounding-priority")),
 		requiredNodeTopic("numberformat", "compact plural edge", numberEdgeExpected("compact-plural")),
@@ -166,6 +168,8 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("pluralrules", "constructor error/refusal", nodeWitnessHasError(nodeSourcePluralRulesErrors)),
 		requiredNodeTopic("listformat", "smoke format", nodeWitnessHasExpected(nodeSourceListFormat)),
 		requiredNodeTopic("listformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceListFormatErrors)),
+		requiredNodeTopic("listformat", "contextual spanish conjunction", contextualConjunction(nodeSourceListFormatSpanish, "es", "iglesia", " e ")),
+		requiredNodeTopic("listformat", "contextual hebrew conjunction", contextualConjunction(nodeSourceListFormatHebrew, "he", "B", " ו-")),
 		requiredNodeTopic("relativetimeformat", "numeric auto literal", nodeWitnessFixtureMatcher(nodeSourceRelativeTimeFormat, relativeAutoLiteral)),
 		requiredNodeTopic("relativetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceRelativeTimeFormatErrors)),
 		requiredNodeTopic("durationformat", "smoke format", nodeWitnessHasExpected(nodeSourceDurationFormat)),
@@ -269,6 +273,16 @@ func numberEdgeExpected(idPart string) func(Fixture) bool {
 	return nodeWitnessHasExpectedPartsResolved(nodeSourceNumberFormatEdge, idPart)
 }
 
+func negativeZeroSign(f Fixture) bool {
+	var options struct {
+		SignDisplay string `json:"signDisplay"`
+	}
+	return nodeWitnessFixtureHasExpectedPartsResolved(f) && f.ErrorCode == "" &&
+		(string(f.Input) == `"-0"` || string(f.Input) == "-0") &&
+		json.Unmarshal(f.Options, &options) == nil && options.SignDisplay == "auto" &&
+		slices.ContainsFunc(f.ExpectedParts, func(p Part) bool { return p.Type == "minusSign" && p.Value != "" })
+}
+
 func unitCasingRejection(f Fixture) bool {
 	var options struct {
 		Style string `json:"style"`
@@ -305,9 +319,31 @@ func hourCyclePrecedence(f Fixture) bool {
 	return resolved.HourCycle == "h23" || resolved.HourCycle == "h24"
 }
 
-func localeInfoExpected(idPart string) func(Fixture) bool {
-	return nodeWitnessFixtureMatcherForID(nodeSourceLocaleInfo, idPart, func(f Fixture) bool {
-		return fixtureHasNodeFeature(f, nodeFeatureWeekInfo) && nodeWitnessFixtureHasResolved(f)
+// The locale runner passes input to the constructor. A firstDayOfWeek option
+// would mask the extension, so these witnesses must use the tag alone.
+func mondayWeekInfo(tag string) func(Fixture) bool {
+	return nodeWitnessFixtureMatcherForFeature(nodeSourceLocaleInfo, nodeFeatureWeekInfo, func(f Fixture) bool {
+		var input string
+		var options map[string]any
+		var week struct {
+			FirstDay int `json:"firstDay"`
+		}
+		return f.ErrorCode == "" && json.Unmarshal(f.Input, &input) == nil && strings.EqualFold(input, tag) &&
+			json.Unmarshal(f.Options, &options) == nil && len(options) == 0 &&
+			json.Unmarshal(f.ExpectedResolved, &week) == nil && week.FirstDay == 1
+	})
+}
+
+func contextualConjunction(source nodeWitnessSourceSuffix, locale, next, connector string) func(Fixture) bool {
+	return nodeWitnessFixtureMatcher(source, func(f Fixture) bool {
+		var input []string
+		var options struct {
+			Type string `json:"type"`
+		}
+		return f.Locale == locale && f.Expected != nil && f.ErrorCode == "" &&
+			json.Unmarshal(f.Options, &options) == nil && options.Type == "conjunction" &&
+			json.Unmarshal(f.Input, &input) == nil && len(input) == 2 && strings.EqualFold(input[1], next) &&
+			slices.Contains(f.ExpectedParts, Part{Type: "literal", Value: connector})
 	})
 }
 

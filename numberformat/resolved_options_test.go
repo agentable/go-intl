@@ -3,6 +3,7 @@ package numberformat
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -527,6 +528,26 @@ func TestSupportedLocalesOf(t *testing.T) {
 		t.Fatalf("SupportedLocalesOf() error = %v", err)
 	}
 	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{"fr-FR", "en-US-u-nu-latn"})
+}
+
+func TestLookupLongPrivateUse(t *testing.T) {
+	t.Parallel()
+	suffix := "-x-shop" + strings.Repeat("-aaa", 1024)
+	tag := "fr-u-nu-thai" + suffix
+	requested := intltest.LocaleList(t, "qaa-u-nu-arab"+suffix, tag)
+	supported, err := SupportedLocalesOf(requested, intl.Lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", supported, []string{tag})
+
+	f, err := NewForLocales(requested, Options{LocaleMatcher: intl.Lookup})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc, text := f.ResolvedOptions().Locale.String(), f.FormatInt(123); loc != "fr-u-nu-thai" || text != "๑๒๓" {
+		t.Fatalf("got %s %q, want fr-u-nu-thai ๑๒๓", loc, text)
+	}
 }
 
 func TestSupportedLocalesOfConcurrentConstructionAndResultIsolation(t *testing.T) {

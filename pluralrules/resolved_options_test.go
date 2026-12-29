@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"regexp"
+	"strconv"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -70,6 +71,31 @@ func TestResolvedOptionsJSONKeyOrder(t *testing.T) {
 			t.Errorf("resolvedOptions key %q out of ECMA-402 order\n got: %v\nwant order: %v", k, got, want)
 		}
 		last = idx
+	}
+}
+
+func TestCategoryEncoding(t *testing.T) {
+	t.Parallel()
+
+	names := [...]string{"zero", "one", "two", "few", "many", "other"}
+	for i := range 256 {
+		c := Category(i)
+		text, textErr := c.MarshalText()
+		data, jsonErr := json.Marshal(c)
+		if i >= len(names) {
+			if !errors.Is(textErr, intl.ErrInvalidValue) || !errors.Is(jsonErr, intl.ErrInvalidValue) {
+				t.Fatalf("Category(%d) encoded as %q (%v), JSON %s (%v)", i, text, textErr, data, jsonErr)
+			}
+			testcontract.AssertIntlError(t, jsonErr, intl.InvalidValue, "pluralrules", "category", strconv.Itoa(i), "")
+			continue
+		}
+		if textErr != nil || string(text) != names[i] || jsonErr != nil || string(data) != strconv.Quote(names[i]) {
+			t.Fatalf("Category(%d) encoded as %q (%v), JSON %s (%v)", i, text, textErr, data, jsonErr)
+		}
+		var restored Category
+		if err := json.Unmarshal(data, &restored); err != nil || restored != c {
+			t.Errorf("decoded %s as %d, %v", data, restored, err)
+		}
 	}
 }
 

@@ -149,8 +149,25 @@ func (p *currencyPatternSet) hasSpacing() bool {
 	return p != nil && (p.spacing.BeforeCurrency != "" || p.spacing.AfterCurrency != "")
 }
 
-// applySpacing checks localized digits: hanidec characters do not match Nd.
-// Existing pattern literals and non-finite values retain their own boundaries.
+// Check the localized boundary. In particular, hanidec digits are not Nd.
+func (p *currencyPatternSet) spaceAfterCurrency(next []byte) string {
+	if p.spacing.AfterCurrency != "" {
+		if r, _ := utf8.DecodeRune(next); unicode.IsDigit(r) {
+			return p.spacing.AfterCurrency
+		}
+	}
+	return ""
+}
+
+func (p *currencyPatternSet) spaceBeforeCurrency(prev []byte) string {
+	if p.spacing.BeforeCurrency != "" {
+		if r, _ := utf8.DecodeLastRune(prev); unicode.IsDigit(r) {
+			return p.spacing.BeforeCurrency
+		}
+	}
+	return ""
+}
+
 func (p *currencyPatternSet) applySpacing(parts []Part) []Part {
 	if !p.hasSpacing() {
 		return parts
@@ -159,27 +176,21 @@ func (p *currencyPatternSet) applySpacing(parts []Part) []Part {
 		if part.Type != PartCurrency {
 			continue
 		}
-		before, after := false, false
-		if i > 0 && p.spacing.BeforeCurrency != "" {
-			r, _ := utf8.DecodeLastRuneInString(parts[i-1].Value)
-			before = unicode.IsDigit(r)
+		var before, after string
+		if i > 0 {
+			before = p.spaceBeforeCurrency([]byte(parts[i-1].Value))
 		}
-		if i+1 < len(parts) && p.spacing.AfterCurrency != "" {
-			r, _ := utf8.DecodeRuneInString(parts[i+1].Value)
-			after = unicode.IsDigit(r)
+		if i+1 < len(parts) {
+			after = p.spaceAfterCurrency([]byte(parts[i+1].Value))
 		}
-		if !before && !after {
+		if before == "" && after == "" {
 			return parts
 		}
 		out := make([]Part, 0, len(parts)+2)
 		out = append(out, parts[:i]...)
-		if before {
-			out = appendLiteral(out, p.spacing.BeforeCurrency)
-		}
+		out = appendLiteral(out, before)
 		out = append(out, part)
-		if after {
-			out = appendLiteral(out, p.spacing.AfterCurrency)
-		}
+		out = appendLiteral(out, after)
 		return append(out, parts[i+1:]...)
 	}
 	return parts

@@ -1,4 +1,4 @@
-// Hand-written decode layer for the date domain. Gregorian records decode
+// Hand-written decode layer for the date domain. Calendar records decode
 // lazily per locale from chunked inline-string blocks with a shared key table.
 
 package date
@@ -35,6 +35,11 @@ type Gregorian struct {
 		AM, PM dayPeriodNames
 		Flex   map[string]dayPeriodNames
 	}
+	Patterns
+}
+
+// Patterns contains a calendar's style, component and interval formats.
+type Patterns struct {
 	DateFormats, TimeFormats, DateTimeFormats, DateTimeAtFormats [4]string
 	AvailableFormats                                             map[string]string
 	IntervalFormats                                              map[string]map[string]string
@@ -54,6 +59,12 @@ var (
 		decodeGregorian,
 	)
 
+	iso8601Data = codec.NewLazyChunkedLocaleTable[Locale, *Patterns](
+		_dateISO8601IndexBlob,
+		_dateISO8601Blob.Chunk,
+		func(r *codec.Reader) *Patterns { return new(decodePatterns(r)) },
+	)
+
 	dayPeriodOnce  sync.Once
 	dayPeriodRules map[Locale][]DayPeriodRange
 
@@ -64,7 +75,6 @@ var (
 )
 
 func decodeGregorian(r *codec.Reader) *Gregorian {
-	keys := sharedKeys()
 	g := new(Gregorian)
 	var dayPeriods [6][]string
 	for i := range 6 {
@@ -99,6 +109,13 @@ func decodeGregorian(r *codec.Reader) *Gregorian {
 	g.DayPeriods.AM = dayPeriodNamesAt(dayPeriods[0], dayPeriods[1], dayPeriods[2], dayPeriodAMSlot)
 	g.DayPeriods.PM = dayPeriodNamesAt(dayPeriods[0], dayPeriods[1], dayPeriods[2], dayPeriodPMSlot)
 	g.DayPeriods.Flex = flexibleDayPeriodNames(dayPeriods[0], dayPeriods[1], dayPeriods[2])
+	g.Patterns = decodePatterns(r)
+	return g
+}
+
+func decodePatterns(r *codec.Reader) Patterns {
+	keys := sharedKeys()
+	var g Patterns
 	g.DateFormats = decodeStyleSlots(r)
 	g.TimeFormats = decodeStyleSlots(r)
 	g.DateTimeFormats = decodeStyleSlots(r)

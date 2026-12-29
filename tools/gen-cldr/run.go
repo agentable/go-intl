@@ -140,9 +140,29 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	}
 	// A complete installation must also serve requests that match no locale.
 	// The default may be a loaded parent rather than an explicit profile entry.
-	if cfg.PluralOut != "" && cfg.LocaleIDOut != "" && cfg.LocaleMatcherOut != "" && cfg.TimeZoneOut != "" {
-		if err := validateProfileRoutes(source.Root, []string{ecma402.DefaultLocale()}, input); err != nil {
+	complete := cfg.PluralOut != "" && cfg.LocaleIDOut != "" && cfg.LocaleMatcherOut != "" && cfg.TimeZoneOut != ""
+	if complete {
+		defaultLocale := ecma402.DefaultLocale()
+		if err := validateProfileRoutes(source.Root, []string{defaultLocale}, input); err != nil {
 			return fmt.Errorf("default locale: %w", err)
+		}
+		if err := cldr.ValidateDisplayNames(defaultLocale, input.DisplayNames, input.Currencies.Currencies); err != nil {
+			return fmt.Errorf("default locale %q in %s: %w", defaultLocale, source.Root, err)
+		}
+	}
+	// NumberFormat uses the same data locale for numbers, units and currencies.
+	for _, tag := range slices.Sorted(maps.Keys(input.Numbers)) {
+		if len(input.Units[tag]) == 0 {
+			return fmt.Errorf("number locale %q has no unit data in %s", tag, source.Root)
+		}
+		if !complete {
+			continue
+		}
+		if len(input.Currencies.Currencies[tag]) == 0 {
+			return fmt.Errorf("number locale %q has no currency data in %s", tag, source.Root)
+		}
+		if err := input.Units[tag].ValidateCoverage(); err != nil {
+			return fmt.Errorf("number locale %q in %s: %w", tag, source.Root, err)
 		}
 	}
 	if err := cldr.ValidateRelativeTimeFields(input.RelativeTime); err != nil {
@@ -199,12 +219,6 @@ func validateProfileRoutes(root string, locales []string, input codegen.RuntimeI
 			if !domain.found {
 				return fmt.Errorf("locale profile %q: %s has no loaded lookup payload in %s", locale, domain.name, root)
 			}
-		}
-	}
-	// Unit lookup uses the exact data locale chosen by NumberFormat.
-	for _, tag := range slices.Sorted(maps.Keys(input.Numbers)) {
-		if len(input.Units[tag]) == 0 {
-			return fmt.Errorf("number locale %q has no unit data in %s", tag, root)
 		}
 	}
 	return nil

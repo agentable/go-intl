@@ -42,13 +42,14 @@ type CurrencySpacing struct {
 type Currencies map[string]CurrencyNames
 
 type CurrencyNames struct {
-	Display   map[string]string
-	Canonical string
-	Symbol    string
-	Narrow    string
-	Pattern   string
-	Decimal   string
-	Group     string
+	Display      map[string]string
+	Canonical    string
+	HasCanonical bool
+	Symbol       string
+	Narrow       string
+	Pattern      string
+	Decimal      string
+	Group        string
 }
 
 type CurrencyFraction struct{ Digits int }
@@ -204,6 +205,9 @@ func loadNumberFormats(path, locale string, fields map[string]jsontext.Value, ns
 			num.CompactPatterns[ns] = patterns
 		}
 	case "percentFormats":
+		if err := validateNumberPattern(pattern, '%'); err != nil {
+			return fmt.Errorf("parse %s percentFormats-numberSystem-%s standard: %w", path, ns, err)
+		}
 		num.PercentPatterns[ns] = pattern
 	case "scientificFormats":
 		num.ScientificPatterns[ns] = pattern
@@ -338,6 +342,25 @@ func parseStandard(raw jsontext.Value) (string, error) {
 	return doc.Standard, nil
 }
 
+// Standard affixes use a single number body and an optional negative branch.
+// The renderer treats quotes literally, so it cannot interpret quoted markers.
+func validateNumberPattern(pattern string, marker rune) error {
+	if strings.ContainsRune(pattern, '\'') || strings.Count(pattern, ";") > 1 {
+		return fmt.Errorf("unsupported quotes or extra subpatterns in %q", pattern)
+	}
+	for part := range strings.SplitSeq(pattern, ";") {
+		before, after, ok := strings.Cut(part, string(marker))
+		if !ok || strings.ContainsAny(before, "¤%") || strings.ContainsAny(after, "¤%") {
+			return fmt.Errorf("expected exactly one %c marker in %q", marker, part)
+		}
+		start := strings.IndexAny(part, "#0")
+		if start < 0 || strings.ContainsAny(strings.TrimLeft(part[start:], "#0,."), "#0") {
+			return fmt.Errorf("expected one number body in %q", part)
+		}
+	}
+	return nil
+}
+
 type parsedCurrencyPatterns struct {
 	sign    map[string]string
 	name    map[string]string
@@ -382,9 +405,10 @@ func parseCurrencyPatterns(raw jsontext.Value) (parsedCurrencyPatterns, error) {
 			if err := json.Unmarshal(fields[key], &value); err != nil {
 				return parsedCurrencyPatterns{}, fmt.Errorf("parse %s: %w", key, err)
 			}
-			if value != "" {
-				out.sign[key] = value
+			if err := validateNumberPattern(value, '¤'); err != nil {
+				return parsedCurrencyPatterns{}, fmt.Errorf("parse %s: %w", key, err)
 			}
+			out.sign[key] = value
 		default:
 			plural, ok, err := pluralCategoryFromField(key, "unitPattern-count-")
 			if err != nil {
@@ -561,7 +585,7 @@ func loadCurrencies(root string, locales []string) (map[string]Currencies, error
 		}
 		var doc map[string]map[string]struct {
 			Numbers struct {
-				Currencies map[string]map[string]string `json:"currencies"`
+				Currencies map[string]map[string]*string `json:"currencies"`
 			} `json:"numbers"`
 		}
 		if err := json.Unmarshal(raw, &doc); err != nil {
@@ -592,22 +616,29 @@ func loadCurrencies(root string, locales []string) (map[string]Currencies, error
 	return out, nil
 }
 
-func parseCurrencyNames(fields map[string]string) (CurrencyNames, error) {
+func parseCurrencyNames(fields map[string]*string) (CurrencyNames, error) {
 	names := CurrencyNames{Display: make(map[string]string)}
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
-		value := fields[key]
+		raw := fields[key]
+		var value string
+		if raw != nil {
+			value = *raw
+		}
 		switch key {
 		case "displayName":
-			names.Canonical = value
-			other := pluralop.Other.String()
-			if _, ok := names.Display[other]; !ok {
-				names.Display[other] = value
+			if raw != nil {
+				names.Canonical = value
+				names.HasCanonical = true
+				names.Display[pluralop.Other.String()] = value
 			}
 		case "symbol":
 			names.Symbol = value
 		case "symbol-alt-narrow":
 			names.Narrow = value
 		case "pattern":
+			if err := validateNumberPattern(value, '¤'); err != nil {
+				return CurrencyNames{}, fmt.Errorf("parse pattern: %w", err)
+			}
 			names.Pattern = value
 		case "decimal":
 			names.Decimal = value
@@ -636,13 +667,13 @@ func loadCurrencyFractions(root string) (map[string]CurrencyFraction, error) {
 		Supplemental struct {
 			CurrencyData struct {
 				Fractions map[string]struct {
-					Digits int `json:"_digits,string"`
+					Digits *int `json:"_digits,string"`
 				} `json:"fractions"`
 			} `json:"currencyData"`
 		} `json:"supplemental"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("parse currencyData.json: %w", err)
+		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if len(doc.Supplemental.CurrencyData.Fractions) == 0 {
 		return nil, fmt.Errorf("expected supplemental currencyData fractions map")
@@ -652,8 +683,11 @@ func loadCurrencyFractions(root string) (map[string]CurrencyFraction, error) {
 	}
 	out := make(map[string]CurrencyFraction, len(doc.Supplemental.CurrencyData.Fractions))
 	for _, code := range slices.Sorted(maps.Keys(doc.Supplemental.CurrencyData.Fractions)) {
-		f := doc.Supplemental.CurrencyData.Fractions[code]
-		out[code] = CurrencyFraction{Digits: f.Digits}
+		digits := doc.Supplemental.CurrencyData.Fractions[code].Digits
+		if digits == nil || *digits < 0 || *digits > 100 {
+			return nil, fmt.Errorf("parse %s: %s _digits must be an integer from 0 to 100", path, code)
+		}
+		out[code] = CurrencyFraction{Digits: *digits}
 	}
 	return out, nil
 }

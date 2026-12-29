@@ -1,11 +1,44 @@
 package intl_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
+	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/datetimeformat"
 	"github.com/agentable/go-intl/numberformat"
 )
+
+func TestResolvedExtensionsReleasePrivateUse(t *testing.T) {
+	t.Parallel()
+
+	const locale = "en-u-ca-gregory-hc-h23-nu-arab"
+	tag := locale + "-x" + strings.Repeat("-abcdefgh", 1024)
+	for _, matcher := range []intl.LocaleMatcher{intl.BestFit, intl.Lookup} {
+		f, err := datetimeformat.New(tag, datetimeformat.Options{
+			LocaleMatcher: matcher, TimeZone: "UTC", Hour: datetimeformat.NumericFieldStyle,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := f.ResolvedOptions()
+		if got.Locale.String() != locale || got.Calendar != "gregory" || got.HourCycle != "h23" || got.NumberingSystem != "arab" {
+			t.Fatalf("%s: resolved options = %+v", matcher, got)
+		}
+		// Each value occurs once. A substring would keep the discarded suffix alive.
+		for _, value := range []string{got.Calendar, string(got.HourCycle), got.NumberingSystem} {
+			i := strings.Index(tag, value)
+			if i < 0 {
+				t.Fatalf("tag missing %q", value)
+			}
+			input := tag[i:]
+			if reflect.ValueOf(value).Pointer() == reflect.ValueOf(input).Pointer() {
+				t.Errorf("%s: %q retains the original request", matcher, value)
+			}
+		}
+	}
+}
 
 func TestNumberFormatLocaleExtensionOption(t *testing.T) {
 	t.Parallel()

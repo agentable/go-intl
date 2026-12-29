@@ -1,0 +1,59 @@
+[
+  {
+    "id": "listformat-node-v26-15-0-empty-elements",
+    "source": "node:v26.15.0:listformat:empty-elements",
+    "locale": "en-US",
+    "options": {},
+    "input": [
+      "a",
+      "",
+      "a",
+      ""
+    ],
+    "expected": "a, , a, and ",
+    "expectedParts": [
+      {
+        "type": "element",
+        "value": "a"
+      },
+      {
+        "type": "literal",
+        "value": ", , "
+      },
+      {
+        "type": "element",
+        "value": "a"
+      },
+      {
+        "type": "literal",
+        "value": ", and "
+      }
+    ]
+  },
+  {
+    "id": "listformat-node-v26-15-0-empty-elements-narrow-unit",
+    "source": "node:v26.15.0:listformat:empty-elements",
+    "locale": "ja",
+    "options": {
+      "type": "unit",
+      "style": "narrow"
+    },
+    "input": [
+      "a",
+      "",
+      "a",
+      ""
+    ],
+    "expected": "aa",
+    "expectedParts": [
+      {
+        "type": "element",
+        "value": "a"
+      },
+      {
+        "type": "element",
+        "value": "a"
+      }
+    ]
+  }
+]

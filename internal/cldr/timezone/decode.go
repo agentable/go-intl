@@ -44,28 +44,38 @@ type localizedNamesRecord struct {
 }
 
 var (
-	sharedKeys = sync.OnceValue(func() []string {
-		r := codec.NewReader(_tzKeyBlob.Get())
-		return r.InlineStringSlice()
-	})
-
 	metazonePeriodOnce sync.Once
 	zoneToMetazones    map[string][]metazonePeriod
 
-	namesByLocale = codec.NewLazyChunkedLocaleTable[Locale, localizedNamesRecord](
-		_tzNamesIndexBlob,
-		_tzNamesBlob.Chunk,
-		decodeLocalizedNamesRecord,
-	)
+	namesOnce     sync.Once
+	namesByLocale *codec.LazyLocaleTable[Locale, localizedNamesRecord]
 
 	formatsOnce             sync.Once
 	timeZoneFormatsByLocale map[Locale]timeZoneFormatRefs
 
-	displayKeys = sync.OnceValue(func() map[string]string {
-		r := codec.NewReader(_tzDisplayKeyBlob.Get())
-		return r.InlineStringMap()
-	})
+	displayKeysOnce sync.Once
+	displayKeys     map[string]string
 )
+
+// Keep payload references out of package initialization so listing time zone
+// identifiers alone does not link the localized names.
+func namesForLocale(loc Locale) (localizedNamesRecord, bool) {
+	namesOnce.Do(func() {
+		r := codec.NewReader(_tzKeyBlob.Get())
+		keys := r.InlineStringSlice()
+		namesByLocale = codec.NewLazyChunkedLocaleTable[Locale, localizedNamesRecord](
+			_tzNamesIndexBlob, _tzNamesBlob.Chunk, func(r *codec.Reader) localizedNamesRecord {
+				return decodeLocalizedNamesRecord(r, keys)
+			},
+		)
+	})
+	return namesByLocale.Get(loc)
+}
+
+func loadDisplayKeys() {
+	r := codec.NewReader(_tzDisplayKeyBlob.Get())
+	displayKeys = r.InlineStringMap()
+}
 
 func loadMetazonePeriods() {
 	r := codec.NewReader(_tzMetazonePeriodBlob.Get())
@@ -84,13 +94,12 @@ func loadMetazonePeriods() {
 	})
 }
 
-func decodeLocalizedNamesRecord(r *codec.Reader) localizedNamesRecord {
+func decodeLocalizedNamesRecord(r *codec.Reader, keys []string) localizedNamesRecord {
 	flags := r.Byte()
 	var parent Locale
 	if flags != 0 {
 		parent = Locale(r.Uvarint() & 0xFFFF)
 	}
-	keys := sharedKeys()
 	return localizedNamesRecord{
 		parentFlags: flags,
 		parent:      parent,

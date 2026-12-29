@@ -30,6 +30,7 @@ func TestSizeCasesCoverP4MeasurementBoundaries(t *testing.T) {
 		"numberformat",
 		"numberformat-units",
 		"datetimeformat",
+		"datetimeformat-timezones",
 		"pluralrules",
 		"listformat",
 		"relativetimeformat",

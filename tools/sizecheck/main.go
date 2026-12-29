@@ -299,6 +299,16 @@ func main() {
 }`,
 		},
 		directFormatterCase("datetimeformat", "datetimeformat"),
+		{
+			name: "datetimeformat-timezones",
+			source: `package main
+
+import "github.com/agentable/go-intl/datetimeformat"
+
+func main() {
+	println(len(datetimeformat.SupportedTimeZones()))
+}`,
+		},
 		directFormatterCase("pluralrules", "pluralrules"),
 		directFormatterCase("listformat", "listformat"),
 		directFormatterCase("relativetimeformat", "relativetimeformat"),

@@ -12,14 +12,30 @@ An empty `Options.TimeZone` still selects the host default at construction.
 
 ## Host default
 
-An explicit IANA zone is portable. For the omitted option, snapshot the process default, resolve a named local zone through the same registry and, when named only Local, consult the recognized zoneinfo symlink or fall back to UTC. A TZ file path may carry transitions without an Intl identity. A nonempty unregistered default name can therefore fail construction. Avoid guessing an identity from an abbreviation, arbitrary path suffix or matching offsets. Windows hosts with no recognized local identity have the same portable explicit-zone option.
+An explicit IANA zone is portable. For the omitted option, snapshot the
+process default and resolve a named local zone through the same registry.
+When named only `Local`, use the part of the `/etc/localtime` symlink target
+after a complete `zoneinfo` directory component. Both absolute and relative
+targets work. Fall back to UTC when this yields no name, including for a
+path such as `/srv/old-zoneinfo/Asia/Tokyo`.
+
+A TZ file path may carry transitions without an Intl identity. A nonempty
+unregistered default name can therefore fail construction. Avoid guessing
+an identity from an abbreviation, arbitrary path suffix or matching offsets.
+Windows hosts with no recognized local identity have the same portable
+explicit-zone option.
 
 ## Display
 
-Metazone periods include their start and exclude their end. For dates
+Metazone periods include their start and exclude their end. Reject empty,
+reversed, out-of-order or overlapping periods during generation. Preserve
+gaps so a missing name can fall back to localized GMT, as in `Asia/Chita`
+from 16:00 to 17:00 UTC on October 25, 2014. For dates
 outside the table's millisecond range, use the nearest covered key from
-`MinInt64` through `MaxInt64 - 1`. The original instant still determines
-the date, offset and daylight saving status.
+`MinInt64` through `MaxInt64 - 1`. Derive the date, offset and daylight
+saving status from the original instant. Before the Unix seconds range,
+extend the earliest available zone rule as described in the
+[instant contract](30-datetimeformat.md).
 
 For a specific name, use the active metazone period's CLDR standard and
 daylight offsets when both are present and exactly one matches the actual
@@ -35,7 +51,12 @@ for a long generic name. Missing specific names fall back to localized GMT.
 Preserve offset width, numbering-system digits, sign, direction marks and
 historical seconds. Never use the host abbreviation as a localized display name.
 
-Gregorian pattern data supplies month/weekday context, eras, clock and calendar fields. ISO dates can share Gregorian backing where ECMA-402 requires it. Flexible day periods use locale-specific point rules before half-open ranges, including ranges wrapping midnight. Read at the pattern's displayed precision.
+Gregorian and ISO dates share calendar arithmetic and localized names.
+The generator verifies that both sets of names agree before sharing them.
+The [resolved calendar](30-datetimeformat.md#constructing-the-formatting-context)
+selects the patterns for each formatter. Flexible day periods use
+locale-specific point rules before half-open ranges, including ranges
+wrapping midnight. Read at the pattern's displayed precision.
 
 A zone-specific generic name takes precedence. Where a metazone exists and no DST period intersects the 184-day window on either side of the instant, a distinct available standard name may precede the metazone generic name. Traverse transition boundaries within that window. A nonadvancing synthetic end at a leap-year boundary must still allow progress into the next year. Primary-to-display aliases select the CLDR display key independently of the primary identifier reported to callers.
 
@@ -46,5 +67,9 @@ is missing, use the exemplar city from the full CLDR zone path, including
 subregions such as `America/Argentina/Rio_Gallegos`. Fall back to localized
 GMT if neither location is available. Generate the location labels with the
 time zone data so formatting does not load the DisplayNames tables.
+
+Validate `gmtFormat` and `regionFormat` at generation time. Each requires
+exactly one `{0}`. Both halves of `hourFormat` must contain `H` or `HH`
+followed by `mm`, with an optional separator.
 
 Short GMT offsets use one-digit hours, long offsets two digits. Minute and second fields use two digits. For a whole-hour short form remove the entire minute separator. Preserve locale signs and literal bytes when substituting digits. For historical second offsets repeat the hour/minute separator to introduce the seconds.

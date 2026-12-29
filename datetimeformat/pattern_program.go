@@ -194,24 +194,24 @@ func (f *DateTimeFormat) appendPatternToken(dst []byte, token patternToken, t lo
 		return append(dst, weekdayName(f.gregorian, t.Weekday, width, field == 'c')...), true
 	case 'M', 'L':
 		if width <= 2 {
-			return f.appendNumericField(dst, int(t.Month), width), true
+			return appendNumericField(dst, int64(t.Month), width, f.digits), true
 		}
 		return append(dst, monthName(f.gregorian, t.Month, width, f.digits, field == 'L')...), true
 	case 'd':
-		return f.appendNumericField(dst, t.Day, width), true
+		return appendNumericField(dst, int64(t.Day), width, f.digits), true
 	case 'y':
-		return f.appendNumericField(dst, t.displayYear(), width), true
+		return appendNumericField(dst, t.displayYear(), width, f.digits), true
 	case 'G':
 		return append(dst, eraName(f.gregorian, t.Era, width)...), true
 	case 'h', 'H', 'K', 'k':
 		if f.uses24Hour && (field == 'h' || field == 'K') && width < 2 {
 			width = 2
 		}
-		return f.appendNumericField(dst, hourPatternValue(field, t, f.uses24Hour), width), true
+		return appendNumericField(dst, int64(hourPatternValue(field, t, f.uses24Hour)), width, f.digits), true
 	case 'm':
-		return f.appendNumericField(dst, t.Minute, width), true
+		return appendNumericField(dst, int64(t.Minute), width, f.digits), true
 	case 's':
-		return f.appendNumericField(dst, t.Second, width), true
+		return appendNumericField(dst, int64(t.Second), width, f.digits), true
 	case 'S':
 		return f.appendFractionalSecond(dst, t.Nanosecond, width), true
 	case 'a':
@@ -232,13 +232,6 @@ func (f *DateTimeFormat) appendPatternToken(dst []byte, token patternToken, t lo
 		dst = utf8.AppendRune(dst, field)
 	}
 	return dst, true
-}
-
-func (f *DateTimeFormat) appendNumericField(dst []byte, value, width int) []byte {
-	if width == 2 {
-		return f.digits.AppendTwoDigit(dst, value%100)
-	}
-	return f.digits.AppendInt(dst, value)
 }
 
 func (f *DateTimeFormat) appendFractionalSecond(dst []byte, nanosecond, width int) []byte {
@@ -286,7 +279,7 @@ func datePatternPart(field rune, width int, t localTime, gregorian *cldrdate.Gre
 	case 'M', 'L':
 		return Part{Type: PartMonth, Value: monthName(gregorian, t.Month, width, digits, field == 'L')}
 	case 'd':
-		return Part{Type: PartDay, Value: localizedNumericField(t.Day, width, digits)}
+		return Part{Type: PartDay, Value: localizedNumericField(int64(t.Day), width, digits)}
 	case 'y':
 		return Part{Type: PartYear, Value: localizedNumericField(t.displayYear(), width, digits)}
 	case 'G':
@@ -302,11 +295,11 @@ func (f *DateTimeFormat) timePatternPart(field rune, width int, t localTime) (Pa
 		if f.uses24Hour && (field == 'h' || field == 'K') && width < 2 {
 			width = 2
 		}
-		return Part{Type: PartHour, Value: localizedNumericField(hourPatternValue(field, t, f.uses24Hour), width, digits)}, true
+		return Part{Type: PartHour, Value: localizedNumericField(int64(hourPatternValue(field, t, f.uses24Hour)), width, digits)}, true
 	case 'm':
-		return Part{Type: PartMinute, Value: localizedNumericField(t.Minute, width, digits)}, true
+		return Part{Type: PartMinute, Value: localizedNumericField(int64(t.Minute), width, digits)}, true
 	case 's':
-		return Part{Type: PartSecond, Value: localizedNumericField(t.Second, width, digits)}, true
+		return Part{Type: PartSecond, Value: localizedNumericField(int64(t.Second), width, digits)}, true
 	case 'S':
 		var buf [16]byte
 		return Part{Type: PartFractionalSecond, Value: string(f.appendFractionalSecond(buf[:0], t.Nanosecond, width))}, true

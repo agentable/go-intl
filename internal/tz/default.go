@@ -61,20 +61,18 @@ func canonicalLocation(name string) (string, *time.Location, error) {
 	return canonical, loc, nil
 }
 
-var cachedLocaltimeLink = sync.OnceValue(readLocaltimeLinkName)
-
-func localtimeLinkName() string {
-	return cachedLocaltimeLink()
-}
-
-func readLocaltimeLinkName() string {
+var localtimeLinkName = sync.OnceValue(func() string {
 	link, err := os.Readlink("/etc/localtime")
 	if err != nil {
 		return ""
 	}
+	return zoneFromLocaltimeLink(link)
+})
+
+func zoneFromLocaltimeLink(link string) string {
 	const marker = "zoneinfo/"
 	idx := strings.LastIndex(link, marker)
-	if idx < 0 {
+	if idx < 0 || (idx > 0 && link[idx-1] != '/') {
 		return ""
 	}
 	return strings.TrimPrefix(link[idx+len(marker):], "/")

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/agentable/go-intl/internal/unitid"
 )
 
 func TestRunRejectsUnbackedProfileBeforeWriting(t *testing.T) {
@@ -67,15 +69,112 @@ func TestRunRequiresUnitDataForNumberLocales(t *testing.T) {
 	}
 }
 
+func fullProfileRunFixture(t *testing.T, profile, locale string) Config {
+	t.Helper()
+	cfg := profileRunFixture(t, profile, locale)
+	cfg.LocaleIDOut = filepath.Join(cfg.OutDir, "unicode_alias_data.go")
+	cfg.LocaleMatcherOut = filepath.Join(cfg.OutDir, "profile_data.go")
+	cfg.TimeZoneOut = filepath.Join(cfg.OutDir, "registry_data.go")
+
+	var patterns strings.Builder
+	for _, key := range unitid.SanctionedUnitIdentifiers() {
+		patterns.WriteString(`"` + key + `":{"unitPattern-count-other":"{0} unit"},`)
+	}
+	width := `{` + patterns.String() + `"per":{"compoundUnitPattern":"{0}/{1}"}}`
+	dir := filepath.Join(cfg.CLDRDir, "cldr-units-full", "main")
+	locales, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range locales {
+		tag := entry.Name()
+		doc := `{"main":{"` + tag + `":{"units":{"long":` + width + `,"short":` + width + `,"narrow":` + width + `}}}}`
+		mustWriteGenCLDRFile(t, filepath.Join(dir, tag, "units.json"), doc)
+	}
+	return cfg
+}
+
+func TestRunRequiresCompleteUnitWidthsForFullOutput(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key, unit string
+		count     int
+	}{
+		{"length-meter", "meter", 1},
+		{"duration-second", "second", -1},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			t.Parallel()
+			cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")
+			path := filepath.Join(cfg.CLDRDir, "cldr-units-full", "main", "en-US", "units.json")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := `"` + tc.key + `":{"unitPattern-count-other":"{0} unit"},`
+			mustWriteGenCLDRFile(t, path, strings.Replace(string(data), row, "", tc.count))
+			err = Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if err == nil || !containsAll(err.Error(), "en-US", "long", tc.unit) {
+				t.Fatalf("Run() = %v, want missing en-US long %s", err, tc.unit)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("unexpected output directory, stat error = %v", err)
+			}
+		})
+	}
+}
+
+func TestRunRequiresCurrencyDataForNumberLocales(t *testing.T) {
+	t.Parallel()
+	cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")
+	// The en currency table is available, but NumberFormat uses the en-US handle.
+	path := filepath.Join(cfg.CLDRDir, "cldr-numbers-full", "main", "en-US", "currencies.json")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+	if err == nil || !containsAll(err.Error(), "en-US", "currency") {
+		t.Fatalf("Run() = %v, want missing en-US currency data", err)
+	}
+	if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+		t.Fatalf("unexpected output directory, stat error = %v", err)
+	}
+}
+
+func TestRunRejectsMissingPatternParents(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ parent, filename string }{
+		{"en-001", "listPatterns.json"},
+		{"und", "dateFields.json"},
+	} {
+		t.Run(tc.filename, func(t *testing.T) {
+			t.Parallel()
+			cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")
+			// Both files normally inherit en. Supply the other one directly.
+			if tc.filename == "dateFields.json" {
+				mustWriteGenCLDRFile(t, filepath.Join(cfg.CLDRDir, "cldr-misc-full", "main", "en-US", "listPatterns.json"), listPatternsJSON("en-US"))
+			} else {
+				mustWriteGenCLDRFile(t, filepath.Join(cfg.CLDRDir, "cldr-dates-full", "main", "en-US", "dateFields.json"), relativeTimeJSON("en-US"))
+			}
+			mustWriteGenCLDRFile(t, filepath.Join(cfg.CLDRDir, "cldr-core", "supplemental", "parentLocales.json"),
+				`{"supplemental":{"parentLocales":{"parentLocale":{"en-US":"`+tc.parent+`"}}}}`)
+			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if err == nil || !containsAll(err.Error(), cfg.CLDRDir, "en-US", tc.filename, tc.parent) {
+				t.Fatalf("Run() = %v, want missing en-US %s with parent %s", err, tc.filename, tc.parent)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("unexpected output directory, stat error = %v", err)
+			}
+		})
+	}
+}
+
 func TestRunRequiresDefaultLocaleForFullOutput(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ tag, data string }{{"zh", "zh"}, {"en-US", "en"}} {
 		t.Run(tc.tag, func(t *testing.T) {
 			t.Parallel()
-			cfg := profileRunFixture(t, `{"locales":["`+tc.tag+`"]}`, tc.data)
-			cfg.LocaleIDOut = filepath.Join(cfg.OutDir, "unicode_alias_data.go")
-			cfg.LocaleMatcherOut = filepath.Join(cfg.OutDir, "profile_data.go")
-			cfg.TimeZoneOut = filepath.Join(cfg.OutDir, "registry_data.go")
+			cfg := fullProfileRunFixture(t, `{"locales":["`+tc.tag+`"]}`, tc.data)
 			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
 			if tc.data == "en" {
 				// en-US loads en as a parent even if the profile omits en.

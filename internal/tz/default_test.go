@@ -6,6 +6,26 @@ import (
 	"time"
 )
 
+func TestLocaltimeLink(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ link, want string }{
+		{"/usr/share/zoneinfo/Asia/Tokyo", "Asia/Tokyo"},
+		{"../usr/share/zoneinfo/US/Eastern", "US/Eastern"},
+		{"/var/db/timezone/zoneinfo/Asia/Shanghai", "Asia/Shanghai"},
+		{"zoneinfo/UTC", "UTC"},
+		{"/srv/old-zoneinfo/Asia/Tokyo", ""},
+		{"/srv/old-zoneinfo/+0530", ""},
+		{"/srv/old-zoneinfo/bad", ""},
+		{"/usr/share/zoneinfo/", ""},
+		{"", ""},
+	} {
+		if got := zoneFromLocaltimeLink(tc.link); got != tc.want {
+			t.Errorf("zoneFromLocaltimeLink(%q) = %q, want %q", tc.link, got, tc.want)
+		}
+	}
+}
+
 func TestDefaultLocationUsesIANAName(t *testing.T) {
 	t.Parallel()
 

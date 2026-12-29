@@ -36,7 +36,7 @@ func TestLoadListPatternsMapsAndInherits(t *testing.T) {
 	rows["listPattern-type-standard-ignored"] = ListPattern{Pair: "ignored"}
 	mustWriteFile(t, filepath.Join(root, "cldr-misc-full", "main", "en", "listPatterns.json"), completeListPatternsDocument(t, rows))
 
-	got, err := loadListPatterns(root, []string{undefinedLocale, "en-US", "en", "missing"})
+	got, err := loadListPatterns(root, []string{undefinedLocale, "en-US", "en", "missing"}, nil)
 	if err != nil {
 		t.Fatalf("loadListPatterns() error = %v", err)
 	}
@@ -171,7 +171,7 @@ func TestLoadListPatternsRejectsInvalidShape(t *testing.T) {
 			root := t.TempDir()
 			mustWriteFile(t, filepath.Join(root, "cldr-misc-full", "main", "en", "listPatterns.json"), tc.raw)
 
-			if _, err := loadListPatterns(root, []string{"en"}); err == nil {
+			if _, err := loadListPatterns(root, []string{"en"}, nil); err == nil {
 				t.Fatal("loadListPatterns() succeeded, want error")
 			}
 		})
@@ -319,7 +319,7 @@ func TestLoadListPatternsClosedPlaceholderGrammar(t *testing.T) {
 			row.Pair = text
 			rows["listPattern-type-standard"] = row
 			mustWriteFile(t, filepath.Join(root, "cldr-misc-full", "main", "en", "listPatterns.json"), completeListPatternsDocument(t, rows))
-			_, err := loadListPatterns(root, []string{"en"})
+			_, err := loadListPatterns(root, []string{"en"}, nil)
 			if err == nil {
 				t.Fatalf("loadListPatterns accepted %q", text)
 			}

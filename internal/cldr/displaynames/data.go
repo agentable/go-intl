@@ -17,19 +17,19 @@ import (
 var _payload string
 
 var (
-	_dnKeyBlob                = flateblob.Blob{Data: &_payload, Start: 4, End: 3932, RawLen: 5755}
-	_dnLanguageIndexBlob      = codec.Span{Data: &_payload, Start: 3932, End: 4704}
-	_dnLanguageBlob           = flateblob.Chunked{Data: &_payload, Start: 4704, End: 281282}
-	_dnTerritoryIndexBlob     = codec.Span{Data: &_payload, Start: 281282, End: 282061}
-	_dnTerritoryBlob          = flateblob.Chunked{Data: &_payload, Start: 282061, End: 451049}
-	_dnScriptIndexBlob        = codec.Span{Data: &_payload, Start: 451049, End: 451827}
-	_dnScriptBlob             = flateblob.Chunked{Data: &_payload, Start: 451827, End: 530385}
-	_dnVariantIndexBlob       = codec.Span{Data: &_payload, Start: 530385, End: 531092}
-	_dnVariantBlob            = flateblob.Chunked{Data: &_payload, Start: 531092, End: 557898}
-	_dnCalendarIndexBlob      = codec.Span{Data: &_payload, Start: 557898, End: 558674}
-	_dnCalendarBlob           = flateblob.Chunked{Data: &_payload, Start: 558674, End: 573361}
-	_dnDateTimeFieldIndexBlob = codec.Span{Data: &_payload, Start: 573361, End: 574140}
-	_dnDateTimeFieldBlob      = flateblob.Chunked{Data: &_payload, Start: 574140, End: 585814}
-	_dnParentBlob             = codec.Span{Data: &_payload, Start: 585814, End: 586247}
-	_dnSupportedBlob          = codec.Span{Data: &_payload, Start: 586247, End: 586559}
+	_dnKeyBlob                = flateblob.Blob{Data: &_payload, Start: 4, End: 3865, RawLen: 5621}
+	_dnLanguageIndexBlob      = codec.Span{Data: &_payload, Start: 3865, End: 4637}
+	_dnLanguageBlob           = flateblob.Chunked{Data: &_payload, Start: 4637, End: 279624}
+	_dnTerritoryIndexBlob     = codec.Span{Data: &_payload, Start: 279624, End: 280403}
+	_dnTerritoryBlob          = flateblob.Chunked{Data: &_payload, Start: 280403, End: 449391}
+	_dnScriptIndexBlob        = codec.Span{Data: &_payload, Start: 449391, End: 450169}
+	_dnScriptBlob             = flateblob.Chunked{Data: &_payload, Start: 450169, End: 528727}
+	_dnVariantIndexBlob       = codec.Span{Data: &_payload, Start: 528727, End: 529434}
+	_dnVariantBlob            = flateblob.Chunked{Data: &_payload, Start: 529434, End: 556240}
+	_dnCalendarIndexBlob      = codec.Span{Data: &_payload, Start: 556240, End: 557016}
+	_dnCalendarBlob           = flateblob.Chunked{Data: &_payload, Start: 557016, End: 571735}
+	_dnDateTimeFieldIndexBlob = codec.Span{Data: &_payload, Start: 571735, End: 572499}
+	_dnDateTimeFieldBlob      = flateblob.Chunked{Data: &_payload, Start: 572499, End: 581473}
+	_dnParentBlob             = codec.Span{Data: &_payload, Start: 581473, End: 581906}
+	_dnSupportedBlob          = codec.Span{Data: &_payload, Start: 581906, End: 582218}
 )

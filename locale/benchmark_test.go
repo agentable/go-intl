@@ -1,6 +1,9 @@
 package locale
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func BenchmarkLocale_Parse(b *testing.B) {
 	b.ReportAllocs()
@@ -21,6 +24,31 @@ func BenchmarkLocale_ParseSimple(b *testing.B) {
 			b.Fatal(err)
 		}
 		_ = loc
+	}
+}
+
+func BenchmarkLocale_ParseRepeatedKeys(b *testing.B) {
+	all := allUnicodeKeysTag()
+	for _, key := range []string{"0a", "zz"} {
+		b.Run(key, func(b *testing.B) {
+			tag := all + strings.Repeat("-"+key, 8192)
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := Parse(tag); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkLocale_NewManyKeys(b *testing.B) {
+	tag := allUnicodeKeysTag()
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := New(tag, Options{Calendar: "gregory"}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 

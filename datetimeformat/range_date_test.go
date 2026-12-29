@@ -9,27 +9,40 @@ import (
 	intl "github.com/agentable/go-intl"
 )
 
-func TestDateRangeMonthAndHourIncludeBothDays(t *testing.T) {
+// Node v26.15.0 (ICU 78.3) repeats "M 2026, 3 AM" for March 8 to May 11.
+// Recheck when refreshing interval data. Keep both days even with a year.
+func TestDateRangeMonthAndClockIncludeBothDays(t *testing.T) {
 	t.Parallel()
 
 	march := time.Date(2026, time.March, 8, 3, 5, 0, 0, time.UTC)
 	may := march.AddDate(0, 2, 3)
+	narrow := Options{Month: NarrowMonthStyle, Hour: NumericFieldStyle}
+	withYear := narrow
+	withYear.Year = NumericFieldStyle
 	for _, tc := range []struct {
-		month      MonthStyle
+		opts       Options
 		start, end time.Time
 		want       string
 	}{
-		{NarrowMonthStyle, march, may, "M 8, 3 AM – M 11, 3 AM"},
-		{NarrowMonthStyle, may, march, "M 11, 3 AM – M 8, 3 AM"},
-		{NarrowMonthStyle, march, march.AddDate(0, 2, 0), "M 8, 3 AM – M 8, 3 AM"},
-		{LongMonthStyle, march, may, "March 8 at 3 AM – May 11 at 3 AM"},
+		{narrow, march, may, "M 8, 3 AM – M 11, 3 AM"},
+		{narrow, may, march, "M 11, 3 AM – M 8, 3 AM"},
+		{narrow, march, march.AddDate(0, 2, 0), "M 8, 3 AM – M 8, 3 AM"},
+		{withYear, march, may, "M 8, 2026, 3 AM – M 11, 2026, 3 AM"},
+		{withYear, may, march, "M 11, 2026, 3 AM – M 8, 2026, 3 AM"},
+		{withYear, march, march.AddDate(0, 0, 3), "M 8, 2026, 3 AM – M 11, 2026, 3 AM"},
+		{Options{Month: NarrowMonthStyle, Minute: NumericFieldStyle}, march, may, "M 8, 5 – M 11, 5"},
+		{Options{Month: NarrowMonthStyle, FractionalSecondDigits: 3}, march, may, "M 8, 000 – M 11, 000"},
+		{Options{Month: LongMonthStyle, Hour: NumericFieldStyle}, march, may, "March 8 at 3 AM – May 11 at 3 AM"},
 	} {
-		f, err := New("en-US", Options{Month: tc.month, Hour: NumericFieldStyle, TimeZone: "UTC"})
+		opts := tc.opts
+		opts.TimeZone = "UTC"
+		f, err := New("en-US", opts)
 		if err != nil {
 			t.Fatal(err)
 		}
 		parts := f.FormatRangeToParts(tc.start, tc.end)
-		if got := f.FormatRange(tc.start, tc.end); got != tc.want || joinRangePartValues(parts) != tc.want {
+		if got := f.FormatRange(tc.start, tc.end); got != tc.want || joinRangePartValues(parts) != tc.want ||
+			string(f.AppendFormatRange([]byte("at "), tc.start, tc.end)) != "at "+tc.want {
 			t.Errorf("range = %q, parts %v, want %q", got, parts, tc.want)
 		}
 		days := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartDay })
@@ -39,6 +52,34 @@ func TestDateRangeMonthAndHourIncludeBothDays(t *testing.T) {
 		}
 		if !slices.Equal(days, want) {
 			t.Errorf("days = %v, want %v", days, want)
+		}
+	}
+}
+
+func TestDateRangeMonthPrecisionWithoutDay(t *testing.T) {
+	t.Parallel()
+
+	march := time.Date(2026, time.March, 8, 3, 5, 0, 0, time.UTC)
+	may := march.AddDate(0, 2, 3)
+	for _, tc := range []struct {
+		opts Options
+		end  time.Time
+	}{
+		{Options{Month: NarrowMonthStyle}, may},
+		{Options{Month: NarrowMonthStyle, TimeZoneName: ShortOffsetTimeZoneName}, may},
+		{Options{Month: LongMonthStyle, Hour: NumericFieldStyle}, may},
+		{Options{Month: NarrowMonthStyle, Hour: NumericFieldStyle}, may.AddDate(1, 0, 0)},
+	} {
+		opts := tc.opts
+		opts.TimeZone, opts.Year = "UTC", NumericFieldStyle
+		f, err := New("en-US", opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := f.FormatRangeToParts(march, tc.end)
+		assertRangePartsHaveEndpoints(t, parts)
+		if slices.ContainsFunc(parts, func(p RangePart) bool { return p.Type == PartDay }) {
+			t.Errorf("unexpected day in %v", parts)
 		}
 	}
 }
@@ -104,6 +145,47 @@ func TestDateRangePreservesDistinctFields(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDateRangePreservesEra(t *testing.T) {
+	t.Parallel()
+
+	for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+		opts := Options{TimeZone: "UTC", FormatMatcher: matcher, Year: NumericFieldStyle, Era: ShortFieldStyle}
+		for _, tc := range []struct {
+			locale     string
+			start, end int
+			want       string
+		}{
+			{"en-u-ca-iso8601", -1, 0, "BC 2 – BC 1"},
+			{"en-u-ca-iso8601", 0, -1, "BC 1 – BC 2"},
+			{"en-u-ca-iso8601", 1, 2, "AD 1 – AD 2"},
+			{"en-u-ca-iso8601", 2, 1, "AD 2 – AD 1"},
+			{"en-u-ca-iso8601", 0, 1, "BC 1 – AD 1"},
+			{"en-u-ca-iso8601", 1, 0, "AD 1 – BC 1"},
+			{"en", -1, 0, "2 – 1 BC"},
+		} {
+			f, err := New(tc.locale, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Date(tc.start, 1, 1, 0, 0, 0, 0, time.UTC)
+			end := time.Date(tc.end, 1, 1, 0, 0, 0, 0, time.UTC)
+			parts := f.FormatRangeToParts(start, end)
+			if got := f.FormatRange(start, end); got != tc.want || joinRangePartValues(parts) != tc.want ||
+				string(f.AppendFormatRange([]byte("in "), start, end)) != "in "+tc.want {
+				t.Errorf("%s %s range = %q, parts %v, want %q", tc.locale, matcher, got, parts, tc.want)
+			}
+			eras := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartEra })
+			if tc.locale == "en" {
+				if len(eras) != 1 || eras[0].Source != intl.Shared {
+					t.Errorf("want a shared era, got %v", eras)
+				}
+			} else if len(eras) != 2 || eras[0].Source != intl.StartRange || eras[1].Source != intl.EndRange {
+				t.Errorf("want an era per endpoint, got %v", eras)
+			}
+		}
 	}
 }
 

@@ -70,10 +70,20 @@ func NewForLocales(locales locale.List, opts Options) (*DateTimeFormat, error) {
 	if err := cfg.validateFormatOptions(validationLocaleName); err != nil {
 		return nil, err
 	}
+	// DateTimeStyleFormat ignores the component matcher, including when
+	// adapting the hour cycle or selecting interval patterns.
+	if cfg.dateStyle != "" || cfg.timeStyle != "" {
+		cfg.formatMatcher = BestFitFormatMatcher
+	}
 	cfg = withDefaultDateFields(cfg)
 	hourCycle, hour12 := resolveHourCycle(cfg, resolution.hourCycle, resolution.locale.String())
 	cldrLoc := resolution.cldrLoc
-	patterns := patternDataFor(cldrLoc)
+	gregorian := cldrdate.GregorianView(cldrLoc)
+	formats := &gregorian.Patterns
+	if calendar == "iso8601" {
+		formats = cldrdate.ISO8601Patterns(cldrLoc)
+	}
+	patterns := patternDataFor(formats)
 	numberingSystem := resolution.numberingSystem
 
 	resolved := ResolvedOptions{
@@ -128,7 +138,7 @@ func NewForLocales(locales locale.List, opts Options) (*DateTimeFormat, error) {
 		hour12Resolved:    hour12Resolved,
 		cldrLoc:           cldrLoc,
 		dayPeriodLoc:      dayPeriodLoc,
-		gregorian:         patterns.gregorian,
+		gregorian:         gregorian,
 		patterns:          patterns,
 		formatMatcher:     cfg.formatMatcher,
 		fractionalDecimal: fractionalDecimal,

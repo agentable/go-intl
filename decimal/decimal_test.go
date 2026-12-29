@@ -123,6 +123,7 @@ func TestParseAndUnmarshalText(t *testing.T) {
 	for _, text := range []string{
 		" 1e400 ", "-1.0e400", "1e1000000000", large + ".0", digits + ".0",
 		digits + "!", "1e400!", "1e" + exponent + "!", "1e", "+",
+		"2." + digits + "e308!", "-2." + digits + "e-324!",
 	} {
 		u := decimal.Int(42)
 		err := u.UnmarshalText([]byte(text))
@@ -143,6 +144,29 @@ func TestParseAndUnmarshalText(t *testing.T) {
 	}
 }
 
+func TestParseRadixMagnitude(t *testing.T) {
+	t.Parallel()
+
+	// Cross the uint64 and Infinity boundaries in each radix. In octal,
+	// 2^1023 and 2^1024 both have 342 digits but only the first is finite.
+	for _, bit := range []uint{62, 63, 64, 1023, 1024, 1026} {
+		n := new(big.Int).Lsh(big.NewInt(1), bit)
+		want := "Infinity"
+		if bit < 1024 {
+			want = decimal.BigInt(n).String()
+		}
+		for base, prefix := range map[int]string{2: "0b", 8: "0o", 16: "0x"} {
+			text := prefix + "00" + n.Text(base)
+			if got, err := decimal.Parse(text); err != nil || got.String() != want {
+				t.Errorf("Parse(2^%d in base %d) = %q, %v, want %q", bit, base, got, err, want)
+			}
+			if _, err := decimal.Parse(text + "!"); !errors.Is(err, intl.ErrInvalidValue) {
+				t.Errorf("Parse(2^%d in base %d with invalid suffix) error = %v", bit, base, err)
+			}
+		}
+	}
+}
+
 func ExampleValue_UnmarshalText() {
 	count := new(big.Int).Exp(big.NewInt(10), big.NewInt(400), nil)
 	text, err := decimal.BigInt(count).MarshalText()
@@ -160,6 +184,7 @@ func ExampleValue_UnmarshalText() {
 func BenchmarkParseLong(b *testing.B) {
 	const size = 64 << 10
 	digits := strings.Repeat("1", size)
+	coefficient := "2." + digits[1:]
 	for _, tc := range []struct{ name, input string }{
 		{"LeadingZeros", strings.Repeat("0", size-1) + "1"},
 		{"Exponent", "1e" + strings.Repeat("9", size-2)},
@@ -167,6 +192,10 @@ func BenchmarkParseLong(b *testing.B) {
 		{"SignificantDigits", "1." + strings.Repeat("1", size-2)},
 		{"OverflowDigits", digits},
 		{"UnderflowDigits", "-" + digits + "e-66000"},
+		{"OverflowAtBoundary", coefficient + "e308"},
+		{"OverflowBeyondBoundary", coefficient + "e309"},
+		{"UnderflowAtBoundary", "-" + coefficient + "e-324"},
+		{"UnderflowBeyondBoundary", "-" + coefficient + "e-325"},
 		{"CancelledExponent", digits + "e-65535"},
 	} {
 		b.Run(tc.name, func(b *testing.B) {

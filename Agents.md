@@ -20,13 +20,19 @@ formatting without rewriting Go files.
 | `task test` | Run offline race tests for the root module |
 | `task lint` | Check manifests and run the pinned linter on both modules |
 | `task modules:verify` | Check tidy diffs, vet, and test both modules. Run root checks with `GOWORK=off` and root tests with `-race` |
-| `task build:size` | Compare binary sizes for constructors, unit enumeration and NumberFormat rendering |
+| `task build:size` | Compare binary sizes for constructors, unit and time zone enumeration, and NumberFormat rendering |
 | `task conformance:verify` | Check fixture coverage, recorded differences, and Node v26 fixtures in Go |
 | `task conformance:witness` | Check files for the active Node major version without replaying Intl calls |
+| `task conformance:replay` | Run the original Node cases in UTC, including recorded differences |
 | `task data:contract` | Test the bundled data without regenerating it |
 | `task data:verify` | Regenerate data in a temporary directory and compare it byte for byte with committed files |
 | `task verify` | Format code, then run lint, module checks, conformance, data contracts, and vulnerability checks |
 | `task deps:update` | Tidy both modules and sync `go.work` |
+
+When updating Node fixtures, use `task conformance:replay` with Node 26.
+It reports the runtime versions and the source of any mismatch. Check the
+recorded Node and ICU versions before changing an expectation. The command
+does not rewrite files or change which cases Go runs.
 
 Use `task data` to replace the generated tables. Both `task data` and
 `task data:verify` fetch pinned CLDR packages through npm and verify the IANA

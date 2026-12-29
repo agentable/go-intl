@@ -30,8 +30,6 @@ type rangePatternRecord struct {
 	timeFields    [timeRangeFieldCount]intervalProgram
 	periodKind    rangePeriodKind
 	dateEnd       dateRangeField
-	timeStart     timeRangeField
-	hasTime       bool
 	fallback      rangeFallbackProgram
 }
 
@@ -61,41 +59,41 @@ const (
 )
 
 func newRangePatternRecord(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher) rangePatternRecord {
-	gregorian := patterns.gregorian
+	formats := patterns.formats
 	if selected.dateStyle != "" && selected.dateFormat.Pattern == "" {
 		selected.dateFormat = styleDateIntervalFormat(patterns, selected.dateStyle, formatMatcher)
 	}
-	record := rangePatternRecord{fallback: compileRangeFallbackProgram(gregorian.IntervalFallback)}
-	record.addDatePatterns(selected.dateFormat, gregorian.IntervalFormats)
+	record := rangePatternRecord{fallback: compileRangeFallbackProgram(formats.IntervalFallback)}
+	record.addDatePatterns(selected.dateFormat, formats.IntervalFormats)
 	// Clock fields need a local date for cross-day ranges. A zone label alone
 	// leaves the precision of the displayed date unchanged.
 	if selected.fields&(localFieldClock|localFieldNano) != 0 {
 		record.dateEnd = dateRangeDay
 	}
-	record.addTimePatterns(selected.timeFormat, gregorian.IntervalFormats)
+	record.addTimePatterns(selected.timeFormat, formats.IntervalFormats)
 	record.addDateFallbackPatterns(selected, patterns, formatMatcher)
 	return record
 }
 
 func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, patterns *patternData, formatMatcher FormatMatcher) {
-	gregorian := patterns.gregorian
+	formats := patterns.formats
 	if selected.kind == patternTime {
 		dateOptions := skeletonOptions{
 			Year:  NumericFieldStyle,
 			Month: NumericMonthStyle,
 			Day:   NumericFieldStyle,
 		}
-		dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems)
+		dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, formats.AppendItems)
 		if !ok {
 			return
 		}
-		dateTimePattern := dateTimeStylePattern(gregorian, ShortStyle)
+		dateTimePattern := dateTimeStylePattern(formats, ShortStyle)
 		fallback := compilePatternProgram(combineRangeEndpointPattern(dateTimePattern, dateFormat.Pattern, selected.time))
 		for field := dateRangeYear; field < dateRangeFieldCount; field++ {
 			r.dateFallbacks[field] = fallback
 		}
 		dateOptions.Era = ShortFieldStyle
-		if eraFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems); ok {
+		if eraFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, formats.AppendItems); ok {
 			r.dateFallbacks[dateRangeEra] = compilePatternProgram(combineRangeEndpointPattern(dateTimePattern, eraFormat.Pattern, selected.time))
 		}
 		return
@@ -120,18 +118,19 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 			return
 		}
 	}
+	// Narrow month names can coincide even when the year is displayed.
+	keepDayAcrossMonths := dateOptions.Year == "" && selected.timeFormat.Hour != "" ||
+		dateOptions.Month == NarrowMonthStyle && selected.fields&(localFieldClock|localFieldNano) != 0
 	for field := startField; ; field-- {
 		if addMissingDateRangeField(&dateOptions, field) {
-			if dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, gregorian.AppendItems); ok {
+			if dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, formats.AppendItems); ok {
 				endpoint := dateFormat.Pattern
 				if selected.kind == patternDateTime {
 					endpoint = combineRangeEndpointPattern(selected.dateTime, endpoint, selected.time)
 				}
 				r.dateFallbacks[field] = compilePatternProgram(endpoint)
 			}
-		} else if field == dateRangeMonth && dateOptions.Year == "" && selected.timeFormat.Hour != "" {
-			// A month and clock still need day context across months,
-			// especially when narrow month names coincide.
+		} else if field == dateRangeMonth && keepDayAcrossMonths {
 			r.dateFallbacks[dateRangeMonth] = r.dateFallbacks[dateRangeDay]
 		}
 		if field == dateRangeEra {
@@ -219,13 +218,6 @@ func (r *rangePatternRecord) addTimePatterns(format skeletonFormat, intervals ma
 	r.timeFields[timeRangeMinute] = adjustedRangePattern(patterns["m"], format)
 	r.timeFields[timeRangeSecond] = adjustedRangePattern(patterns["s"], format)
 	r.timeFields[timeRangeFractionalSecond] = adjustedRangePattern(patterns["S"], format)
-	for field, program := range r.timeFields {
-		if program != nil {
-			r.timeStart = timeRangeField(field)
-			r.hasTime = true
-			break
-		}
-	}
 }
 
 func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram {
@@ -233,6 +225,10 @@ func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram
 		return nil
 	}
 	parsed := parseSkeleton(pattern, pattern, "")
+	// Some intervals drop the selected era or flexible day period entirely.
+	if format.Era != "" && parsed.Era == "" || format.DayPeriod != "" && parsed.DayPeriod == "" {
+		return nil
+	}
 	adjusted := adjustFieldTypes(parsed, formatOptions(format))
 	adjusted = adjustHourCycle(adjusted, format.HourCycle)
 	return compileIntervalPattern(adjusted.Pattern)
@@ -285,25 +281,11 @@ func (r rangePatternRecord) timeRelation(format *DateTimeFormat, start, end loca
 			return rangeRelation{fallbackProgram: r.dateFallbacks[field]}
 		}
 	}
-	if !r.hasTime {
-		for field := range timeRangeFieldCount {
-			if !timeRangeFieldEqual(field, r.periodKind, format, start, end) {
-				return rangeRelation{}
-			}
-		}
-		return rangeRelation{equal: true}
-	}
-	var selected intervalProgram
-	for field := r.timeStart; field < timeRangeFieldCount; field++ {
-		program := r.timeFields[field]
-		if selected != nil && program == nil {
-			break
-		}
-		if program != nil {
-			selected = program
-		}
+	// The selected clock determines precision. A missing interval pattern
+	// for the first difference means we must render both complete endpoints.
+	for field := range timeRangeFieldCount {
 		if !timeRangeFieldEqual(field, r.periodKind, format, start, end) {
-			return rangeRelation{program: selected}
+			return rangeRelation{program: r.timeFields[field]}
 		}
 	}
 	return rangeRelation{equal: true}

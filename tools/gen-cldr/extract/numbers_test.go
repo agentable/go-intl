@@ -16,11 +16,11 @@ func TestExtractCurrenciesProfilesLocaleNamesAndKeepsFractions(t *testing.T) {
 	}
 	currencies := map[string]cldr.Currencies{
 		"en": {
-			"USD": {Canonical: "US Dollar", Symbol: "$"},
-			"XXX": {Canonical: "Test Currency", Symbol: "X"},
+			"USD": {HasCanonical: true, Canonical: "US Dollar", Symbol: "$"},
+			"XXX": {HasCanonical: true, Canonical: "Test Currency", Symbol: "X"},
 		},
 		"fr": {
-			"EUR": {Canonical: "euro", Symbol: "EUR"},
+			"EUR": {HasCanonical: true, Canonical: "euro", Symbol: "EUR"},
 		},
 	}
 

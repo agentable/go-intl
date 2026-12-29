@@ -82,22 +82,21 @@ func (l Locale) DecimalPattern(numberingSystem string) string {
 	return numberPattern(data.decimal, resolvedNumberingSystem, data.defaultNumberingSystem)
 }
 
-// PercentPattern returns the percent pattern for the given numbering system,
-// defaulting to the locale's default numbering system when numberingSystem is
-// empty or has no generated pattern row.
+// PercentPattern uses the locale default for an empty system. Missing rows
+// follow the validated root alias to this locale's latn pattern.
 func (l Locale) PercentPattern(numberingSystem string) string {
 	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
-	return numberPattern(data.percent, resolvedNumberingSystem, data.defaultNumberingSystem)
+	return numberPattern(data.percent, resolvedNumberingSystem, "latn")
 }
 
 // CurrencyPattern returns the currency pattern for the (numberingSystem, sign)
-// pair, falling back to the locale's default numbering system and then the
-// "standard" sign.
+// pair. Missing rows alias this locale's latn patterns. A missing accounting
+// pattern uses the same system's standard pattern.
 func (l Locale) CurrencyPattern(numberingSystem, sign string) string {
 	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
 	patterns := data.currency[resolvedNumberingSystem]
-	if len(patterns) == 0 && resolvedNumberingSystem != data.defaultNumberingSystem {
-		patterns = data.currency[data.defaultNumberingSystem]
+	if len(patterns) == 0 {
+		patterns = data.currency["latn"]
 	}
 	if pattern := patterns[sign]; pattern != "" {
 		return pattern
@@ -108,14 +107,14 @@ func (l Locale) CurrencyPattern(numberingSystem, sign string) string {
 	return defaultCurrencyPattern
 }
 
-// CurrencySpacing returns the validated insertion text, using the locale's
-// default numbering-system row when the requested row is absent.
+// CurrencySpacing returns the validated insertion text, falling back to
+// this locale's latn spacing.
 func (l Locale) CurrencySpacing(numberingSystem string) CurrencySpacing {
 	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
 	if spacing, ok := data.currencySpacing[resolvedNumberingSystem]; ok {
 		return spacing
 	}
-	return data.currencySpacing[data.defaultNumberingSystem]
+	return data.currencySpacing["latn"]
 }
 
 // CurrencyNamePattern returns the currency-name placement pattern for the

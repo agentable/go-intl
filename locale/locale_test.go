@@ -25,6 +25,33 @@ func TestParseRepeatedUnicodeKeys(t *testing.T) {
 	}
 }
 
+func allUnicodeKeysTag() string {
+	var tag strings.Builder
+	tag.WriteString("en-u")
+	for _, first := range "0123456789abcdefghijklmnopqrstuvwxyz" {
+		for second := 'a'; second <= 'z'; second++ {
+			tag.WriteByte('-')
+			tag.WriteRune(first)
+			tag.WriteRune(second)
+		}
+	}
+	return tag.String()
+}
+
+func TestParseUnicodeKeySpace(t *testing.T) {
+	t.Parallel()
+
+	want := allUnicodeKeysTag()
+	input := want + "-0A-abc-KN-false" + strings.Repeat("-ZZ-def", 2048)
+	got, err := New(input, Options{})
+	if err != nil || got.String() != want || !got.Numeric() {
+		t.Fatalf("expected all bare keys in order, got %q, %v", got, err)
+	}
+	if _, err := Parse(input + "-zz-a1"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("invalid key after duplicate = %v, want intl.ErrInvalidValue", err)
+	}
+}
+
 func TestParseSimpleLocale(t *testing.T) {
 	t.Parallel()
 
@@ -357,7 +384,7 @@ func TestParseInvalidLocale(t *testing.T) {
 		"", "xx-abcdx-", "x-private", "\u212A\u212A", "en-u-ca-\u212Aarab",
 		"i-klingon", "en-GB-oed", "zh-cmn",
 		"en_US", "en-x-foo_bar", "en-a-foo_bar", "en-t-en_US",
-		"en-1901-1901", "en-emodeng-EMODENG", "en-1901-1901-u-ca-gregory",
+		"en-1901-1901", "en-emodeng-EMODENG", "en-1901-1901-u-ca-gregory", "zh-guoyu-guoyu",
 		"en-a-foo-a-bar", "en-a-foo-A-bar", "en-u-ca-gregory-u-nu-latn",
 		"en-t-de-t-fr", "en-t-de-1901-1901", "en-t-en-emodeng-EMODENG-m0-ungegn",
 	} {

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "locale-node-v26-norwegian-sign",
+    "source": "node:v26.15.0:locale:canonicalization",
+    "locale": "sgn-NO",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "sgn-NO",
+    "expected": "nsl"
+  },
+  {
+    "id": "locale-node-v26-central-time-alias",
+    "source": "node:v26.15.0:locale:canonicalization",
+    "locale": "en-u-tz-cst6cdt",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "en-u-tz-cst6cdt",
+    "expected": "en-u-tz-cst6cdt"
+  },
+  {
+    "id": "locale-node-v26-maximize-guoyu",
+    "source": "node:v26.15.0:locale:canonicalization",
+    "locale": "und-CN-guoyu-t-iw-u-kn-x-keep",
+    "feature": "maximize",
+    "options": {},
+    "input": "und-CN-guoyu-t-iw-u-kn-x-keep",
+    "expected": "zh-Hans-CN-guoyu-t-he-u-kn-x-keep"
+  }
+]

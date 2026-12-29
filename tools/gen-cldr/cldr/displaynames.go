@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/agentable/go-intl/internal/ecma402"
+	"github.com/agentable/go-intl/internal/localeid"
 	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -27,7 +29,69 @@ type StyledNames struct {
 	Narrow map[string]string
 }
 
-func loadDisplayNames(root string, locales []string, calendarKeys map[string]bool) (map[string]DisplayNames, error) {
+func (s StyledNames) hasNames() bool {
+	return len(s.Long)+len(s.Short)+len(s.Narrow) > 0
+}
+
+// Keep aliases in the source data, but count a type as covered only if
+// a canonical public code can reach one of its keys.
+func (s StyledNames) hasLookupKey(canonical func(string) (string, bool)) bool {
+	for _, width := range [...]map[string]string{s.Long, s.Short, s.Narrow} {
+		for key := range width {
+			if code, ok := canonical(key); ok && code == key {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func languageNameKey(code string) (string, bool) {
+	tag, err := localeid.ParseLanguageID(code, nil)
+	return tag.String(), err == nil
+}
+
+func calendarNameKey(code string) (string, bool) {
+	return localeid.CalendarDisplayNameKey(code), true
+}
+
+// ValidateDisplayNames checks that every display type has a name in the
+// locale or one of its bundled parents. Individual codes may be missing.
+func ValidateDisplayNames(locale string, names map[string]DisplayNames, currencies map[string]Currencies) error {
+	var language, region, script, calendar, field, currency bool
+	for tag := locale; tag != ""; tag = names[tag].Parent {
+		d := names[tag]
+		language = language || d.Languages.hasLookupKey(languageNameKey)
+		region = region || d.Territories.hasLookupKey(localeid.CanonicalUnicodeRegionSubtag)
+		script = script || d.Scripts.hasLookupKey(localeid.CanonicalUnicodeScriptSubtag)
+		calendar = calendar || d.Calendars.hasLookupKey(calendarNameKey)
+		field = field || d.DateTimeFields.hasNames()
+		for code, entry := range currencies[tag] {
+			if entry.HasCanonical && ecma402.IsWellFormedCurrencyCode(code) && code == ecma402.CanonicalCurrencyCode(code) {
+				currency = true
+				break
+			}
+		}
+	}
+	for _, kind := range []struct {
+		name  string
+		found bool
+	}{
+		{"language", language},
+		{"region", region},
+		{"script", script},
+		{"calendar", calendar},
+		{"dateTimeField", field},
+		{"currency", currency},
+	} {
+		if !kind.found {
+			return fmt.Errorf("missing %s display names", kind.name)
+		}
+	}
+	return nil
+}
+
+func loadDisplayNames(root string, locales []string, calendarKeys map[string]bool, parents localeParents) (map[string]DisplayNames, error) {
 	loaded := make(map[string]DisplayNames)
 	for _, locale := range locales {
 		if locale == undefinedLocale {
@@ -40,10 +104,6 @@ func loadDisplayNames(root string, locales []string, calendarKeys map[string]boo
 		if ok {
 			loaded[locale] = data
 		}
-	}
-	parents, err := readDisplayNameParents(root)
-	if err != nil {
-		return nil, err
 	}
 	out := make(map[string]DisplayNames, len(locales))
 	for _, tag := range locales {
@@ -67,56 +127,6 @@ func loadDisplayNames(root string, locales []string, calendarKeys map[string]boo
 		}
 	}
 	return out, nil
-}
-
-// Only the ordinary CLDR parent map applies to display names. An explicit
-// parent of und ends inheritance even if a shorter tag has data.
-type displayNameParents map[string]string
-
-func (parents displayNameParents) next(tag string) string {
-	parent, ok := parents[tag]
-	if !ok {
-		return parentLocale(tag)
-	}
-	if parent == undefinedLocale {
-		return ""
-	}
-	return parent
-}
-
-func readDisplayNameParents(root string) (displayNameParents, error) {
-	path := filepath.Join(root, "cldr-core", "supplemental", "parentLocales.json")
-	raw, err := readRequiredFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var doc struct {
-		Supplemental struct {
-			ParentLocales struct {
-				ParentLocale displayNameParents `json:"parentLocale"`
-			} `json:"parentLocales"`
-		} `json:"supplemental"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	parents := doc.Supplemental.ParentLocales.ParentLocale
-	if len(parents) == 0 {
-		return nil, fmt.Errorf("%s missing parentLocale map", path)
-	}
-	for child, parent := range parents {
-		if child == "" || parent == "" {
-			return nil, fmt.Errorf("%s invalid parent locale %q for %q", path, parent, child)
-		}
-		seen := make(map[string]bool)
-		for tag := child; tag != ""; tag = parents.next(tag) {
-			if seen[tag] {
-				return nil, fmt.Errorf("%s parent locale cycle at %q", path, tag)
-			}
-			seen[tag] = true
-		}
-	}
-	return parents, nil
 }
 
 func readDisplayNamesLocale(root, locale string, calendarKeys map[string]bool) (DisplayNames, bool, error) {
@@ -148,14 +158,14 @@ func readDisplayNamesLocale(root, locale string, calendarKeys map[string]bool) (
 		return DisplayNames{}, false, nil
 	}
 	data := DisplayNames{
-		Languages:       splitStyleData(languages),
-		Territories:     splitStyleData(territories),
-		Scripts:         splitStyleData(scripts),
+		Languages:       splitStyleData(languages, isDisplayLanguage),
+		Territories:     splitStyleData(territories, localeid.IsUnicodeRegionSubtag),
+		Scripts:         splitStyleData(scripts, localeid.IsUnicodeScriptSubtag),
 		Calendars:       calendars,
 		DateTimeFields:  splitDateTimeFieldStyleData(dateTimeFields),
 		LocalePattern:   pattern,
 		LocaleSeparator: separator,
-		Variants:        splitStyleData(variants),
+		Variants:        splitStyleData(variants, nil),
 	}
 	return data, true, nil
 }
@@ -238,9 +248,9 @@ func readLocaleDisplayNamesFile(root, locale string, calendarKeys map[string]boo
 	}
 	if data.Types != nil {
 		// CLDR also supplies scoped labels such as "core" alongside calendar IDs.
-		calendars = splitStyleDataForKeys(data.Types.Calendar, calendarKeys)
+		calendars = splitStyleData(data.Types.Calendar, func(code string) bool { return calendarKeys[code] })
 	}
-	if len(calendars.Long)+len(calendars.Short)+len(calendars.Narrow) == 0 {
+	if !calendars.hasNames() {
 		return StyledNames{}, "", "", fmt.Errorf("calendar display-name data missing for %s", locale)
 	}
 	for _, field := range [...]struct{ name, value string }{
@@ -265,6 +275,9 @@ func validateDisplayNamesPattern(text string) error {
 	var found [2]bool
 	for _, part := range parts {
 		if part.Type == cldrpattern.Literal && part.Value != "" {
+			if strings.ContainsRune(part.Value, '}') {
+				return fmt.Errorf("unmatched brace in %q", text)
+			}
 			continue
 		}
 		switch part.Type {
@@ -322,18 +335,20 @@ func readDateTimeFieldNames(root, locale string) (map[string]string, error) {
 	return out, nil
 }
 
-func splitStyleData(raw rawDisplayNames) StyledNames {
-	return splitStyleDataForKeys(raw, nil)
+// Keep aliases and dialects, but discard menu labels such as ku-menu-core.
+func isDisplayLanguage(code string) bool {
+	_, ok := languageNameKey(code)
+	return ok
 }
 
-func splitStyleDataForKeys(raw rawDisplayNames, keys map[string]bool) StyledNames {
+func splitStyleData(raw rawDisplayNames, accept func(string) bool) StyledNames {
 	out := newStyledNames()
 	for key, value := range raw {
 		if value == nil {
 			continue
 		}
 		name, style, hasAlt := strings.Cut(key, "-alt-")
-		if keys != nil && !keys[name] {
+		if accept != nil && !accept(name) {
 			continue
 		}
 		if !hasAlt {
@@ -348,30 +363,27 @@ func splitStyleDataForKeys(raw rawDisplayNames, keys map[string]bool) StyledName
 
 func splitDateTimeFieldStyleData(raw map[string]string) StyledNames {
 	out := newStyledNames()
-	for key, value := range raw {
-		base, suffix, hasSuffix := strings.Cut(key, "-")
-		field := dateTimeFieldLookupCode(base)
-		style := displayNameStyleLong
-		if hasSuffix {
-			if !isDisplayNameAltStyle(suffix) {
-				continue
-			}
-			style = suffix
+	for _, code := range ecma402.DateTimeFieldCodes() {
+		key := code
+		switch code {
+		case "weekOfYear":
+			key = "week"
+		case "timeZoneName":
+			key = "zone"
+		case "dayPeriod":
+			key = "dayperiod"
 		}
-		putStyledName(out, style, field, value)
+		if name, ok := raw[key]; ok {
+			out.Long[code] = name
+		}
+		if name, ok := raw[key+"-short"]; ok {
+			out.Short[code] = name
+		}
+		if name, ok := raw[key+"-narrow"]; ok {
+			out.Narrow[code] = name
+		}
 	}
 	return compactStyledNames(out)
-}
-
-func dateTimeFieldLookupCode(code string) string {
-	switch code {
-	case "week":
-		return "weekOfYear"
-	case "zone":
-		return "timeZoneName"
-	default:
-		return code
-	}
 }
 
 const (

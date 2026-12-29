@@ -32,10 +32,7 @@ const (
 // Missing names follow the same CLDR parent chain used to compress the tables.
 func Of(dataLocale, kind, style, languageDisplay, code string, fallbackCode bool) (string, bool) {
 	if kind == "calendar" {
-		code = calendarLookupCode(code)
-	}
-	if kind == "dateTimeField" {
-		code = dateTimeFieldLookupCode(code)
+		code = localeid.CalendarDisplayNameKey(code)
 	}
 	for tag := dataLocale; tag != ""; tag = parentTag(tag) {
 		if value, ok := lookupInLocale(tag, kind, style, languageDisplay, code, fallbackCode); ok {
@@ -43,26 +40,6 @@ func Of(dataLocale, kind, style, languageDisplay, code string, fallbackCode bool
 		}
 	}
 	return "", false
-}
-
-// calendarLookupCode maps ECMA-402 calendar identifiers (Unicode BCP 47 `u-ca`
-// keys) to CLDR's localeDisplayNames.types.calendar keys.
-func calendarLookupCode(code string) string {
-	switch code {
-	case "gregory":
-		return "gregorian"
-	case "ethioaa":
-		return "ethiopic-amete-alem"
-	default:
-		return code
-	}
-}
-
-func dateTimeFieldLookupCode(code string) string {
-	if code == "dayPeriod" {
-		return "dayperiod"
-	}
-	return code
 }
 
 // SupportedLocales returns the locale tags with display-name data. It reads only
@@ -294,8 +271,5 @@ func currencyDisplay(dataLocale, code string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if name := currency.CanonicalName(loc, code); name != "" {
-		return name, true
-	}
-	return "", false
+	return currency.CanonicalName(loc, code)
 }

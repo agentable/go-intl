@@ -52,13 +52,20 @@ func TestLoadRelativeTimeFieldsMapsAndInherits(t *testing.T) {
 		}
 	}`)
 
-	got, err := loadRelativeTimeFields(root, []string{undefinedLocale, "en-US", "en", "missing"})
+	mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en-001", "dateFields.json"),
+		`{"main":{"en-001":{"dates":{"fields":{"year-narrow":{"relative-type-0":"this year"}}}}}}`)
+
+	locales := []string{undefinedLocale, "en-US", "en-GB", "en", "en-001", "missing"}
+	got, err := loadRelativeTimeFields(root, locales, localeParents{"en-GB": "en-001"})
 	if err != nil {
 		t.Fatalf("loadRelativeTimeFields() error = %v", err)
 	}
+	world := RelativeTimeFields{"year": {"narrow": {Relative: map[string]string{"0": "this year"}}}}
 	want := map[string]RelativeTimeFields{
-		"en":    wantRelativeTimeFields(),
-		"en-US": wantRelativeTimeFields(),
+		"en":     wantRelativeTimeFields(),
+		"en-US":  wantRelativeTimeFields(),
+		"en-001": world,
+		"en-GB":  world,
 	}
 	assertRelativeTimeFieldsByLocale(t, "loadRelativeTimeFields()", got, want)
 }
@@ -100,7 +107,7 @@ func TestLoadRelativeTimeFieldsRejectsInvalidShape(t *testing.T) {
 			root := t.TempDir()
 			mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json"), tc.raw)
 
-			if _, err := loadRelativeTimeFields(root, []string{"en"}); err == nil {
+			if _, err := loadRelativeTimeFields(root, []string{"en"}, nil); err == nil {
 				t.Fatal("loadRelativeTimeFields() succeeded, want error")
 			}
 		})
@@ -156,7 +163,7 @@ func TestLoadRelativeTimeFieldsRejectsInvalidPatternMap(t *testing.T) {
 			root := t.TempDir()
 			mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json"), tc.raw)
 
-			if _, err := loadRelativeTimeFields(root, []string{"en"}); err == nil {
+			if _, err := loadRelativeTimeFields(root, []string{"en"}, nil); err == nil {
 				t.Fatal("loadRelativeTimeFields() succeeded, want error")
 			}
 		})
@@ -187,7 +194,7 @@ func TestLoadRelativeTimeFieldsPatternParameters(t *testing.T) {
 					"relativeTime-type-%s":{"relativeTimePattern-count-other":%q},
 					"relative-type-0":"today {name}"
 				}}}}}}`, tense, tc.pattern))
-				got, err := loadRelativeTimeFields(root, []string{"en"})
+				got, err := loadRelativeTimeFields(root, []string{"en"}, nil)
 				if !tc.valid {
 					if err == nil {
 						t.Fatal("loadRelativeTimeFields() succeeded, want invalid pattern error")
@@ -235,7 +242,7 @@ func TestLoadRelativeTimeFieldsRejectsInvalidPluralCategory(t *testing.T) {
 		}
 	}`)
 
-	if _, err := loadRelativeTimeFields(root, []string{"en"}); err == nil {
+	if _, err := loadRelativeTimeFields(root, []string{"en"}, nil); err == nil {
 		t.Fatal("loadRelativeTimeFields() succeeded, want error")
 	}
 }
@@ -256,7 +263,7 @@ func TestLoadRelativeTimeFieldsRejectsUnreachableLiterals(t *testing.T) {
 			path := filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json")
 			key := "relative-type-" + tc.key
 			mustWriteFile(t, path, fmt.Sprintf(`{"main":{"en":{"dates":{"fields":{"day":{%q:%q}}}}}}`, key, tc.literal))
-			_, err := loadRelativeTimeFields(root, []string{"en"})
+			_, err := loadRelativeTimeFields(root, []string{"en"}, nil)
 			if err == nil || !strings.Contains(err.Error(), key) {
 				t.Fatalf("loadRelativeTimeFields() = %v, want error for %s", err, key)
 			}

@@ -51,10 +51,11 @@ func TestLoadCurrencies(t *testing.T) {
 	want := map[string]Currencies{
 		"en": {
 			"EUR": {
-				Display:   map[string]string{"other": "Euro"},
-				Canonical: "Euro",
-				Symbol:    "€",
-				Pattern:   "¤#,##0.00",
+				Display:      map[string]string{"other": "Euro"},
+				Canonical:    "Euro",
+				HasCanonical: true,
+				Symbol:       "€",
+				Pattern:      "¤#,##0.00",
 			},
 			"USD": {
 				Display: map[string]string{
@@ -65,16 +66,39 @@ func TestLoadCurrencies(t *testing.T) {
 					"many":  "US dollars",
 					"other": "US dollars",
 				},
-				Canonical: "US Dollar",
-				Symbol:    "$",
-				Narrow:    "$",
-				Pattern:   "¤ #,##0.00",
-				Decimal:   ".",
-				Group:     ",",
+				Canonical:    "US Dollar",
+				HasCanonical: true,
+				Symbol:       "$",
+				Narrow:       "$",
+				Pattern:      "¤ #,##0.00",
+				Decimal:      ".",
+				Group:        ",",
 			},
 		},
 	}
 	assertCurrenciesByLocale(t, "loadCurrencies()", got, want)
+}
+
+func TestLoadCurrenciesStandaloneNamePresence(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	path := filepath.Join(root, "cldr-numbers-full", "main", "en", "currencies.json")
+	mustWriteFile(t, path, numbersDocument(`{"currencies":{
+		"AAA":{"displayName":"","displayName-count-other":"coins"},
+		"BBB":{"displayName":null,"displayName-count-other":"coins"},
+		"CCC":{"displayName-count-other":"coins"}
+	}}`))
+	data, err := loadCurrencies(root, []string{"en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{"AAA", "BBB", "CCC"} {
+		n := data["en"][code]
+		if n.HasCanonical != (code == "AAA") || n.Canonical != "" || n.Display["other"] != "coins" {
+			t.Errorf("%s standalone name or quantity form lost: %+v", code, n)
+		}
+	}
 }
 
 func TestLoadCurrenciesRejectsInvalidPluralCategory(t *testing.T) {
@@ -98,6 +122,17 @@ func TestLoadCurrenciesRejectsInvalidPluralCategory(t *testing.T) {
 
 	if _, err := loadCurrencies(root, []string{"en"}); err == nil {
 		t.Fatal("loadCurrencies() succeeded, want error")
+	}
+}
+
+func TestLoadCurrenciesRejectsMissingCurrencyMarker(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "cldr-numbers-full", "main", "en", "currencies.json")
+	mustWriteFile(t, path, numbersDocument(`{"currencies":{"USD":{"pattern":"#0.00"}}}`))
+	_, err := loadCurrencies(root, []string{"en"})
+	if err == nil || !strings.Contains(err.Error(), "USD") || !strings.Contains(err.Error(), "pattern") {
+		t.Fatalf("loadCurrencies error = %v, want USD pattern error", err)
 	}
 }
 
@@ -269,6 +304,7 @@ func TestLoadNumbersPreservesIndividualNonDefaultFormats(t *testing.T) {
 	for _, tc := range []struct{ family, raw, pattern string }{
 		{"decimalFormats", `{"standard":"#0.###","short":{"decimalFormat":{"10000-count-other":"00K"}}}`, "#0.###"},
 		{"percentFormats", `{"standard":"#0%"}`, "#0%"},
+		{"percentFormats", `{"standard":"%#,##0"}`, "%#,##0"},
 		{"scientificFormats", `{"standard":"0E0"}`, "0E0"},
 		{"currencyFormats", `{"standard":"¤#0.00","unitPattern-count-other":"{0} {1}","short":{"standard":{"10000-count-other":"¤00K"}},"currencySpacing":{"beforeCurrency":{"currencyMatch":"[[:^S:]&[:^Z:]]","surroundingMatch":"[:digit:]","insertBetween":" "}}}`, "¤#0.00"},
 	} {
@@ -338,6 +374,21 @@ func TestLoadNumbersRejectsMalformedNonDefaultFormats(t *testing.T) {
 	for _, tc := range []struct{ family, raw, field string }{
 		{"decimalFormats", `{"standard":"#0.###","short":{"decimalFormat":{"10000-count-other":"00K'"}}}`, "short"},
 		{"currencyFormats", `{"standard":"¤#0.00","short":{"standard":{"10000-count-other":"¤00K'"}}}`, "short"},
+		{"percentFormats", `{"standard":"#,##0"}`, "standard"},
+		{"percentFormats", `{"standard":"#0;-#0"}`, "standard"},
+		{"percentFormats", `{"standard":"#0%;-#0"}`, "standard"},
+		{"percentFormats", `{"standard":"%"}`, "standard"},
+		{"percentFormats", `{"standard":"#0'%'"}`, "standard"},
+		{"percentFormats", `{"standard":"#0%%"}`, "standard"},
+		{"percentFormats", `{"standard":"#%0"}`, "standard"},
+		{"currencyFormats", `{"standard":"#,##0"}`, "standard"},
+		{"currencyFormats", `{"standard":"#0;-#0"}`, "standard"},
+		{"currencyFormats", `{"standard":"¤#0;-#0"}`, "standard"},
+		{"currencyFormats", `{"standard":"#0;-¤#0"}`, "standard"},
+		{"currencyFormats", `{"standard":"¤#0;¤-#0;¤#0"}`, "standard"},
+		{"currencyFormats", `{"standard":"¤#0","accounting":"¤#0;(#0)"}`, "accounting"},
+		{"currencyFormats", `{"standard":"¤#0","accounting":"¤#0;(¤)"}`, "accounting"},
+		{"currencyFormats", `{"standard":"¤#0","accounting":""}`, "accounting"},
 		{"currencyFormats", `{"standard":"¤#0.00","unitPattern-count-other":"{0}"}`, "unitPattern-count-other"},
 		{"currencyFormats", `{"standard":"¤#0.00","currencySpacing":{"beforeCurrency":{"currencyMatch":"[:letter:]"}}}`, "currencyMatch"},
 	} {
@@ -346,7 +397,7 @@ func TestLoadNumbersRejectsMalformedNonDefaultFormats(t *testing.T) {
 			root := writeNonDefaultNumberFormat(t, tc.family, tc.raw)
 			_, err := loadNumbers(root, []string{"en"})
 			if err == nil {
-				t.Fatal("loadNumbers accepted malformed supported subfields")
+				t.Fatalf("loadNumbers accepted malformed %s: %s", tc.field, tc.raw)
 			}
 			for _, context := range []string{"en", "arab", tc.family, tc.field} {
 				if !strings.Contains(err.Error(), context) {
@@ -691,6 +742,8 @@ func TestLoadCurrencyFractions(t *testing.T) {
 				"fractions": {
 					"DEFAULT": {"_digits": "2", "_cashDigits": "0", "_rounding": "0"},
 					"JPY": {"_digits": "0", "_cashDigits": "0", "_rounding": "0"},
+					"BHD": {"_digits": "3"},
+					"CLF": {"_digits": "4"},
 					"CHF": {"_digits": "2", "_cashDigits": "2", "_rounding": "5"}
 				}
 			}
@@ -704,10 +757,38 @@ func TestLoadCurrencyFractions(t *testing.T) {
 	want := map[string]CurrencyFraction{
 		"DEFAULT": {Digits: 2},
 		"JPY":     {Digits: 0},
+		"BHD":     {Digits: 3},
+		"CLF":     {Digits: 4},
 		"CHF":     {Digits: 2},
 	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("loadCurrencyFractions() = %#v, want %#v", got, want)
+	}
+}
+
+func TestLoadCurrencyFractionsRejectsInvalidDigits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ code, row string }{
+		{"DEFAULT", `{}`},
+		{"BHD", `{"_rounding":"0"}`},
+		{"BHD", `{"_digits":null}`},
+		{"BHD", `{"_digits":"-1"}`},
+		{"BHD", `{"_digits":"101"}`},
+	} {
+		t.Run(tc.code+"/"+tc.row, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			rows := `"` + tc.code + `":` + tc.row
+			if tc.code != "DEFAULT" {
+				rows += `,"DEFAULT":{"_digits":"2"}`
+			}
+			path := filepath.Join(root, "cldr-core", "supplemental", "currencyData.json")
+			mustWriteFile(t, path, `{"supplemental":{"currencyData":{"fractions":{`+rows+`}}}}`)
+			_, err := loadCurrencyFractions(root)
+			if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.code) || !strings.Contains(err.Error(), "_digits") {
+				t.Fatalf("loadCurrencyFractions() = %v, want error for %s %s _digits", err, path, tc.code)
+			}
+		})
 	}
 }
 
@@ -919,6 +1000,11 @@ func TestParseCurrencyPatterns(t *testing.T) {
 					"accounting": "¤#,##0.00;(¤#,##0.00)",
 				},
 			},
+		},
+		{
+			name: "trailing minus and unused noCurrency alternative",
+			raw:  `{"standard":"¤ #,##0.00;¤ #,##0.00-","standard-alt-noCurrency":"#,##0.00"}`,
+			want: parsedCurrencyPatterns{sign: map[string]string{"standard": "¤ #,##0.00;¤ #,##0.00-"}},
 		},
 		{
 			name: "standard only",
@@ -1136,7 +1222,7 @@ func currenciesEqual(got, want Currencies) bool {
 }
 
 func currencyNamesEqual(got, want CurrencyNames) bool {
-	return got.Canonical == want.Canonical &&
+	return got.Canonical == want.Canonical && got.HasCanonical == want.HasCanonical &&
 		got.Symbol == want.Symbol &&
 		got.Narrow == want.Narrow &&
 		got.Pattern == want.Pattern && got.Decimal == want.Decimal && got.Group == want.Group &&

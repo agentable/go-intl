@@ -157,14 +157,15 @@ func parseRadixIntlDecimal(digits string, base, bitsPerDigit int) (Decimal, erro
 	for len(digits) > 1 && digits[0] == '0' {
 		digits = digits[1:]
 	}
+	// Compare digit counts directly so the bit count cannot overflow int.
 	switch {
-	case len(digits)*bitsPerDigit <= 64:
+	case len(digits) <= 64/bitsPerDigit:
 		u, err := strconv.ParseUint(digits, base, 64)
 		if err != nil {
 			return Decimal{}, ErrInvalidDecimal
 		}
 		return FromUint64(u), nil
-	case (len(digits)-1)*bitsPerDigit >= 1024:
+	case len(digits) > (1024+bitsPerDigit-1)/bitsPerDigit:
 		return PosInfinity, nil
 	default:
 		n, ok := new(big.Int).SetString(digits, base)
@@ -269,23 +270,29 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 		return intlOverflow(negative, mode)
 	case totalExp < -323:
 		return WithSign(Zero, negative), nil
+	case totalExp == 309:
+		if hi, _ := mvBounds(); compareCoefficient(integer, fraction, hi) >= 0 {
+			return intlOverflow(negative, mode)
+		}
+	case totalExp == -323:
+		if _, lo := mvBounds(); compareCoefficient(integer, fraction, lo) <= 0 {
+			return WithSign(Zero, negative), nil
+		}
 	}
 	d := Decimal{negative: negative, exp: int32(totalExp)} // #nosec G115 -- exact or Intl bounds checked above.
 	digits := d.makeDigits(len(integer) + len(fraction))
 	copy(digits, integer)
 	copy(digits[len(integer):], fraction)
-	if exact {
-		return d, nil
-	}
-	if overflowsIntl(totalExp, digits) {
-		return intlOverflow(negative, mode)
-	}
-	if totalExp == -323 {
-		if _, lo := mvBounds(); string(digits) <= lo {
-			return WithSign(Zero, negative), nil
-		}
-	}
 	return d, nil
+}
+
+// Compare normalized digits at the same exponent without joining the two spans.
+func compareCoefficient(integer, fraction, bound string) int {
+	n := min(len(integer), len(bound))
+	if cmp := strings.Compare(integer, bound[:n]); cmp != 0 {
+		return cmp
+	}
+	return strings.Compare(fraction, bound[n:])
 }
 
 func intlOverflow(negative bool, mode parseMode) (Decimal, error) {

@@ -199,6 +199,7 @@ tasks:
     desc: Verify generated CLDR data contracts without regeneration
     cmds:
       - go test -count=1 ./internal/cldr/... ./internal/numbering ./internal/localeid ./internal/localematcher
+      - go -C tools test -count=1 ./internal/localeprofile
 
   build:size:
     desc: Report binary size deltas across formatters and zero-dep root intl
@@ -224,6 +225,11 @@ tasks:
     desc: Check and count fixture files for the active Node major version
     cmds:
       - node tools/check-conformance/witness.mjs
+
+  conformance:replay:
+    desc: Compare recorded Node observations with the active runtime in UTC
+    cmds:
+      - TZ=UTC node tools/check-conformance/witness.mjs --replay
 
   verify:
     desc: Run formatting, lint, race tests, module checks, conformance, data contracts, and vuln checks

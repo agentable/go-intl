@@ -283,10 +283,10 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 	switch entry.Owner {
 	case "datetimeformat":
 		field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
-	case "numberformat", "relativetimeformat", "durationformat":
+	case "numberformat", "relativetimeformat", "durationformat", "listformat", "locale":
 		// These packages record the adopted behavior in independent manual fixtures.
 	default:
-		return nil
+		return fmt.Errorf("no witness rule for %s: %w", entry.Owner, errInvalidDivergenceWitness)
 	}
 	if id == "" {
 		return fmt.Errorf("missing %s: %w", field, errMissingDivergenceWitness)
@@ -305,8 +305,8 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 		!sameFixtureJSON(original.Input, witness.Input) || !sameFixtureOptions(entry.Owner, original.Options, witness.Options) {
 		return fmt.Errorf("%s %q must match the original locale, feature, input and options: %w", field, id, errInvalidDivergenceWitness)
 	}
-	if witness.ErrorCode != "" || !coversFormatOperation(original, witness) {
-		return fmt.Errorf("%s %q requires text and parts for the same operation: %w", field, id, errInvalidDivergenceWitness)
+	if witness.ErrorCode != "" || !coversOperation(entry.Owner, original, witness) {
+		return fmt.Errorf("%s %q must cover the original operation: %w", field, id, errInvalidDivergenceWitness)
 	}
 	if (entry.Owner == "numberformat" || original.ExpectedResolved != nil) && witness.ExpectedResolved == nil {
 		return fmt.Errorf("%s %q requires expectedResolvedOptions: %w", field, id, errInvalidDivergenceWitness)
@@ -326,9 +326,17 @@ func matchesOriginalExpectations(original, witness Fixture) bool {
 		(original.ExpectedResolved == nil || sameFixtureJSON(original.ExpectedResolved, witness.ExpectedResolved))
 }
 
-func coversFormatOperation(original, witness Fixture) bool {
+func coversOperation(owner string, original, witness Fixture) bool {
+	if owner == "locale" {
+		return original.Expected != nil && witness.Expected != nil &&
+			slices.Contains([]string{"canonicalize", "maximize", "minimize"}, original.Feature)
+	}
 	if original.ExpectedRange != nil || original.ExpectedRangeParts != nil {
 		return witness.ExpectedRange != nil && len(witness.ExpectedRangeParts) > 0
+	}
+	// An empty list yields an explicit empty parts array.
+	if owner == "listformat" && witness.Expected != nil && *witness.Expected == "" {
+		return (original.Expected != nil || original.ExpectedParts != nil) && witness.ExpectedParts != nil
 	}
 	return (original.Expected != nil || original.ExpectedParts != nil) &&
 		witness.Expected != nil && len(witness.ExpectedParts) > 0

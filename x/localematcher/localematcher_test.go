@@ -111,6 +111,7 @@ func TestMatcherMatch(t *testing.T) {
 		{"canonical aliases", []string{"he"}, []string{"iw"}, intl.Lookup, "he"},
 		{"duplicate available", []string{"en-US", "EN-us"}, []string{"en-US"}, "", "en-US"},
 		{"empty available", nil, []string{"en"}, "", ""},
+		{"empty lookup resources", nil, []string{"en"}, intl.Lookup, ""},
 		{"empty requested", []string{"en"}, nil, "", ""},
 		{"distant language", []string{"en", "zh-Hant", "ja"}, []string{"ko"}, "", ""},
 		{"well formed unknown locale", []string{"qaa-Qaaa-ZZ"}, []string{"qaa-Qaaa-ZZ"}, "", "qaa-Qaaa-ZZ"},

@@ -11,9 +11,15 @@ The manifest hashes each npm package's `package.json` metadata. Individual local
 
 Normalize and validate before publishing generated artifacts. Reject malformed templates, invalid references, cycles, duplicate canonical identities and ambiguous primary targets. Preserve meaningful absence and distinguish CLDR inheritance, an explicit value, a fallback policy and synthesized data. Compile plural functions and sparse range rules from the matching data profile. Preserve Unicode, FormatJS and Test262 licensing at their respective distribution boundaries.
 
-The manifest lists canonical language IDs from the configured profile. Identical entries are deduplicated. Reject malformed IDs and distinct spellings of the same canonical ID. Generate plural rules for every configured ID and every locale in the number table, including loaded parents. Keep more specific regional rules when present.
+The manifest lists canonical language IDs from the configured profile. The tools module checks the list and source digest against the profile during `task data:contract`. Root module tests use only the bundled manifest. Identical entries are deduplicated. Reject malformed IDs and distinct spellings of the same canonical ID. Generate plural rules for every configured ID and every locale in the number table, including loaded parents. Keep more specific regional rules when present.
 
-Require unit data for each number data locale because NumberFormat looks up units by that exact tag. For each supplied simple unit and width, require an `other` form. Unit forms allow zero or one `{0}` because some forms express the quantity in words. An optional `perUnitPattern` requires exactly one `{0}`. Generic compound units, currency name patterns and [list patterns](41-listformat.md) require exactly one `{0}` and one `{1}` in either order. Reject extra placeholders or unmatched braces.
+For list patterns and relative-time fields, use a locale's own record when available. Otherwise follow ordinary CLDR parent overrides before shortening the tag. Reject a missing record when its explicit parent is unavailable or is `und`. In particular, `zh-Hant` cannot inherit simplified Chinese date fields from `zh`.
+
+Each currency fraction record, including `DEFAULT`, must supply `_digits` in the supported range of 0 to 100. An explicit zero is valid. A currency absent from the table uses `DEFAULT`.
+
+Require unit data for each number data locale because NumberFormat looks up units by that exact tag. For each supplied simple unit and width, require an `other` form. Each `other` pattern for a simple or direct compound unit must contain exactly one `{0}` and visible unit text or a symbol. Other plural forms may omit `{0}` when words express the quantity. An optional `perUnitPattern` requires exactly one `{0}`. Generic compound units, currency name patterns and [list patterns](41-listformat.md) require exactly one `{0}` and one `{1}` in either order. Reject extra placeholders or unmatched braces.
+
+Each standard percent, standard currency and accounting subpattern needs one number body and exactly one matching marker (`%` or `¤`). Check both the positive and any explicit negative subpattern, including currency-specific overrides. These affixes do not support LDML quoting. Compact and currency name templates use their own rules.
 
 The generator rejects language matching profiles with more than 64 match variables because each region uses a 64-bit mask.
 
@@ -28,8 +34,22 @@ Partition embedded payloads by access pattern and locale chunk so enumerating a 
 
 A complete installation must serve the implementation default locale `en` in every formatting domain. A profile containing `en-US` can supply `en` through its loaded parent. Partial generator runs can still target other locales in isolation.
 
+For every locale with number data, a complete installation must include currency data under the same tag and an `other` pattern for every sanctioned simple unit in all three widths. A parent currency table alone cannot supply a child locale's number formatter.
+
 If the candidate changes the alias or locale tables used to canonicalize the profile, `tools/generate-data` rebuilds the generator against those candidate files and regenerates before installation. For example, a profile containing `iw` must select `he` consistently in the manifest, formatting data and plural rules. If the installed aliases prevent the first pass from loading the profile during an upgrade, use the canonical spellings from the new CLDR release.
 
-Resolve numeric symbol aliases against the requested locale and numbering system, including root inheritance. Preserve independently supplied decimal, currency, percent and compact families and separators. A missing family remains distinguishable from a malformed supplied one. The source-of-truth root-symbol input carries its upstream identity, license and digest.
+Resolve symbols, standard currency and percent patterns independently.
+Use the requested numbering system's explicit locale row first. If absent,
+use its concrete root row or follow its root alias to the same locale's
+`latn` row. An omitted numbering system selects the locale default.
+Accounting falls back to the selected system's standard pattern. Keep
+decimal and compact patterns independent. The generator validates the
+[root input](../tools/gen-cldr/cldr/number-root/source.json), including
+its version and digest.
+
+Load Gregorian patterns from `ca-gregorian.json` and ISO 8601 patterns
+from `ca-generic.json` in the same pinned date package. Check that the
+two calendars share names before storing one copy. Deduplicate identical
+ISO patterns while preserving locale-specific interval formats.
 
 Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Identify owned generated paths from their provenance. Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. An I/O failure during installation can leave a partially written set. Surface the path and retain the candidate for recovery.

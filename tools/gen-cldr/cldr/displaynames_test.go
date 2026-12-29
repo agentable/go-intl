@@ -10,6 +10,27 @@ import (
 
 var testCalendarKeys = map[string]bool{"gregorian": true, "buddhist": true, "islamic": true}
 
+func TestValidateDisplayNamesInheritsExplicitEmptyNames(t *testing.T) {
+	t.Parallel()
+
+	short := func(code string) StyledNames {
+		return StyledNames{Short: map[string]string{code: ""}}
+	}
+	names := map[string]DisplayNames{
+		"en-US": {Parent: "en", Languages: short("en-US")},
+		"en": {
+			Territories:    short("001"),
+			Scripts:        short("Latn"),
+			Calendars:      short("gregorian"),
+			DateTimeFields: short("year"),
+		},
+	}
+	currencies := map[string]Currencies{"en": {"USD": {HasCanonical: true}}}
+	if err := ValidateDisplayNames("en-US", names, currencies); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 	t.Parallel()
 
@@ -27,7 +48,7 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 		}
 	}`)
 
-	got, err := loadDisplayNames(root, []string{undefinedLocale, "en-US", "en", "fr", "missing"}, testCalendarKeys)
+	got, err := loadDisplayNames(root, []string{undefinedLocale, "en-US", "en", "fr", "missing"}, testCalendarKeys, nil)
 	if err != nil {
 		t.Fatalf("loadDisplayNames() error = %v", err)
 	}
@@ -86,6 +107,7 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 			Long: map[string]string{
 				"month":        "month",
 				"timeZoneName": "time zone",
+				"dayPeriod":    "AM/PM",
 				"weekOfYear":   "week",
 			},
 			Short: map[string]string{
@@ -117,7 +139,11 @@ func TestLoadDisplayNamesUsesOrdinaryParents(t *testing.T) {
 	mustWriteDisplayNamesFixture(t, root, "zh")
 	mustWriteMinimalLanguages(t, root, "es")
 	mustWriteMinimalLanguages(t, root, "es-419")
-	got, err := loadDisplayNames(root, []string{"es-MX", "es", "es-419", "zh", "zh-Hant", "zh-Hant-HK"}, testCalendarKeys)
+	parents, err := readLocaleParents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadDisplayNames(root, []string{"es-MX", "es", "es-419", "zh", "zh-Hant", "zh-Hant-HK"}, testCalendarKeys, parents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,15 +157,15 @@ func TestLoadDisplayNamesUsesOrdinaryParents(t *testing.T) {
 	}
 }
 
-func TestLoadDisplayNamesRejectsParentCycle(t *testing.T) {
+func TestReadLocaleParentsRejectsCycle(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
 	// Implicit truncation from en-US back to en closes the cycle.
 	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "parentLocales.json"),
 		`{"supplemental":{"parentLocales":{"parentLocale":{"en":"en-US"}}}}`)
-	if _, err := loadDisplayNames(root, []string{"en"}, testCalendarKeys); err == nil || !strings.Contains(err.Error(), "cycle") {
-		t.Errorf("loadDisplayNames() error = %v, want parent cycle", err)
+	if _, err := readLocaleParents(root); err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Errorf("readLocaleParents() error = %v, want parent cycle", err)
 	}
 }
 
@@ -618,6 +644,8 @@ func mustWriteDisplayNamesFixture(t *testing.T, root, locale string) {
 						"fr": "French",
 						"fr-alt-short": "Fr.",
 						"de-alt-variant": "ignored",
+						"ku-menu-core": "Kurdish",
+						"ku-menu-extension": "Kurmanji",
 						"zz": "",
 						"xx": null
 					}
@@ -679,6 +707,10 @@ func mustWriteDisplayNamesFixture(t *testing.T, root, locale string) {
 				"dates": {
 					"fields": {
 						"week": {"displayName": "week"},
+						"dayperiod": {"displayName": "AM/PM"},
+						"dayOfYear": {"displayName": "ignored"},
+						"weekOfMonth-short": {"displayName": "ignored"},
+						"weekdayOfMonth-narrow": {"displayName": "ignored"},
 						"week-short": {"displayName": "wk."},
 						"zone": {"displayName": "time zone"},
 						"zone-narrow": {"displayName": "tz"},

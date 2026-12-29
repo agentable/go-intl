@@ -199,7 +199,7 @@ func compileCompactAffixPattern(pattern cldrpattern.CompactPattern, currency Par
 		hasCurrency: currency.Type == PartCurrency && (containsPartType(unsigned.prefix, PartCurrency) || containsPartType(unsigned.suffix, PartCurrency)),
 		set:         true,
 	}
-	if out.hasCurrency && pattern.Negative != nil {
+	if pattern.Negative != nil && (out.hasCurrency || pattern.Negative.Minus >= 0) {
 		// An explicit minus marks the slot for both signs. Accounting-style
 		// negatives without a minus use the ordinary leading plus.
 		plus := *pattern.Negative

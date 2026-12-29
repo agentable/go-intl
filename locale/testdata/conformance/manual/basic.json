@@ -25,5 +25,32 @@
     "options": {},
     "input": "en-Latn-US",
     "expected": "en"
+  },
+  {
+    "id": "locale-manual-norwegian-sign",
+    "source": "manual",
+    "locale": "sgn-NO",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "sgn-NO",
+    "expected": "nsi"
+  },
+  {
+    "id": "locale-manual-central-time-alias",
+    "source": "manual",
+    "locale": "en-u-tz-cst6cdt",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "en-u-tz-cst6cdt",
+    "expected": "en-u-tz-uschi"
+  },
+  {
+    "id": "locale-manual-maximize-guoyu",
+    "source": "manual",
+    "locale": "und-CN-guoyu-t-iw-u-kn-x-keep",
+    "feature": "maximize",
+    "options": {},
+    "input": "und-CN-guoyu-t-iw-u-kn-x-keep",
+    "expected": "zh-Hans-CN-t-he-u-kn-x-keep"
   }
 ]

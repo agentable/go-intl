@@ -101,15 +101,19 @@ func LoadAll(ctx context.Context, root string, versions Versions, localeAllowlis
 	if err != nil {
 		return nil, err
 	}
-	listPatterns, err := loadListPatterns(resolved, available)
+	parents, err := readLocaleParents(resolved)
 	if err != nil {
 		return nil, err
 	}
-	relativeTime, err := loadRelativeTimeFields(resolved, available)
+	listPatterns, err := loadListPatterns(resolved, available, parents)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listPatterns.json under %s: %w", resolved, err)
 	}
-	displayNames, err := loadDisplayNames(resolved, available, types.calendarKeys)
+	relativeTime, err := loadRelativeTimeFields(resolved, available, parents)
+	if err != nil {
+		return nil, fmt.Errorf("dateFields.json under %s: %w", resolved, err)
+	}
+	displayNames, err := loadDisplayNames(resolved, available, types.calendarKeys, parents)
 	if err != nil {
 		return nil, err
 	}

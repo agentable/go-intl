@@ -28,9 +28,15 @@ func TestCompactPatternQuotedLiterals(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := compileCompactAffixPattern(parsed, Part{}, cldrnumber.NumberSymbols{}).append([]Part{{Type: PartInteger, Value: "10"}})
+			pattern := compileCompactAffixPattern(parsed, Part{}, cldrnumber.NumberSymbols{})
+			got := pattern.append([]Part{{Type: PartInteger, Value: "10"}})
 			if !reflect.DeepEqual(got, tc.parts) {
 				t.Errorf("parts = %#v, want %#v", got, tc.parts)
+			}
+			minus := Part{PartMinusSign, "−"}
+			signed := pattern.append([]Part{minus, {PartInteger, "10"}})
+			if want := append([]Part{minus}, tc.parts...); !reflect.DeepEqual(signed, want) {
+				t.Errorf("negative parts = %#v, want %#v", signed, want)
 			}
 			if got := parsed.Exponent; got != 3 {
 				t.Errorf("exponent = %d, want 3", got)
@@ -182,6 +188,33 @@ func TestCompactRoundedZeroInflection(t *testing.T) {
 		CompactDisplay: LongCompactDisplay, MaximumFractionDigits: new(0), RoundingIncrement: 5,
 		Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName,
 	}, v, zero, space, million, space, Part{Type: PartCurrency, Value: "dollar des États-Unis"})
+}
+
+func TestCompactSigns(t *testing.T) {
+	t.Parallel()
+	one := Part{PartInteger, "1"}
+	minus := Part{PartMinusSign, "-"}
+	plus := Part{PartPlusSign, "+"}
+	thousand := Part{PartCompact, "elfu"}
+	space := Part{PartLiteral, " "}
+	nbsp := Part{PartLiteral, "\u00a0"}
+	long := Options{CompactDisplay: LongCompactDisplay}
+	checkCompactOutput(t, "sw", long, pubdecimal.Int(-999), minus, Part{PartInteger, "999"})
+	for _, v := range []pubdecimal.Value{pubdecimal.Float(-999.9), pubdecimal.Int(-1000)} {
+		checkCompactOutput(t, "sw", long, v, thousand, space, minus, one)
+		checkCompactOutput(t, "sw", Options{}, v, thousand, nbsp, minus, one)
+	}
+	checkCompactOutput(t, "sw", long, pubdecimal.Int(-1000000), Part{PartCompact, "milioni"}, space, minus, one)
+	checkCompactOutput(t, "sw", Options{SignDisplay: AlwaysSignDisplay}, pubdecimal.Int(1000), thousand, nbsp, plus, one)
+	checkCompactOutput(t, "sw", Options{SignDisplay: NeverSignDisplay}, pubdecimal.Int(-1000), thousand, nbsp, one)
+	checkCompactOutput(t, "sw-u-nu-arab", Options{}, pubdecimal.Int(-1000),
+		thousand, nbsp, Part{PartLiteral, "\u061c"}, minus, Part{PartInteger, "١"})
+	checkCompactOutput(t, "sw", Options{Style: PercentStyle}, pubdecimal.Int(-10),
+		thousand, nbsp, minus, one, Part{PartPercentSign, "%"})
+	checkCompactOutput(t, "sw", Options{Style: UnitStyle, Unit: "meter", UnitDisplay: LongUnitDisplay}, pubdecimal.Int(-1000),
+		Part{PartUnit, "mita"}, space, thousand, nbsp, minus, one)
+	checkCompactOutput(t, "sw", Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName}, pubdecimal.Int(-1000),
+		Part{PartCurrency, "dola za Marekani"}, space, thousand, nbsp, minus, one)
 }
 
 func TestCompactCurrencySigns(t *testing.T) {

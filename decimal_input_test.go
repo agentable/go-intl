@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"math/big"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -147,7 +148,7 @@ func decimalRoundTrips(t *testing.T, v decimal.Value) []decimal.Value {
 	return []decimal.Value{v, restored, decoded}
 }
 
-func TestDecimalParseMidpoints(t *testing.T) {
+func TestDecimalParseScientificRoundTrip(t *testing.T) {
 	t.Parallel()
 	nf, err := numberformat.New("en", numberformat.Options{
 		Notation: numberformat.ScientificNotation, MaximumSignificantDigits: 6,
@@ -171,9 +172,17 @@ func TestDecimalParseMidpoints(t *testing.T) {
 		}
 	}
 
+	check("1.2e-9", "1.2e-9", "1.2E-9")
+	check("-1.2e25", "-1.2e25", "-1.2E25")
+
 	// 2^-1075 = 5^1075 × 10^-1075. Keep the last digit on either side of the tie.
 	lo := new(big.Int).Exp(big.NewInt(5), big.NewInt(1075), nil)
 	hi := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 1024), new(big.Int).Lsh(big.NewInt(1), 970))
+	tail := strings.Repeat("0", 1024) + "1"
+	check("-0."+lo.String()+"e-323", "-0", "-0E0")
+	check(lo.String()+"."+tail+"e-1075", "2."+lo.String()[1:]+tail+"e-324", "2.47033E-324")
+	check(hi.String()+"."+tail, "Infinity", "∞")
+	check(hi.String()+"1e-1", "Infinity", "∞")
 	for _, delta := range []int64{-1, 0, 1} {
 		digits := new(big.Int).Add(lo, big.NewInt(delta)).String()
 		text, formatted := "0", "0E0"
@@ -193,6 +202,47 @@ func TestDecimalParseMidpoints(t *testing.T) {
 		check("-"+n.String(), "-"+text, "-"+formatted)
 		for base, prefix := range map[int]string{2: "0b", 8: "0o", 16: "0x"} {
 			check(prefix+n.Text(base), text, formatted)
+		}
+	}
+}
+
+func TestDecimalSignificantRounding(t *testing.T) {
+	t.Parallel()
+	v, err := decimal.Parse("-1.05")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each priority selects the two-significant-digit candidate at this midpoint.
+	for priority, maxFraction := range map[numberformat.RoundingPriority]*int{
+		numberformat.AutoRoundingPriority:          nil,
+		numberformat.MorePrecisionRoundingPriority: new(0),
+		numberformat.LessPrecisionRoundingPriority: new(3),
+	} {
+		for _, tc := range []struct {
+			mode     numberformat.RoundingMode
+			text     string
+			category pluralrules.Category
+		}{
+			{numberformat.HalfCeilRoundingMode, "-1", pluralrules.One},
+			{numberformat.HalfFloorRoundingMode, "-1.1", pluralrules.Other},
+		} {
+			nf, err := numberformat.New("en", numberformat.Options{
+				MaximumSignificantDigits: 2, MaximumFractionDigits: maxFraction,
+				RoundingPriority: priority, RoundingMode: tc.mode,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pr, err := pluralrules.New("en", pluralrules.Options{
+				MaximumSignificantDigits: 2, MaximumFractionDigits: maxFraction,
+				RoundingPriority: pluralrules.RoundingPriority(priority), RoundingMode: pluralrules.RoundingMode(tc.mode),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, category := nf.Format(v), pr.Select(v); got != tc.text || category != tc.category {
+				t.Errorf("%s %s: got %q, %s, want %q, %s", priority, tc.mode, got, category, tc.text, tc.category)
+			}
 		}
 	}
 }

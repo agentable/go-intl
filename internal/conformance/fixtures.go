@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,43 @@ const FeatureSupportedLocalesOf = "supportedLocalesOf"
 // IsSupportedLocalesOf reports whether the fixture exercises supportedLocalesOf.
 func (f Fixture) IsSupportedLocalesOf() bool {
 	return f.Feature == FeatureSupportedLocalesOf
+}
+
+// OptionFields returns the options consumed by this operation, preserving null and zero.
+func (f Fixture) OptionFields(t testing.TB) map[string]jsontext.Value {
+	t.Helper()
+
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(f.Options, &fields); err != nil {
+		t.Fatalf("fixture %s: options: %v", f.ID, err)
+	}
+	if f.IsSupportedLocalesOf() {
+		maps.DeleteFunc(fields, func(key string, _ jsontext.Value) bool { return key != "localeMatcher" })
+	}
+	return fields
+}
+
+// CheckDigitOptions rejects inputs that NumberFormat and PluralRules would
+// silently treat as omitted. Nonzero integers go to the constructor for validation.
+func (f Fixture) CheckDigitOptions(t testing.TB) {
+	t.Helper()
+
+	fields := f.OptionFields(t)
+	for _, key := range []string{"minimumFractionDigits", "maximumFractionDigits"} {
+		if fields[key].Kind() == jsontext.KindNull {
+			t.Fatalf("fixture %s: options.%s must use an explicit integer instead of null", f.ID, key)
+		}
+	}
+	for _, key := range []string{"minimumIntegerDigits", "minimumSignificantDigits", "maximumSignificantDigits", "roundingIncrement"} {
+		raw, ok := fields[key]
+		if !ok {
+			continue
+		}
+		var n int
+		if json.Unmarshal(raw, &n) != nil || n == 0 {
+			t.Fatalf("fixture %s: options.%s must be a nonzero integer, got %s", f.ID, key, raw)
+		}
+	}
 }
 
 // RequiredExpected returns the fixture's expected string output.

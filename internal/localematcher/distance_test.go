@@ -80,7 +80,7 @@ func TestLanguageMatchingThresholdRejectsDistantLocale(t *testing.T) {
 
 func TestParadigmWithVariantDoesNotFavorBareRegion(t *testing.T) {
 	t.Parallel()
-	m := NewExactMatcher([]string{"en-AU", "en-GB"}, func(tag string) string {
+	m := NewExactMatcher([]string{"en-AU", "en-GB"}, AlgorithmBestFit, func(tag string) string {
 		if tag == "en" {
 			return "en-Latn-AU-fonipa"
 		}

@@ -7,11 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/agentable/go-intl/internal/pattern"
 )
 
 type Metazones struct {
@@ -206,10 +205,13 @@ func appendZoneMetazones(out map[string][]MetazonePeriod, path []string, raw jso
 }
 
 func appendMetazoneHistory(out map[string][]MetazonePeriod, name string, history metazoneHistory) error {
+	if _, ok := out[name]; ok {
+		return fmt.Errorf("duplicate metazone history for %s", name)
+	}
 	if len(history) == 0 {
 		return fmt.Errorf("metazone history empty for %s", name)
 	}
-	for _, item := range history {
+	for i, item := range history {
 		use := item.UsesMetazone
 		if use.Mzone == "" {
 			return fmt.Errorf("metazone missing for %s", name)
@@ -221,6 +223,12 @@ func appendMetazoneHistory(out map[string][]MetazonePeriod, name string, history
 		end, err := parseMetazoneBoundary(use.To, openMetazoneEnd)
 		if err != nil {
 			return fmt.Errorf("parse metazone to %q for %s: %w", use.To, name, err)
+		}
+		if start >= end {
+			return fmt.Errorf("metazone %s: start %q must precede end %q", name, use.From, use.To)
+		}
+		if i > 0 && start < out[name][i-1].End {
+			return fmt.Errorf("metazone %s: start %q precedes previous end %q", name, use.From, history[i-1].UsesMetazone.To)
 		}
 		period := MetazonePeriod{Metazone: use.Mzone, Start: start, End: end}
 		if use.StandardOffset != "" && use.DaylightOffset != "" {
@@ -330,6 +338,10 @@ func loadTimeZoneNames(root string, locales []string) (map[string]map[string]Met
 	return names, zoneNames, cities, formats, nil
 }
 
+// Each half of hourFormat has H or HH followed by mm. Signs, separators
+// and direction marks belong to the locale.
+var offsetHourMinute = regexp.MustCompile(`^[^Hms;{}]*HH?[^Hms;{}]*mm[^Hms;{}]*$`)
+
 func requiredTimeZoneNames(locale string, body timeZoneNamesBody) (timeZoneNamesPayload, error) {
 	if body.Dates == nil {
 		return timeZoneNamesPayload{}, fmt.Errorf("timeZoneNames dates missing for %s", locale)
@@ -349,31 +361,17 @@ func requiredTimeZoneNames(locale string, body timeZoneNamesBody) (timeZoneNames
 	if timeZoneNames.RegionFormat == "" {
 		timeZoneNames.RegionFormat = rootRegionFormat
 	}
-	if !validRegionFormat(timeZoneNames.RegionFormat) {
+	if !hasSinglePlaceholder(timeZoneNames.GMTFormat) {
+		return timeZoneNamesPayload{}, fmt.Errorf("timeZoneNames gmtFormat invalid for %s: expected exactly one {0} placeholder, got %q", locale, timeZoneNames.GMTFormat)
+	}
+	if !hasSinglePlaceholder(timeZoneNames.RegionFormat) {
 		return timeZoneNamesPayload{}, fmt.Errorf("timeZoneNames regionFormat invalid for %s: expected exactly one {0} placeholder, got %q", locale, timeZoneNames.RegionFormat)
 	}
+	positive, negative, ok := strings.Cut(timeZoneNames.HourFormat, ";")
+	if !ok || !offsetHourMinute.MatchString(positive) || !offsetHourMinute.MatchString(negative) {
+		return timeZoneNamesPayload{}, fmt.Errorf("timeZoneNames hourFormat invalid for %s: expected hours and minutes in both offsets, got %q", locale, timeZoneNames.HourFormat)
+	}
 	return timeZoneNames, nil
-}
-
-func validRegionFormat(value string) bool {
-	parts, err := pattern.Partition(value)
-	if err != nil {
-		return false
-	}
-	placeholders := 0
-	for _, part := range parts {
-		if part.Type == pattern.Literal {
-			if strings.ContainsAny(part.Value, "{}") {
-				return false
-			}
-			continue
-		}
-		if part.Type != "0" {
-			return false
-		}
-		placeholders++
-	}
-	return placeholders == 1
 }
 
 type metazoneWidth struct {

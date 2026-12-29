@@ -3,15 +3,19 @@
 A message selector constructs `pluralrules.New` with cardinal or ordinal rules and digit options. `Select` returns one of zero, one, two, few, many, or other. Classification depends on the localized rounding policy. Apply it before deriving the operands. The sign does not create a new category. Nonfinite single values select other.
 
 `Category` encodes and decodes the six lowercase category names as text.
-Invalid names return `intl.ErrInvalidValue` without changing the receiver.
+Decoding an invalid name returns `intl.ErrInvalidValue` without changing
+the receiver. Encoding an out-of-range category returns the same error.
+`String` still displays unknown categories as `other`.
 JSON readers should use the quoted category name in `pluralCategories`.
 Numeric enum values are no longer accepted during JSON decoding.
 
 Compute the CLDR operands from decimal text before digit substitution. Preserve integer magnitude, the visible fraction with and without trailing zeros, and both fraction lengths. Generate read-only cardinal and ordinal functions from CLDR. An unknown data locale has no rule and cannot advertise support. Never fabricate an English fallback. Resolved categories must reflect the selected rule.
 
 Only `other` may omit its condition. Samples after `@` do not count as a
-condition. A modulus must be a positive decimal integer that fits the
-generated operation on all supported architectures.
+condition. Parse comparison values, range bounds and moduli as decimal
+integers even with leading zeros. Each must fit the generated operation
+on all supported architectures. Moduli must be positive. Reject empty
+list items, negative comparison values and reversed bounds.
 
 CLDR `=` ranges contain integers only, including after modulo. A visible zero fraction still represents an integer. For Arabic cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding `3.5` to `4` selects `few`. The `!=` relation excludes the entire list of matching values and ranges.
 
@@ -43,11 +47,16 @@ See the [notation reference review](../pluralrules/testdata/notation-review.md).
 The error names the first invalid endpoint (`start` before `end`) and reports
 only `NaN` as its value, as in [number ranges](20-numberformat.md).
 
-Resolve both endpoints independently. Equal unsigned rounded values return
-the start category. In compact notation both the displayed mantissa and the
-exponent after rounding must match. Otherwise look up the ordered category
-pair in the locale's range table and use `other` for an absent pair. An
-infinity's category is `other`.
+Resolve both endpoints independently. Equal unsigned rounded source strings
+return the start category, even when directed rounding gives the two
+scientific or engineering mantissas different exponents. Compact notation
+compares both the displayed mantissa and its exponent. When the endpoints
+differ, look up the ordered category pair in the locale's range table and
+use `other` for an absent pair. An infinity's category is `other`.
+
+During generation, a key starting with `pluralRange-start-` must name
+both categories joined by `-end-`. Reject incomplete entries even when
+the locale also supplies valid pairs.
 
 In French compact notation with zero maximum fraction digits, 1 to 1,000,000
 and 1,000,000 to 1,000,000,000 both select `other`. The range from 999,500 to

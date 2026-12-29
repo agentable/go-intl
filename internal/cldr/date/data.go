@@ -20,7 +20,9 @@ var (
 	_dateKeyBlob            = flateblob.Blob{Data: &_payload, Start: 4, End: 299, RawLen: 518}
 	_dateGregorianIndexBlob = codec.Span{Data: &_payload, Start: 299, End: 855}
 	_dateGregorianBlob      = flateblob.Chunked{Data: &_payload, Start: 855, End: 67878}
-	_dateDayPeriodBlob      = flateblob.Blob{Data: &_payload, Start: 67878, End: 68831, RawLen: 9218}
-	_dateSupportedBlob      = codec.Span{Data: &_payload, Start: 68831, End: 69143}
-	_dateCalendarBlob       = codec.Span{Data: &_payload, Start: 69143, End: 69160}
+	_dateISO8601IndexBlob   = codec.Span{Data: &_payload, Start: 67878, End: 68311}
+	_dateISO8601Blob        = flateblob.Chunked{Data: &_payload, Start: 68311, End: 69142}
+	_dateDayPeriodBlob      = flateblob.Blob{Data: &_payload, Start: 69142, End: 70095, RawLen: 9218}
+	_dateSupportedBlob      = codec.Span{Data: &_payload, Start: 70095, End: 70407}
+	_dateCalendarBlob       = codec.Span{Data: &_payload, Start: 70407, End: 70424}
 )

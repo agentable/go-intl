@@ -10,17 +10,12 @@ func normalizeInstant(t time.Time) time.Time {
 }
 
 func normalizeInstantInLocation(t time.Time, loc *time.Location) time.Time {
-	t = t.Round(0)
-	nanos := t.Nanosecond()
-	rem := nanos % 1_000_000
-	if rem != 0 {
-		seconds := t.Unix()
-		if seconds < 0 {
-			// Truncate toward zero for pre-epoch timestamps.
-			t = time.Unix(seconds, int64(nanos-rem)+1_000_000)
-		} else {
-			t = time.Unix(seconds, int64(nanos-rem))
+	// Unix seconds can wrap before MinInt64. Adjust the original instant instead.
+	if rem := time.Duration(t.Nanosecond()) % time.Millisecond; rem != 0 {
+		if t.Before(time.Unix(0, 0)) {
+			rem -= time.Millisecond
 		}
+		t = t.Add(-rem)
 	}
 	if loc != nil {
 		return t.In(loc)

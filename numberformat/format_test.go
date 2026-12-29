@@ -619,6 +619,74 @@ func TestNumberFormatFormatCurrencyUSD(t *testing.T) {
 	}
 }
 
+func TestNumberingSystemPatterns(t *testing.T) {
+	t.Parallel()
+	usd := Options{Style: CurrencyStyle, Currency: "USD"}
+	accounting := Options{Style: CurrencyStyle, Currency: "USD", CurrencySign: AccountingCurrencySign}
+	percent := Options{Style: PercentStyle}
+	for _, tc := range []struct {
+		tag, system string
+		opts        Options
+		value       int64
+		want        []Part
+	}{
+		{"en", "arab", usd, 1, []Part{
+			{PartInteger, "١"}, {PartDecimal, "٫"}, {PartFraction, "٠٠"},
+			{PartLiteral, "\u00a0"}, {PartCurrency, "$"},
+		}},
+		{"en", "arab", accounting, -1, []Part{
+			{PartLiteral, "\u061c"}, {PartMinusSign, "-"}, {PartInteger, "١"},
+			{PartDecimal, "٫"}, {PartFraction, "٠٠"}, {PartLiteral, "\u00a0"},
+			{PartCurrency, "$"},
+		}},
+		{"tr", "arab", percent, 1, []Part{
+			{PartInteger, "١٠٠"}, {PartPercentSign, "٪"}, {PartLiteral, "\u061c"},
+		}},
+		{"ar-EG", "deva", accounting, -1234, []Part{
+			{PartLiteral, "(\u061c"}, {PartInteger, "१"}, {PartGroup, ","},
+			{PartInteger, "२३४"}, {PartDecimal, "."}, {PartFraction, "००"},
+			{PartLiteral, "\u00a0"}, {PartCurrency, "US$"}, {PartLiteral, ")"},
+		}},
+		{"bn", "deva", percent, -1234, []Part{
+			{PartMinusSign, "-"}, {PartInteger, "१"}, {PartGroup, ","},
+			{PartInteger, "२३"}, {PartGroup, ","}, {PartInteger, "४००"},
+			{PartPercentSign, "%"},
+		}},
+		{"ar-EG", "arab", usd, 1, []Part{
+			{PartLiteral, "\u200f"}, {PartInteger, "١"}, {PartDecimal, "٫"},
+			{PartFraction, "٠٠"}, {PartLiteral, "\u00a0"}, {PartCurrency, "US$"},
+		}},
+		{"gu", "gujr", percent, 1234, []Part{
+			{PartInteger, "૧૨૩"}, {PartGroup, ","}, {PartInteger, "૪૦૦"},
+			{PartPercentSign, "%"},
+		}},
+	} {
+		for _, tag := range []string{tc.tag, tc.tag + "-u-nu-" + tc.system} {
+			opts := tc.opts
+			if tag == tc.tag {
+				opts.NumberingSystem = tc.system
+			}
+			f, err := New(tag, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.ResolvedOptions().NumberingSystem; got != tc.system {
+				t.Errorf("%s numberingSystem = %s, want %s", tag, got, tc.system)
+			}
+			v, want := pubdecimal.Int(tc.value), partsText(tc.want)
+			if got := f.FormatInt(tc.value); got != want {
+				t.Errorf("%s FormatInt = %q, want %q", tag, got, want)
+			}
+			if got := string(f.AppendFormat([]byte("n="), v)); got != "n="+want {
+				t.Errorf("%s AppendFormat = %q, want %q", tag, got, "n="+want)
+			}
+			if got := f.FormatToParts(v); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("%s FormatToParts = %#v, want %#v", tag, got, tc.want)
+			}
+		}
+	}
+}
+
 // CLDR currency-specific rows override locale-wide placement and separators.
 func TestNumberFormatCurrencyOverrides(t *testing.T) {
 	t.Parallel()

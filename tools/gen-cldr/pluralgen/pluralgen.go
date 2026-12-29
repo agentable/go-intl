@@ -268,7 +268,7 @@ func parseRangeRuleKey(key string) (RangeKey, bool, error) {
 	}
 	start, rest, ok := strings.Cut(key, "-end-")
 	if !ok {
-		return RangeKey{}, false, nil
+		return RangeKey{}, false, fmt.Errorf("missing -end- in plural range key")
 	}
 	startCategory, ok := pluralop.ParseCategory(start)
 	if !ok {
@@ -625,13 +625,21 @@ func compileRelation(term string) (string, error) {
 	compiled := make([]string, len(parts))
 	hasRange := false
 	for i, part := range parts {
-		part = strings.TrimSpace(part)
-		if start, end, ok := strings.Cut(part, ".."); ok {
-			hasRange = true
-			compiled[i] = compileRange(value, start, end, negated)
+		first, last, isRange := strings.Cut(part, "..")
+		start, err := value.parseConstant(first)
+		if err != nil {
+			return "", fmt.Errorf("invalid plural value %q", first)
+		}
+		if !isRange {
+			compiled[i] = compileEquals(value, start, negated)
 			continue
 		}
-		compiled[i] = compileEquals(value, part, negated)
+		end, err := value.parseConstant(last)
+		if err != nil || start > end {
+			return "", fmt.Errorf("invalid plural range %q", part)
+		}
+		hasRange = true
+		compiled[i] = compileRange(value, start, end, negated)
 	}
 	// CLDR ranges contain integers only. W ignores visible trailing zeros,
 	// so 3.0 is a member of 3..10 but 3.5 is not, even after modulo.
@@ -669,6 +677,15 @@ type compiledOperand struct {
 	fractional bool
 }
 
+func (v compiledOperand) parseConstant(text string) (uint64, error) {
+	// Generated int comparisons and moduli must also fit on 32-bit targets.
+	bits := 31
+	if v.exact {
+		bits = 63 // OperandValue methods take int64.
+	}
+	return strconv.ParseUint(strings.TrimSpace(text), 10, bits)
+}
+
 func compileOperand(expr string) (compiledOperand, error) {
 	operand, mod, hasMod := strings.Cut(expr, "%")
 	operand = strings.TrimSpace(operand)
@@ -679,12 +696,7 @@ func compileOperand(expr string) (compiledOperand, error) {
 	if !hasMod {
 		return value, nil
 	}
-	// Generated int operations must also compile on 32-bit targets.
-	bits := 31
-	if value.exact {
-		bits = 63 // OperandValue.Mod takes int64.
-	}
-	divisor, err := strconv.ParseUint(strings.TrimSpace(mod), 10, bits)
+	divisor, err := value.parseConstant(mod)
 	if err != nil || divisor == 0 {
 		return compiledOperand{}, fmt.Errorf("invalid plural modulus %q", mod)
 	}
@@ -720,9 +732,9 @@ func operandExpr(operand string) (compiledOperand, bool) {
 	}
 }
 
-func compileRange(value compiledOperand, start, end string, negated bool) string {
-	start = strings.TrimSpace(start)
-	end = strings.TrimSpace(end)
+func compileRange(value compiledOperand, first, last uint64, negated bool) string {
+	start := strconv.FormatUint(first, 10)
+	end := strconv.FormatUint(last, 10)
 	if value.exact {
 		if negated {
 			return value.expr + ".OutsideRange(" + start + ", " + end + ")"
@@ -735,8 +747,8 @@ func compileRange(value compiledOperand, start, end string, negated bool) string
 	return "(" + value.expr + " >= " + start + " && " + value.expr + " <= " + end + ")"
 }
 
-func compileEquals(value compiledOperand, want string, negated bool) string {
-	want = strings.TrimSpace(want)
+func compileEquals(value compiledOperand, n uint64, negated bool) string {
+	want := strconv.FormatUint(n, 10)
 	if value.exact {
 		if negated {
 			return value.expr + ".NotEqual(" + want + ")"

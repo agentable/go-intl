@@ -5,16 +5,18 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestLoadDatesLoadsGregorianCalendar(t *testing.T) {
+func TestLoadDatesCalendarPatternsAndSharedNames(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
 	mustWriteDayPeriods(t, root)
-	mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", gregorianCalendarFile), `{
+	dir := filepath.Join(root, "cldr-dates-full", "main", "en")
+	gregorian := `{
 		"main": {
 			"en": {
 				"dates": {
@@ -43,7 +45,33 @@ func TestLoadDatesLoadsGregorianCalendar(t *testing.T) {
 				}
 			}
 		}
-	}`)
+	}`
+	mustWriteFile(t, filepath.Join(dir, gregorianCalendarFile), gregorian)
+	if _, err := loadDates(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "ca-generic.json") {
+		t.Fatalf("missing ISO calendar error = %v", err)
+	}
+	baseISO := strings.NewReplacer("gregorian", "iso8601", "M/d/yy", "y-MM-dd").Replace(gregorian)
+	withFormats := func(formats string) string {
+		return strings.Replace(baseISO, `"dateTimeFormats": {`, `"dateTimeFormats": {`+formats, 1)
+	}
+	for _, formats := range []string{
+		"",
+		`"availableFormats": {"y":"y"},`,
+		`"availableFormats": {"yMd":"y"},`,
+		`"availableFormats": {"yMd":"y-'MM-dd'"},`,
+	} {
+		mustWriteFile(t, filepath.Join(dir, "ca-generic.json"), withFormats(formats))
+		if _, err := loadDates(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "yMd") {
+			t.Errorf("ISO formats %q error = %v, want invalid yMd", formats, err)
+		}
+	}
+	iso := withFormats(`"availableFormats": {"yMd":"y-MM-dd"},`)
+	changedNames := strings.Replace(iso, `"dateFormats":`, `"eras": {"eraNames":{"1":"different"}}, "dateFormats":`, 1)
+	mustWriteFile(t, filepath.Join(dir, "ca-generic.json"), changedNames)
+	if _, err := loadDates(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "iso8601 names") {
+		t.Fatalf("different ISO names error = %v", err)
+	}
+	mustWriteFile(t, filepath.Join(dir, "ca-generic.json"), iso)
 
 	got, err := loadDates(root, []string{undefinedLocale, "missing", "en"})
 	if err != nil {
@@ -58,6 +86,9 @@ func TestLoadDatesLoadsGregorianCalendar(t *testing.T) {
 	calendar, ok := got["en"].Calendars[gregorianCalendarType]
 	if !ok {
 		t.Fatalf("loadDates()[en].Calendars missing %q calendar", gregorianCalendarType)
+	}
+	if got := got["en"].Calendars["iso8601"].DateFormats["short"]; got != "y-MM-dd" {
+		t.Errorf("ISO short pattern = %q", got)
 	}
 	assertStringMap(t, "gregorian date formats", calendar.DateFormats, map[string]string{
 		"full":   "EEEE, MMMM d, y",
@@ -152,8 +183,8 @@ func TestLoadDatesRejectsInvalidShape(t *testing.T) {
 			mustWriteDayPeriods(t, root)
 			mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", gregorianCalendarFile), tc.doc)
 
-			if _, err := loadDates(root, []string{"en"}); err == nil {
-				t.Fatal("loadDates() succeeded, want error")
+			if _, err := loadDates(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "gregorian") {
+				t.Fatalf("loadDates() error = %v, want invalid Gregorian calendar", err)
 			}
 		})
 	}

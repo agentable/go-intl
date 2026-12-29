@@ -26,6 +26,7 @@ func runRelativeConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 		return
 	}
 
+	testcontract.AssertFormatFeature(t, "relativetimeformat", fixture)
 	constructorError := fixture.ErrorCode == "invalid_option"
 	if fixture.ExpectedRange != nil || fixture.ExpectedRangeParts != nil || fixture.ExpectedOK != nil || fixture.ExpectedLocales != nil ||
 		fixture.ErrorCode != "" && (fixture.Expected != nil || fixture.ExpectedParts != nil) ||
@@ -56,14 +57,11 @@ func runRelativeConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	}
 	if fixture.ErrorCode != "" {
 		operation := "Format()"
-		switch fixture.Feature {
-		case "", "format":
-			_, err = format.Format(value, input.Unit)
-		case "formatToParts":
+		if fixture.Feature == "formatToParts" {
 			operation = "FormatToParts()"
 			_, err = format.FormatToParts(value, input.Unit)
-		default:
-			t.Fatalf("unsupported relativetimeformat feature %q", fixture.Feature)
+		} else {
+			_, err = format.Format(value, input.Unit)
 		}
 		testcontract.AssertErrorCode(t, operation, err, fixture.ErrorCode, func(code string) error {
 			return conformanceRelativeFormatError(t, code)
@@ -120,21 +118,23 @@ func conformanceRelativeInput(t testing.TB, fixture conformance.Fixture) relativ
 func conformanceRelativeOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
-	var options struct {
-		LocaleMatcher   intl.LocaleMatcher `json:"localeMatcher"`
-		NumberingSystem string             `json:"numberingSystem"`
-		Style           Style              `json:"style"`
-		Numeric         Numeric            `json:"numeric"`
+	var opts Options
+	for key, raw := range fixture.OptionFields(t) {
+		value := testcontract.StringOption(t, fixture.ID, key, raw)
+		switch key {
+		case "localeMatcher":
+			opts.LocaleMatcher = intl.LocaleMatcher(value)
+		case "numberingSystem":
+			opts.NumberingSystem = value
+		case "style":
+			opts.Style = Style(value)
+		case "numeric":
+			opts.Numeric = Numeric(value)
+		default:
+			t.Fatalf("fixture %s: unknown option %q", fixture.ID, key)
+		}
 	}
-	if err := json.Unmarshal(fixture.Options, &options); err != nil {
-		t.Fatal(err)
-	}
-	return Options{
-		LocaleMatcher:   options.LocaleMatcher,
-		NumberingSystem: options.NumberingSystem,
-		Style:           options.Style,
-		Numeric:         options.Numeric,
-	}
+	return opts
 }
 
 func conformanceRelativeOptionError(t testing.TB, code string) error {

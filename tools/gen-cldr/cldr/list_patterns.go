@@ -17,7 +17,7 @@ type ListPattern struct {
 	End    string `json:"end"`
 }
 
-func loadListPatterns(root string, locales []string) (map[string]ListPatterns, error) {
+func loadListPatterns(root string, locales []string, parents localeParents) (map[string]ListPatterns, error) {
 	loaded := make(map[string]ListPatterns)
 	for _, locale := range locales {
 		if locale == undefinedLocale {
@@ -64,7 +64,7 @@ func loadListPatterns(root string, locales []string) (map[string]ListPatterns, e
 			loaded[locale] = patterns
 		}
 	}
-	return inheritedLocaleData(locales, loaded), nil
+	return inheritedLocaleData(locales, loaded, parents)
 }
 
 func validateListPattern(cldrKey string, pattern ListPattern) error {

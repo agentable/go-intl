@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"strconv"
 
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/locale"
@@ -25,12 +24,24 @@ type UnitDisplay string
 // UseGrouping selects integer grouping behavior. Mirrors Intl.NumberFormat option "useGrouping".
 type UseGrouping string
 
-// MarshalJSON preserves the Boolean false value of Intl's grouping slot.
+func (g UseGrouping) enabledStrategy() bool {
+	return g == UseGroupingAuto || g == UseGroupingAlways || g == UseGroupingMin2
+}
+
+func invalidGroupingValue(value string, err error) error {
+	return intl.NewError(intl.InvalidValue, numberFormatOwner, "useGrouping", value, "", `false, "auto", "always", or "min2"`, err)
+}
+
+// MarshalJSON encodes false or an enabled grouping strategy. Use omitzero
+// for optional settings where an empty strategy means the default.
 func (g UseGrouping) MarshalJSON() ([]byte, error) {
 	if g == UseGroupingFalse {
 		return []byte("false"), nil
 	}
-	return strconv.AppendQuote(make([]byte, 0, len(g)+2), string(g)), nil
+	if !g.enabledStrategy() {
+		return nil, invalidGroupingValue(string(g), nil)
+	}
+	return json.Marshal(string(g))
 }
 
 // UnmarshalJSON accepts false or an enabled grouping strategy.
@@ -43,7 +54,7 @@ func (g *UseGrouping) UnmarshalJSON(data []byte) error {
 	var name string
 	err := json.Unmarshal(data, &name)
 	next := UseGrouping(name)
-	if err != nil || (next != UseGroupingAuto && next != UseGroupingAlways && next != UseGroupingMin2) {
+	if err != nil || !next.enabledStrategy() {
 		switch jsontext.Value(data).Kind() {
 		case 't', 'n', '0':
 			name = string(data)
@@ -54,7 +65,7 @@ func (g *UseGrouping) UnmarshalJSON(data []byte) error {
 		default:
 			// Keep the decoded string and any syntax error.
 		}
-		return intl.NewError(intl.InvalidValue, numberFormatOwner, "useGrouping", name, "", `false, "auto", "always", or "min2"`, err)
+		return invalidGroupingValue(name, err)
 	}
 	*g = next
 	return nil

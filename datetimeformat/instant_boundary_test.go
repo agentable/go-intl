@@ -46,6 +46,95 @@ func TestInstantBoundary(t *testing.T) {
 	}
 }
 
+func TestInstantBoundaryYear(t *testing.T) {
+	t.Parallel()
+	// January 1 of years 2^31 and -2^31. time.Date takes a platform-sized int.
+	ad := time.Unix(67_767_976_233_532_800, 0)
+	bc := time.Unix(-67_768_100_567_971_200, 0)
+	for _, tc := range []struct {
+		year                        NumericStyle
+		digits, before, at, ancient string
+	}{
+		{NumericFieldStyle, "latn", "2147483647 AD", "2147483648 AD", "2147483649 BC"},
+		{TwoDigitFieldStyle, "latn", "47 AD", "48 AD", "49 BC"},
+		{TwoDigitFieldStyle, "hanidec", "四七 AD", "四八 AD", "四九 BC"},
+	} {
+		f, err := New("en-US", Options{TimeZone: "UTC", Year: tc.year, Era: "short", NumberingSystem: tc.digits})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := ad.Add(-time.Second)
+		for instant, want := range map[time.Time]string{before: tc.before, ad: tc.at, bc: tc.ancient} {
+			if got, parts := f.Format(instant), joinPartValues(f.FormatToParts(instant)); got != want || parts != want {
+				t.Errorf("Unix %d: Format = %q, parts = %q, want %q", instant.Unix(), got, parts, want)
+			}
+		}
+		// These years differ by 2^32, so an int32 comparison would collapse them.
+		parts := f.FormatRangeToParts(bc, ad)
+		assertRangePartsHaveEndpoints(t, parts)
+		if got := f.FormatRange(bc, ad); got != joinRangePartValues(parts) || !strings.Contains(got, tc.ancient) || !strings.Contains(got, tc.at) {
+			t.Errorf("FormatRange = %q, parts = %#v", got, parts)
+		}
+	}
+}
+
+func TestInstantBoundaryUnixSeconds(t *testing.T) {
+	t.Parallel()
+	b := time.Unix(math.MinInt64, 0).UTC()
+	// A Gregorian cycle exceeds time.Duration. Its date and weekday repeat.
+	const halfCycle = 146097 * 12 * time.Hour
+	prior := b.Add(-halfCycle).Add(-halfCycle)
+	for _, tc := range []struct {
+		zone, minute, previous, current, next, offset string
+	}{
+		{"UTC", "Sun, Jan 27, 292277022658 BC, 08:29:", "51", "52", "53", " GMT+00:00"},
+		{"+18:00", "Mon, Jan 28, 292277022658 BC, 02:29:", "51", "52", "53", " GMT+18:00"},
+		{"Europe/Paris", "Sun, Jan 27, 292277022658 BC, 08:39:", "12", "13", "14", " GMT+00:09:21"},
+	} {
+		f, err := New("en-US", Options{
+			TimeZone: tc.zone, TimeZoneName: LongOffsetTimeZoneName,
+			Weekday: "short", Era: "short", Year: "numeric", Month: "short", Day: "numeric",
+			HourCycle: H23HourCycle, Hour: "2-digit", Minute: "2-digit", Second: "2-digit", FractionalSecondDigits: 3,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		priorMinute := strings.Replace(tc.minute, "292277022658", "292277023058", 1)
+		if got, want := f.Format(prior), priorMinute+tc.current+".000"+tc.offset; got != want {
+			t.Errorf("%s one cycle earlier = %q, want %q", tc.zone, got, want)
+		}
+		for delta, second := range map[time.Duration]string{
+			-time.Second: tc.previous + ".000", -time.Millisecond: tc.previous + ".999",
+			-time.Nanosecond: tc.current + ".000", 0: tc.current + ".000",
+			time.Nanosecond: tc.current + ".001", time.Millisecond: tc.current + ".001", time.Second: tc.next + ".000",
+		} {
+			at, want := b.Add(delta), tc.minute+second+tc.offset
+			if got, parts := f.Format(at), joinPartValues(f.FormatToParts(at)); got != want || parts != want || string(f.AppendFormat([]byte("!"), at)) != "!"+want {
+				t.Errorf("%s %s: Format = %q, parts = %q, want %q", tc.zone, delta, got, parts, want)
+			}
+		}
+		for _, delta := range []time.Duration{-time.Nanosecond, -time.Millisecond} {
+			a := b.Add(delta)
+			for _, pair := range [][2]time.Time{{a, b}, {b, a}} {
+				start, end := pair[0], pair[1]
+				got := f.FormatRange(start, end)
+				parts := f.FormatRangeToParts(start, end)
+				if got != joinRangePartValues(parts) || string(f.AppendFormatRange([]byte("!"), start, end)) != "!"+got {
+					t.Errorf("range %q, parts %#v", got, parts)
+				}
+				if delta == -time.Nanosecond {
+					assertRangePartsShared(t, parts)
+					if got != f.Format(b) {
+						t.Errorf("sub-millisecond range = %q, want %q", got, f.Format(b))
+					}
+				} else {
+					assertRangePartsHaveEndpoints(t, parts)
+				}
+			}
+		}
+	}
+}
+
 func TestLisbonMetazoneBoundaries(t *testing.T) {
 	t.Parallel()
 	f, err := New("en-US", Options{TimeZone: "Europe/Lisbon", TimeZoneName: LongTimeZoneName})

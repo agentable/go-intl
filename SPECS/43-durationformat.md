@@ -28,13 +28,16 @@ component owns the sign, including when leading zero components are present.
 When a unit word expresses the count without digits, keep the minus sign
 before the word. Its sign and direction marks carry the same unit. For
 example, a negative duration of one day and three hours in long Arabic
-places the only sign on the day.
+places the only sign on the day. In `ar`, long style renders one second as
+`ثانية` and negative one second as `"\u200e-ثانية"` in JSON.
 
 Treat the numeric clock as a single list item. Use the time separator only
 between displayed numeric fields. For example, in `en`, 3 minutes and 4 seconds
 give `3 min, 4` with `Seconds: NumericUnitStyle` and `3:04` with
-`Minutes: NumericUnitStyle`. The [Node observations](../durationformat/testdata/divergences.md)
-also cover digital clocks with hidden leading fields.
+`Minutes: NumericUnitStyle`. All fields use the resolved numbering system.
+In `ar-EG`, a digital clock displays `١:٠٢:٠٣` by default and `1:02:03` with
+`NumberingSystem: "latn"`. The [Node observations](../durationformat/testdata/divergences.md)
+record differences in signs, digits and clock separators.
 
 Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. A service locale requires unit, number, list and plural data.
 

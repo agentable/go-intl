@@ -53,6 +53,36 @@ func TestAbidjanTimeZoneNames(t *testing.T) {
 	}
 }
 
+func TestChitaMetazoneGap(t *testing.T) {
+	t.Parallel()
+	f, err := New("en-US", Options{TimeZone: "Asia/Chita", TimeZoneName: LongTimeZoneName, Hour: NumericFieldStyle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// CLDR leaves one hour between the Yakutsk and Irkutsk periods.
+	start := time.Date(2014, time.October, 25, 16, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{start.Add(-time.Millisecond), "Yakutsk Standard Time"},
+		{start, "GMT+08:00"},
+		{end.Add(-time.Millisecond), "GMT+08:00"},
+		{end, "Irkutsk Standard Time"},
+	} {
+		var name string
+		for _, part := range f.FormatToParts(tc.at) {
+			if part.Type == PartTimeZoneName {
+				name = part.Value
+			}
+		}
+		if name != tc.want {
+			t.Errorf("time zone at %v = %q, want %q", tc.at, name, tc.want)
+		}
+	}
+}
+
 func TestDublinTimeZoneNames(t *testing.T) {
 	t.Parallel()
 	spring := time.Date(2025, time.March, 30, 1, 0, 0, 0, time.UTC)

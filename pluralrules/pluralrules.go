@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 
 	pubdecimal "github.com/agentable/go-intl/decimal"
@@ -35,7 +36,11 @@ func (c Category) String() string {
 	return pluralop.Category(c).String()
 }
 
+// MarshalText encodes a category name and rejects out-of-range values.
 func (c Category) MarshalText() ([]byte, error) {
+	if c > Other {
+		return nil, invalidCategory(strconv.Itoa(int(c)))
+	}
 	return pluralop.Category(c).MarshalText()
 }
 
@@ -43,10 +48,14 @@ func (c Category) MarshalText() ([]byte, error) {
 func (c *Category) UnmarshalText(text []byte) error {
 	category, ok := pluralop.ParseCategory(string(text))
 	if !ok {
-		return ecma402.InvalidValueErrorExpected("pluralrules", "category", string(text), "", "zero, one, two, few, many or other", nil)
+		return invalidCategory(string(text))
 	}
 	*c = Category(category)
 	return nil
+}
+
+func invalidCategory(value string) error {
+	return ecma402.InvalidValueErrorExpected(pluralRulesOwner, "category", value, "", "zero, one, two, few, many or other", nil)
 }
 
 // UnmarshalJSONFrom rejects null, which would otherwise become the valid

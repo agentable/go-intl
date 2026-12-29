@@ -16,6 +16,7 @@ type Matcher struct {
 	derived               []bool
 	byLanguage            map[string][]int
 	exact                 map[string]string
+	maxExactSize          int
 	dataLocaleByAvailable map[string]string
 	maximizedByLocale     map[string]string
 	maximizer             Maximizer
@@ -51,7 +52,7 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 	m.distanceProfile = compileDefaultLanguageMatchingProfile(m.maximizer)
 	for _, loc := range available {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
-		m.exact[noExtensionLocale] = loc.locale
+		m.addExact(noExtensionLocale, loc.locale)
 		m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
 		if isBareOrPrivateUnd(noExtensionLocale) {
 			continue
@@ -66,6 +67,11 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 		m.maximizedByLocale[noExtensionLocale] = maximizedLocale
 	}
 	return m
+}
+
+func (m *Matcher) addExact(key, available string) {
+	m.exact[key] = available
+	m.maxExactSize = max(m.maxExactSize, len(key))
 }
 
 // MatchExact checks a single request without scoring or prefix fallback.
@@ -85,7 +91,7 @@ func (m *Matcher) Match(requested []string, defaultLocale string, alg Algorithm)
 	if m == nil {
 		return Result{Locale: defaultLocale, DataLocale: defaultLocale}
 	}
-	if alg == AlgorithmLookup {
+	if alg == AlgorithmLookup || m.distanceProfile.rules == nil {
 		return m.lookup(requested, defaultLocale)
 	}
 	return m.bestFit(requested, defaultLocale)
@@ -105,8 +111,11 @@ func (m *Matcher) lookup(requested []string, defaultLocale string) Result {
 func (m *Matcher) bestAvailableLocale(locale string) string {
 	candidate := locale
 	for {
-		if available, ok := m.exact[candidate]; ok {
-			return available
+		// Avoid hashing every long prefix of a private-use suffix.
+		if len(candidate) <= m.maxExactSize {
+			if available, ok := m.exact[candidate]; ok {
+				return available
+			}
 		}
 		pos := truncationPosition(candidate)
 		if pos < 0 {
@@ -257,7 +266,15 @@ func (m *Matcher) defaultResult(defaultLocale string) Result {
 
 // NewExactMatcher compiles canonical application locales without adding
 // constructor data fallbacks. Callers validate and deduplicate the input.
-func NewExactMatcher(available []string, maximizer Maximizer) *Matcher {
+// A fixed lookup matcher needs only the resource names, never distance rules.
+func NewExactMatcher(available []string, algorithm Algorithm, maximizer Maximizer) *Matcher {
+	if algorithm == AlgorithmLookup {
+		m := &Matcher{exact: make(map[string]string, len(available))}
+		for _, tag := range available {
+			m.addExact(tag, tag)
+		}
+		return m
+	}
 	locales := make([]availableLocale, len(available))
 	for i, loc := range available {
 		locales[i] = availableLocale{locale: loc, dataLocale: loc}

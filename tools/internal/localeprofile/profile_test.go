@@ -1,25 +1,52 @@
 package localeprofile
 
 import (
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 )
+
+func TestManifestMatchesLocaleProfile(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join("..", "..", "locale-profile.json")
+	profile, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := cldrlocale.Manifest()
+	if !slices.Equal(manifest.LocaleProfile, profile.Locales) {
+		t.Fatalf("manifest locales = %v, want %v", manifest.LocaleProfile, profile.Locales)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := cldrlocale.InputHash{Name: "tools/locale-profile.json", SHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}
+	if !slices.Contains(manifest.InputHashes, want) {
+		t.Errorf("manifest missing profile digest %s", want.SHA256)
+	}
+}
 
 func TestProfileNormalize(t *testing.T) {
 	t.Parallel()
 
 	profile := Profile{
-		Locales: []string{"zh-hans-cn", "en", "und", "en", "", "hy-SU", "hy-RU"},
+		Locales: []string{"zh-hans-cn", "en", "und", "en", "", "iw", "hy-SU", "hy-RU"},
 	}
 	if err := profile.Normalize(); err != nil {
 		t.Fatalf("Normalize() error = %v", err)
 	}
-	if got, want := strings.Join(profile.Locales, ","), "en,hy-AM,hy-RU,zh-Hans-CN"; got != want {
+	if got, want := strings.Join(profile.Locales, ","), "en,he,hy-AM,hy-RU,zh-Hans-CN"; got != want {
 		t.Fatalf("Locales = %q, want %q", got, want)
 	}
 }

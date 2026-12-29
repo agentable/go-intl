@@ -174,26 +174,6 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 			},
 		},
 		{
-			name:  "number edge",
-			match: numberEdgeExpected("negative-zero"),
-			valid: Fixture{ID: "numberformat-node-v26-negative-zero-sign", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
-			invalids: []Fixture{
-				{ID: "numberformat-node-v26-positive-zero-sign", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
-				{ID: "numberformat-node-v26-negative-zero-sign", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Expected: &expected, ExpectedResolved: resolved},
-				{ID: "numberformat-node-v26-negative-zero-sign", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Expected: &expected, ExpectedParts: parts},
-			},
-		},
-		{
-			name:  "locale info",
-			match: localeInfoExpected("week-info-rg"),
-			valid: Fixture{ID: "locale-node-v26-week-info-rg-us", Source: nodeWitnessSource(nodeSourceLocaleInfo), Feature: string(nodeFeatureWeekInfo), ExpectedResolved: resolved},
-			invalids: []Fixture{
-				{ID: "locale-node-v26-week-info-sd-us", Source: nodeWitnessSource(nodeSourceLocaleInfo), Feature: string(nodeFeatureWeekInfo), ExpectedResolved: resolved},
-				{ID: "locale-node-v26-week-info-rg-us", Source: nodeWitnessSource(nodeSourceLocaleInfo), Feature: string(nodeFeatureCanonicalize), ExpectedResolved: resolved},
-				{ID: "locale-node-v26-week-info-rg-us", Source: nodeWitnessSource(nodeSourceLocaleInfo), Feature: string(nodeFeatureWeekInfo)},
-			},
-		},
-		{
 			name:  "datetime edge",
 			match: dateTimeEdgeExpected("day-period-time-zone-name-spacing"),
 			valid: Fixture{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
@@ -387,5 +367,67 @@ func TestNodeWitnessOptionConflicts(t *testing.T) {
 		if got := precedence(f); got != tc.want {
 			t.Errorf("hour cycle witness for %s with %s = %v, want %v", tc.options, tc.resolved, got, tc.want)
 		}
+	}
+}
+
+func TestNodeWitnessBoundaryInputs(t *testing.T) {
+	t.Parallel()
+
+	negativeZero := nodeWitnessTopicMatch(t, "numberformat", "negative zero edge")
+	f := Fixture{ID: "renamed", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Options: jsontext.Value(`{"signDisplay":"auto"}`),
+		Input: jsontext.Value(`"-0"`), Expected: new("-0"), ExpectedResolved: jsontext.Value(`{"signDisplay":"auto"}`),
+		ExpectedParts: []Part{{Type: "minusSign", Value: "-"}, {Type: "integer", Value: "0"}}}
+	if !negativeZero(f) {
+		t.Error("renamed negative zero was not counted")
+	}
+	f.ID = "numberformat-node-v26-negative-zero-sign"
+	f.Input, f.Expected, f.ExpectedParts = jsontext.Value(`"0"`), new("0"), f.ExpectedParts[1:]
+	if negativeZero(f) {
+		t.Error("positive zero counted as negative zero")
+	}
+
+	for _, tc := range []struct{ topic, key, input string }{
+		{"rg week-info override", "rg", "en-US-u-rg-gbzzzz"},
+		{"sd week-info region", "sd", "und-u-sd-gbeng"},
+		{"fw week-info override", "fw", "en-US-u-fw-mon"},
+	} {
+		match := nodeWitnessTopicMatch(t, "locale", tc.topic)
+		fixture := Fixture{ID: "renamed", Source: nodeWitnessSource(nodeSourceLocaleInfo), Locale: tc.input,
+			Feature: "weekInfo", Options: jsontext.Value(`{}`), Input: jsontext.Value(`"` + tc.input + `"`),
+			ExpectedResolved: jsontext.Value(`{"firstDay":1,"weekend":[6,7]}`)}
+		if !match(fixture) {
+			t.Errorf("%s rejected a matching extension", tc.topic)
+		}
+		fixture.ID = "locale-node-v26-week-info-" + tc.key
+		fixture.Input = jsontext.Value(`"en-GB"`)
+		if match(fixture) {
+			t.Errorf("%s accepted a tag without an extension", tc.topic)
+		}
+	}
+}
+
+func TestNodeWitnessListContext(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "listformat")
+	writeCoverageFixtureFile(t, root, "node/smoke.json", `[{"id":"list","source":"node:v26.0.0:listformat","locale":"en","options":{},"input":["a"],"expected":"a"}]`)
+	writeCoverageFixtureFile(t, root, "node/errors.json", `[{"id":"invalid","source":"node:v26.0.0:listformat:errors","locale":"en","options":{"style":"bad"},"input":[],"errorCode":"invalid_option"}]`)
+	for _, tc := range []struct{ topic, input, row string }{
+		{"spanish", `["uno","iglesia"]`, `[{"id":"es","source":"node:v26.15.0:listformat:contextual-spanish","locale":"es","feature":"format",
+			"options":{"type":"conjunction"},"input":["uno","iglesia"],"expected":"uno e iglesia",
+			"expectedParts":[{"type":"element","value":"uno"},{"type":"literal","value":" e "},{"type":"element","value":"iglesia"}]}]`},
+		{"hebrew", `["א","B"]`, `[{"id":"he","source":"node:v26.15.0:listformat:contextual-hebrew","locale":"he","feature":"format",
+			"options":{"type":"conjunction"},"input":["א","B"],"expected":"א ו-B",
+			"expectedParts":[{"type":"element","value":"א"},{"type":"literal","value":" ו-"},{"type":"element","value":"B"}]}]`},
+	} {
+		path := "node/" + tc.topic + ".json"
+		writeCoverageFixtureFile(t, root, path, strings.Replace(tc.row, tc.input, `["a","ב"]`, 1))
+		if err := ValidateNodeWitnessCoverage([]string{root}); !errors.Is(err, errMissingNodeWitnessCoverage) || !strings.Contains(err.Error(), tc.topic) {
+			t.Errorf("unrelated input covered %s: %v", tc.topic, err)
+		}
+		writeCoverageFixtureFile(t, root, path, tc.row)
+	}
+	if err := ValidateNodeWitnessCoverage([]string{root}); err != nil {
+		t.Fatal(err)
 	}
 }

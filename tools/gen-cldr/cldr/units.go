@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	cldrpattern "github.com/agentable/go-intl/internal/pattern"
 	"github.com/agentable/go-intl/internal/unitid"
@@ -25,6 +26,18 @@ var (
 	unitLoaderWidths         = [...]string{"long", "short", "narrow"}
 	unitLoaderSanctionedKeys = sanctionedUnitKeySet()
 )
+
+// ValidateCoverage checks the simple units used directly and in compound units.
+func (units Units) ValidateCoverage() error {
+	for _, unit := range unitid.SanctionedSimpleUnitIdentifiers() {
+		for _, width := range unitLoaderWidths {
+			if units[unit].Patterns[width][unit]["other"] == "" {
+				return fmt.Errorf("missing %s unit pattern for %q", width, unit)
+			}
+		}
+	}
+	return nil
+}
 
 func loadUnits(root string, locales []string) (map[string]Units, error) {
 	out := make(map[string]Units)
@@ -95,7 +108,7 @@ func loadUnits(root string, locales []string) (map[string]Units, error) {
 				}
 				data.Patterns[width][unit] = patterns
 				if perUnit, ok := fields["perUnitPattern"]; ok {
-					if !validUnitPlaceholder(perUnit) {
+					if !hasSinglePlaceholder(perUnit) {
 						return nil, fmt.Errorf("parse %s %s %s: perUnitPattern requires exactly one {0} in %q", path, width, key, perUnit)
 					}
 					if data.PerUnit == nil {
@@ -138,7 +151,7 @@ func unitCompoundPattern(widthUnits map[string]map[string]string) (string, error
 	return pattern, nil
 }
 
-func validUnitPlaceholder(pattern string) bool {
+func hasSinglePlaceholder(pattern string) bool {
 	before, after, ok := strings.Cut(pattern, "{0}")
 	return ok && !strings.ContainsAny(before, "{}") && !strings.ContainsAny(after, "{}")
 }
@@ -158,8 +171,11 @@ func unitPluralPatterns(fields map[string]string) (map[string]string, error) {
 			return nil, fmt.Errorf("%s empty", field)
 		}
 		// Some singular and dual forms express the quantity in words.
-		if strings.ContainsAny(value, "{}") && !validUnitPlaceholder(value) {
-			return nil, fmt.Errorf("%s allows only a single {0} placeholder, got %q", field, value)
+		if (plural == "other" || strings.ContainsAny(value, "{}")) && !hasSinglePlaceholder(value) {
+			return nil, fmt.Errorf("%s requires exactly one {0} in %q", field, value)
+		}
+		if plural == "other" && !hasUnitText(value) {
+			return nil, fmt.Errorf("%s missing unit text in %q", field, value)
 		}
 		patterns[plural] = value
 	}
@@ -167,6 +183,15 @@ func unitPluralPatterns(fields map[string]string) (map[string]string, error) {
 		return nil, fmt.Errorf("unitPattern-count data missing")
 	}
 	return patterns, nil
+}
+
+func hasUnitText(pattern string) bool {
+	for _, r := range strings.Replace(pattern, "{0}", "", 1) {
+		if unicode.IsPrint(r) && !unicode.IsSpace(r) && !unicode.IsMark(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func sanctionedUnitKeySet() map[string]bool {

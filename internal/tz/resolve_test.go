@@ -2,6 +2,7 @@ package tz
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 )
@@ -303,6 +304,7 @@ func TestHasDSTBetween(t *testing.T) {
 	}
 	start := time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
+	earliest := time.Unix(math.MinInt64, 0)
 	for _, tc := range []struct {
 		name       string
 		start, end time.Time
@@ -316,6 +318,7 @@ func TestHasDSTBetween(t *testing.T) {
 		{"future leap year boundary", time.Date(2040, 12, 31, 0, 0, 0, 0, time.UTC), time.Date(2041, 4, 1, 0, 0, 0, 0, time.UTC), true},
 		{"future leap year before DST", time.Date(2040, 12, 31, 12, 0, 0, 0, time.UTC), time.Date(2041, 3, 10, 7, 0, 0, 0, time.UTC), false},
 		{"empty", start, start, false},
+		{"crosses Unix seconds lower bound", earliest.Add(-184 * 24 * time.Hour), earliest.Add(184 * 24 * time.Hour), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := HasDSTBetween(loc, tc.start, tc.end); got != tc.want {

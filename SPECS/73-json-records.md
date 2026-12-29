@@ -76,10 +76,14 @@ Currency, unit, and compact display fields use string values with `omitempty`.
 Fraction digit limits use `*int` to preserve explicit zero. Significant digit
 limits use `int` with `omitzero`. The same digit rules apply to PluralRules.
 
-`UseGrouping` always emits a property. Its disabled value marshals as Boolean
+`ResolvedOptions` always includes `useGrouping`. Its disabled value marshals as Boolean
 `false`. Enabled strategies marshal as `"auto"`, `"min2"`, or `"always"`.
-Decoding accepts exactly these four values. The string `"false"` is invalid.
-An error leaves the grouping strategy unchanged.
+Encoding and decoding accept exactly these four values. The string `"false"`
+is invalid. Encoding an empty or unknown strategy returns `intl.ErrInvalidValue`.
+A failed decode leaves the grouping strategy unchanged. For settings that
+use the default, omit `useGrouping` with the `omitzero` tag. Remove legacy
+`"useGrouping":""` entries from settings and regenerate incomplete resolved
+records with `ResolvedOptions`.
 
 ### Intl.DateTimeFormat
 
@@ -171,12 +175,23 @@ and leaves the receiver unchanged if any day is invalid. When encoding,
 supply Go weekdays from `time.Sunday` (0) through `time.Saturday` (6).
 A Go value of 7 is invalid, even though Sunday is 7 on the wire.
 Decoding honors the caller's JSON options, including rejection of unknown
-members. Each `pluralCategories` entry must name a category. JSON `null`
-is invalid even though `"zero"` is a valid category.
+members.
+
+Each `pluralCategories` entry must name a [category](40-pluralrules.md).
+JSON `null` is invalid even though `"zero"` is a valid category.
+Encoding an out-of-range category returns `intl.ErrInvalidValue`. Older
+writers may have stored these as `"other"`. If the original category is
+uncertain, regenerate the record from its formatter settings.
 
 `locale.Options.Variants` is a string. An empty value preserves the source
 variants. Locale JSON remains the full canonical string, including grammatical
-unknown subtags. See [locale identity](10-locale.md).
+unknown subtags. Decoding `null` into a `locale.Locale` with `encoding/json/v2`
+returns `intl.ErrInvalidValue` and leaves the locale unchanged. This also
+rejects `null` entries in a `locale.List`.
+For legacy records, replace `null` with `"und"` only if that preference was
+intended. Remove missing preferences from lists, since each entry affects
+matching order. Use `*locale.Locale` for a nullable field.
+See [locale identity](10-locale.md).
 
 ## Reading complete records
 

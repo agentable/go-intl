@@ -24,6 +24,15 @@ func TestNumberConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"unsupported feature", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"minimumIntegerDigits":0}`), Expected: new("1")}, "unsupported numberformat feature"},
+		{"range feature on single", conformance.Fixture{Feature: "formatRange", Expected: new("1")}, "unsupported numberformat feature"},
+		{"single feature on range", conformance.Fixture{Feature: "format", Input: rangeInput, ExpectedRange: new("1–2")}, "unsupported numberformat feature"},
+		{"integer digits zero", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":0}`), Expected: new("1")}, "fixture observation: options.minimumIntegerDigits"},
+		{"integer digits null", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":null}`), Expected: new("1")}, "fixture observation: options.minimumIntegerDigits"},
+		{"null fraction limit", conformance.Fixture{Options: jsontext.Value(`{"maximumFractionDigits":null}`), Expected: new("1")}, "options.maximumFractionDigits"},
+		{"integer and fraction digits", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":1,"maximumFractionDigits":0}`), Expected: new("1")}, ""},
+		{"significant digits zero", conformance.Fixture{Options: jsontext.Value(`{"maximumSignificantDigits":0}`), Expected: new("1")}, "options.maximumSignificantDigits"},
+		{"zero increment with error", conformance.Fixture{Options: jsontext.Value(`{"style":"bad","roundingIncrement":0}`), ErrorCode: "invalid_option"}, "options.roundingIncrement"},
 		{"foreign ok", conformance.Fixture{Expected: new("1"), ExpectedOK: new(false)}, "unsupported numberformat observation"},
 		{"foreign locales", conformance.Fixture{Expected: new("1"), ExpectedLocales: []string{}}, "unsupported numberformat observation"},
 		{"constructor error and text", conformance.Fixture{Options: jsontext.Value(`{"style":"bad"}`), ErrorCode: "invalid_option", Expected: new("IMPOSSIBLE")}, "unsupported numberformat observation"},

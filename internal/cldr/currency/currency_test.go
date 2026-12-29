@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/agentable/go-intl/internal/cldr/codec"
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/testcontract"
 	"github.com/agentable/go-intl/internal/testprocess"
@@ -46,7 +47,7 @@ func TestCurrencyNamesDecodeOnlyRequestedLocales(t *testing.T) {
 		var wg sync.WaitGroup
 		for range 16 {
 			wg.Go(func() {
-				if CanonicalName(loc, "USD") == "" || Symbol(loc, "USD") == "" {
+				if name, found := CanonicalName(loc, "USD"); !found || name == "" || Symbol(loc, "USD") == "" {
 					t.Errorf("missing USD name or symbol for %s", tag)
 				}
 			})
@@ -123,8 +124,8 @@ func TestSmokeKnownNames(t *testing.T) {
 	if got := DisplayName(loc, "USD", "unknown"); got != other {
 		t.Errorf("DisplayName(USD, unknown plural) = %q, want other form %q", got, other)
 	}
-	if got, want := CanonicalName(loc, "USD"), "US Dollar"; got != want {
-		t.Errorf("CanonicalName(USD) = %q, want %q", got, want)
+	if got, found := CanonicalName(loc, "USD"); !found || got != "US Dollar" {
+		t.Errorf("CanonicalName(USD) = %q, %t, want US Dollar, true", got, found)
 	}
 	if got, want := Symbol(loc, "USD"), "$"; got != want {
 		t.Errorf("Symbol(USD) = %q, want %q", got, want)
@@ -138,6 +139,15 @@ func TestSmokeKnownNames(t *testing.T) {
 
 	assertMissingCurrencyNames(t, cldrlocale.Undefined, "USD")
 	assertMissingCurrencyNames(t, loc, "ZZZ")
+}
+
+func TestDecodeEmptyCurrencyName(t *testing.T) {
+	t.Parallel()
+	empty := codec.NewReader("\x02\x00")
+	missing := codec.NewReader("\x00")
+	if got := decodeCurrencyNames(&empty); got.canonical != "" || !got.hasCanonical || decodeCurrencyNames(&missing).hasCanonical {
+		t.Fatal("an explicit empty name was decoded as missing")
+	}
 }
 
 func TestLocaleNamesMissingCodeReturnsZeroRecord(t *testing.T) {
@@ -160,8 +170,8 @@ func assertMissingCurrencyNames(t *testing.T, loc Locale, code string) {
 	if got := DisplayName(loc, code, "other"); got != "" {
 		t.Errorf("DisplayName(%v, %s, other) = %q, want empty", loc, code, got)
 	}
-	if got := CanonicalName(loc, code); got != "" {
-		t.Errorf("CanonicalName(%v, %s) = %q, want empty", loc, code, got)
+	if got, found := CanonicalName(loc, code); found || got != "" {
+		t.Errorf("CanonicalName(%v, %s) = %q, %t, want missing", loc, code, got, found)
 	}
 	if got := Symbol(loc, code); got != "" {
 		t.Errorf("Symbol(%v, %s) = %q, want empty", loc, code, got)

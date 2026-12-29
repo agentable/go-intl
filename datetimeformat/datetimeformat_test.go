@@ -256,12 +256,71 @@ func TestDateTimeFormatFallsBackForUnsupportedLocaleCalendar(t *testing.T) {
 func TestDateTimeFormatSupportsISO8601Calendar(t *testing.T) {
 	t.Parallel()
 
-	format, err := NewForLocales(locale.List{intltest.Locale(t, "en-US")}, Options{Calendar: "iso8601"})
-	if err != nil {
-		t.Fatalf("New(calendar=iso8601) error = %v", err)
+	start := time.Date(2020, time.January, 2, 3, 4, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		tag      string
+		options  Options
+		calendar string
+		want     string
+	}{
+		{"en-US", Options{Calendar: "iso8601"}, "iso8601", "2020-01-02"},
+		{"en-US-u-ca-iso8601", Options{Calendar: "gregory"}, "gregory", "1/2/2020"},
+		{"en-US-u-ca-gregory", Options{Calendar: "iso8601", DateStyle: ShortStyle, NumberingSystem: "arab"}, "iso8601", "٢٠٢٠-٠١-٠٢"},
+		{"fr-u-ca-iso8601", Options{DateStyle: LongStyle}, "iso8601", "2020 janvier 2"},
+		{"en-u-ca-iso8601", Options{DateStyle: FullStyle}, "iso8601", "2020 January 2, Thursday"},
+		{"en-u-ca-iso8601", Options{DateStyle: ShortStyle, TimeStyle: ShortStyle, HourCycle: H23HourCycle}, "iso8601", "2020-01-02 03:04"},
+		{"en-US", Options{DateStyle: ShortStyle}, "gregory", "1/2/20"},
+	} {
+		tc.options.TimeZone = "UTC"
+		f, err := New(tc.tag, tc.options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.ResolvedOptions().Calendar; got != tc.calendar {
+			t.Errorf("%s calendar = %q, want %q", tc.tag, got, tc.calendar)
+		}
+		text, parts := f.Format(start), f.FormatToParts(start)
+		appended := string(f.AppendFormat([]byte("on "), start))
+		if text != tc.want || joinPartValues(parts) != tc.want || appended != "on "+tc.want {
+			t.Errorf("%s %s = %q, parts %v, appended %q, want %q", tc.tag, tc.calendar, text, parts, appended, tc.want)
+		}
 	}
-	if got := format.ResolvedOptions().Calendar; got != "iso8601" {
-		t.Fatalf("ResolvedOptions().Calendar = %q, want iso8601", got)
+}
+
+func TestISO8601DateIntervals(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2020, time.January, 2, 3, 4, 0, 0, time.UTC)
+	end := start.AddDate(0, 0, 1)
+	f, err := New("en-u-ca-iso8601", Options{
+		TimeZone: "UTC", Year: NumericFieldStyle, Month: TwoDigitMonthStyle, Day: TwoDigitFieldStyle,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Format(start); got != "2020-01-02" {
+		t.Fatalf("ISO date = %q", got)
+	}
+	for _, pair := range [][2]time.Time{{start, end}, {end, start}} {
+		a, b := pair[0], pair[1]
+		want := a.Format(time.DateOnly) + " – " + b.Format(time.DateOnly)
+		parts := f.FormatRangeToParts(a, b)
+		if got := f.FormatRange(a, b); got != want || joinRangePartValues(parts) != want ||
+			string(f.AppendFormatRange([]byte("on "), a, b)) != "on "+want {
+			t.Errorf("ISO interval = %q, want %q", got, want)
+		}
+		if len(parts) != 11 || parts[0].Type != PartYear || parts[0].Source != intl.StartRange ||
+			parts[5].Source != intl.Shared || parts[6].Type != PartYear || parts[6].Source != intl.EndRange {
+			t.Errorf("ISO interval parts = %+v", parts)
+		}
+	}
+
+	zh, err := New("zh-Hans-u-ca-iso8601", Options{TimeZone: "UTC", DateStyle: MediumStyle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := zh.FormatRange(start, end); got != "2020年1月2–3日" {
+		t.Errorf("Chinese ISO interval = %q", got)
 	}
 }
 

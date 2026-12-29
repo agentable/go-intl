@@ -49,8 +49,8 @@ func TestCurrencyRoundTrip(t *testing.T) {
 					t.Errorf("DisplayName(%q, %q, %q) = %q, want %q", localeTag, code, plural, got, want)
 				}
 			}
-			if got := currency.CanonicalName(loc, code); got != names.Canonical {
-				t.Errorf("CanonicalName(%q, %q) = %q, want %q", localeTag, code, got, names.Canonical)
+			if got, found := currency.CanonicalName(loc, code); got != names.Canonical || found != names.HasCanonical {
+				t.Errorf("CanonicalName(%q, %q) = %q, %t, want %q, %t", localeTag, code, got, found, names.Canonical, names.HasCanonical)
 			}
 			if names.Symbol != "" {
 				if got := currency.Symbol(loc, code); got != names.Symbol {
@@ -75,7 +75,7 @@ func TestSupportedCurrencyMembershipDoesNotDependOnFractions(t *testing.T) {
 	t.Parallel()
 	data := extract.CurrencyData{
 		Fractions:  map[string]cldr.CurrencyFraction{"DEFAULT": {}, "AAA": {}},
-		Currencies: map[string]cldr.Currencies{"en": {"USD": {Canonical: "US dollar"}, "XXX": {Canonical: "unknown currency"}}},
+		Currencies: map[string]cldr.Currencies{"en": {"USD": {HasCanonical: true, Canonical: "US dollar"}, "XXX": {HasCanonical: true, Canonical: "unknown currency"}}},
 	}
 	want := []string{"USD", "XXX"}
 	if got := supportedCurrencyValues(data); !slices.Equal(got, want) {

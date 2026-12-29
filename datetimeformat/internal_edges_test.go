@@ -74,14 +74,14 @@ func TestDateTimeFormatPatternLiteralEdges(t *testing.T) {
 func TestDateTimeStylePatternFallsBackToStandardPattern(t *testing.T) {
 	t.Parallel()
 
-	gregorian := &cldrdate.Gregorian{
+	formats := &cldrdate.Patterns{
 		DateTimeAtFormats: [4]string{"at-full"},
 		DateTimeFormats:   [4]string{"standard-full", "standard-long", "standard-medium", "standard-short"},
 	}
-	if got := dateTimeStylePattern(gregorian, FullStyle); got != "at-full" {
+	if got := dateTimeStylePattern(formats, FullStyle); got != "at-full" {
 		t.Fatalf("dateTimeStylePattern(full) = %q, want at-full", got)
 	}
-	if got := dateTimeStylePattern(gregorian, MediumStyle); got != "standard-medium" {
+	if got := dateTimeStylePattern(formats, MediumStyle); got != "standard-medium" {
 		t.Fatalf("dateTimeStylePattern(medium fallback) = %q, want standard-medium", got)
 	}
 }
@@ -160,27 +160,28 @@ func TestDateTimeFormatIntervalAndTimeZoneHelpers(t *testing.T) {
 func TestDateTimeFormatSmallFormattingHelpers(t *testing.T) {
 	t.Parallel()
 
-	gregorian := &cldrdate.Gregorian{
+	formats := &cldrdate.Patterns{
 		DateFormats:     [4]string{"date-full", "date-long", "date-medium", "date-short"},
 		TimeFormats:     [4]string{"time-full", "time-long", "time-medium", "time-short"},
 		DateTimeFormats: [4]string{"both-full", "both-long", "both-medium", "both-short"},
 	}
-	if got := dateStylePattern(gregorian, LongStyle); got != "date-long" {
+	if got := dateStylePattern(formats, LongStyle); got != "date-long" {
 		t.Fatalf("dateStylePattern(long) = %q, want date-long", got)
 	}
-	if got := timeStylePattern(gregorian, FullStyle); got != "time-full" {
+	if got := timeStylePattern(formats, FullStyle); got != "time-full" {
 		t.Fatalf("timeStylePattern(full) = %q, want time-full", got)
 	}
-	if got := dateTimeStandardStylePattern(gregorian, ShortStyle); got != "both-short" {
+	if got := dateTimeStandardStylePattern(formats, ShortStyle); got != "both-short" {
 		t.Fatalf("dateTimeStandardStylePattern(short) = %q, want both-short", got)
 	}
-	if got := dateTimeStandardStylePattern(gregorian, Style("unknown")); got != "" {
+	if got := dateTimeStandardStylePattern(formats, Style("unknown")); got != "" {
 		t.Fatalf("dateTimeStandardStylePattern(unknown) = %q, want empty", got)
 	}
 	if got := fractionalSecondValue(123456789, 12); got != "123456789" {
 		t.Fatalf("fractionalSecondValue(width>9) = %q, want 123456789", got)
 	}
 
+	gregorian := &cldrdate.Gregorian{}
 	format := DateTimeFormat{
 		resolved:  ResolvedOptions{NumberingSystem: "latn"},
 		gregorian: gregorian,

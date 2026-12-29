@@ -51,10 +51,41 @@ func TestResolvedGroupingJSON(t *testing.T) {
 			if got, present := record["useGrouping"]; !present || got != tc.want {
 				t.Fatalf("useGrouping JSON = %T(%v), present=%v, want %T(%v)", got, got, present, tc.want, tc.want)
 			}
+			raw, err := decoded.UseGrouping.MarshalJSON()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var restored UseGrouping
+			if err := restored.UnmarshalJSON(raw); err != nil || restored != decoded.UseGrouping {
+				t.Errorf("grouping round trip through %s = %q, %v", raw, restored, err)
+			}
 			if got := f.FormatInt(1000); got != tc.text {
 				t.Fatalf("FormatInt(1000) = %q, want %q", got, tc.text)
 			}
 		})
+	}
+}
+
+func TestGroupingJSONMarshal(t *testing.T) {
+	t.Parallel()
+
+	for _, group := range []UseGrouping{"", "invalid", "\x00", "\xff"} {
+		data, err := group.MarshalJSON()
+		if !errors.Is(err, intl.ErrInvalidValue) {
+			t.Errorf("UseGrouping(%q).MarshalJSON() = %q, %v", group, data, err)
+			continue
+		}
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "numberformat", "useGrouping", string(group), "")
+		if _, err := json.Marshal(group); !errors.Is(err, intl.ErrInvalidValue) {
+			t.Errorf("json.Marshal(%q) error = %v", group, err)
+		}
+	}
+
+	var settings struct {
+		Group UseGrouping `json:"useGrouping,omitzero"`
+	}
+	if data, err := json.Marshal(settings); err != nil || string(data) != "{}" {
+		t.Errorf("omitted grouping = %s, %v", data, err)
 	}
 }
 

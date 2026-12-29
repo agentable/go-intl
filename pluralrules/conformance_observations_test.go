@@ -17,6 +17,12 @@ func TestPluralConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"integer digits zero", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":0}`), Expected: new("one")}, "fixture observation: options.minimumIntegerDigits"},
+		{"integer digits null", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":null}`), Expected: new("one")}, "fixture observation: options.minimumIntegerDigits"},
+		{"null fraction limit", conformance.Fixture{Options: jsontext.Value(`{"maximumFractionDigits":null}`), Expected: new("one")}, "options.maximumFractionDigits"},
+		{"integer and fraction digits", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":1,"maximumFractionDigits":0}`), Expected: new("one")}, ""},
+		{"significant digits zero", conformance.Fixture{Options: jsontext.Value(`{"maximumSignificantDigits":0}`), Expected: new("one")}, "options.maximumSignificantDigits"},
+		{"zero increment with error", conformance.Fixture{Options: jsontext.Value(`{"type":"bad","roundingIncrement":0}`), ErrorCode: "invalid_option"}, "options.roundingIncrement"},
 		{"constructor error and text", conformance.Fixture{Options: jsontext.Value(`{"type":"bad"}`), ErrorCode: "invalid_option", Expected: new("IMPOSSIBLE")}, "unsupported pluralrules observation"},
 		{"constructor error and resolved", conformance.Fixture{Options: jsontext.Value(`{"type":"bad"}`), ErrorCode: "invalid_option", ExpectedResolved: resolved}, "unsupported pluralrules observation"},
 		{"method error and category", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`{"start":"NaN","end":1}`), ErrorCode: "invalid_value", Expected: new("IMPOSSIBLE")}, "unsupported pluralrules observation"},

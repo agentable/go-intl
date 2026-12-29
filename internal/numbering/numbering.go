@@ -200,11 +200,16 @@ func (m DigitMapper) AppendLocalizedBytes(dst, s []byte) []byte {
 
 // AppendInt appends a non-negative integer in this numbering system.
 func (m DigitMapper) AppendInt(dst []byte, value int) []byte {
+	return m.AppendInt64(dst, int64(value))
+}
+
+// AppendInt64 appends a non-negative integer in this numbering system.
+func (m DigitMapper) AppendInt64(dst []byte, value int64) []byte {
 	if m.ascii {
-		return strconv.AppendInt(dst, int64(value), 10)
+		return strconv.AppendInt(dst, value, 10)
 	}
 	var buf [20]byte
-	raw := strconv.AppendInt(buf[:0], int64(value), 10)
+	raw := strconv.AppendInt(buf[:0], value, 10)
 	return m.AppendLocalizedBytes(dst, raw)
 }
 

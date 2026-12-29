@@ -1,6 +1,7 @@
 package tz
 
 import (
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,6 +96,10 @@ func LookupAt(loc *time.Location, t time.Time) ZoneInfo {
 // HasDSTBetween reports whether a DST period intersects [start, end).
 // It walks actual zone periods, including short seasons between the endpoints.
 func HasDSTBetween(loc *time.Location, start, end time.Time) bool {
+	// ZoneBounds uses Unix seconds, which wrap before the earliest lookup.
+	if first := time.Unix(math.MinInt64, 0); start.Before(first) {
+		start = first
+	}
 	for cursor := start.In(loc); cursor.Before(end); {
 		if cursor.IsDST() {
 			return true

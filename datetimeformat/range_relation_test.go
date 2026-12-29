@@ -2,6 +2,7 @@ package datetimeformat
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -326,6 +327,55 @@ func TestDateTimeFormatRangeTimeRecordUsesLocalizedSemanticValues(t *testing.T) 
 		}
 		assertRangePartsShared(t, format.FormatRangeToParts(start, end))
 	})
+}
+
+// Node v26.15.0 (ICU 78.3) drops both periods from af Bhm minute ranges.
+// Recheck on CLDR updates. A morning and an afternoon booking must stay distinct.
+func TestMinuteRangeRetainsFlexiblePeriod(t *testing.T) {
+	t.Parallel()
+
+	clock := Options{HourCycle: H12HourCycle, Hour: NumericFieldStyle}
+	withYear := Options{HourCycle: H23HourCycle, Year: NumericFieldStyle}
+	for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+		for _, tc := range []struct {
+			opts   Options
+			hour   int
+			period string
+		}{
+			{clock, 3, "die nag"},
+			{clock, 15, "die middag"},
+			{withYear, 15, "die middag"},
+		} {
+			opts := tc.opts
+			opts.TimeZone, opts.FormatMatcher = "UTC", matcher
+			opts.Minute, opts.DayPeriod = TwoDigitFieldStyle, LongFieldStyle
+			f, err := New("af", opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := time.Date(2026, 3, 8, tc.hour, 5, 0, 0, time.UTC)
+			b := a.Add(time.Minute)
+			assertRangePartsShared(t, f.FormatRangeToParts(a, a.Add(time.Second)))
+			for _, pair := range [][2]time.Time{{a, b}, {b, a}} {
+				start, end := pair[0], pair[1]
+				parts := f.FormatRangeToParts(start, end)
+				text := f.FormatRange(start, end)
+				if joinRangePartValues(parts) != text || string(f.AppendFormatRange([]byte("at "), start, end)) != "at "+text {
+					t.Errorf("inconsistent range %q and parts %v", text, parts)
+				}
+				fields := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartMinute && p.Type != PartDayPeriod })
+				want := []RangePart{
+					{Type: PartMinute, Value: start.Format("04"), Source: intl.StartRange},
+					{Type: PartDayPeriod, Value: tc.period, Source: intl.StartRange},
+					{Type: PartMinute, Value: end.Format("04"), Source: intl.EndRange},
+					{Type: PartDayPeriod, Value: tc.period, Source: intl.EndRange},
+				}
+				if !slices.Equal(fields, want) {
+					t.Errorf("%s %s: fields of %q = %v, want %v", matcher, opts.HourCycle, text, fields, want)
+				}
+			}
+		}
+	}
 }
 
 func TestDateTimeFormatRangeSelectsFlexiblePeriodBySemanticIdentity(t *testing.T) {

@@ -2,11 +2,39 @@
 
 A formatter resolves date patterns, calendar, numbering system and time zone at construction. Format any Go `time.Time` as an absolute instant: its Location and monotonic reading do not change the result for equal instants, and `Format`, `AppendFormat`, `FormatToParts`, `FormatRange`, `AppendFormatRange`, and `FormatRangeToParts` accept the full Go `time.Time` range without returning errors.
 
-Truncate sub-millisecond nanoseconds toward zero (matching ECMA-402 millisecond precision) while preserving BCE dates and Go's zero time. A reversed range preserves caller order. Supported calendars and IANA time zones are exposed on `datetimeformat`.
+Truncate instants to milliseconds toward the Unix epoch, preserving BCE
+dates and Go's zero time. One nanosecond before `time.Unix(math.MinInt64, 0)`
+formats like that instant. One millisecond earlier still shows the preceding
+millisecond. For instants before the Unix seconds range, use the earliest
+available zone offset and transition state while preserving the full date
+and clock time.
+
+Preserve the year and era on both 32-bit and 64-bit systems. Compute the
+year within the era before taking the last two digits. For example, year
+2147483648 with a short era in `en-US` displays as `2147483648 AD` or
+`48 AD`. Compare full years when formatting intervals.
+
+A reversed range preserves caller order. Supported calendars and IANA
+time zones are exposed on `datetimeformat`.
 
 ## Constructing the formatting context
 
+Validate `formatMatcher` for every request. It selects granular components
+only. With `dateStyle` or `timeStyle`, switching matchers leaves the output
+unchanged for single instants and intervals.
+
 Granular components and date/time styles have mutually exclusive option combinations. Resolve Unicode calendar, numbering-system and hour-cycle preferences with explicit options. `hour12` takes precedence over `hourCycle` and the locale extension. Select the corresponding localized clock-family pattern so day-period placement survives a cycle change. Resolved options report only the style shortcut or granular fields actually applicable. A malformed calendar identifier is invalid. A well-formed unsupported calendar participates in ordinary locale fallback. Advertise a calendar only with its arithmetic and patterns, including the Gregorian/ISO relationship.
+
+Selecting `iso8601` by calendar option or Unicode extension uses the
+[ISO style, component and interval patterns](50-cldr-data.md).
+For January 2, 2020, the default fields in `en-US-u-ca-iso8601` produce
+`2020-01-02`. Locale-specific names, digits and clock preferences still
+apply. The ISO interval patterns can also vary by locale. For example,
+the medium date style in `zh-Hans-u-ca-iso8601` gives `2020年1月2–3日`.
+
+The short ISO date and time styles use CLDR's `{1} {0}` connector.
+In English with a 24-hour clock this gives `2020-01-02 03:04`.
+Node v26.15.0 uses a comma before the space for this combination.
 
 ## Display and ranges
 
@@ -19,7 +47,9 @@ For an interval compare *semantic displayed fields*, including the relevant loca
 For dates, compare through the finest selected field even if the locale
 has no interval pattern. Two days in March collapse to one month when
 the formatter shows only the year and month. Adding a zone name alone
-preserves this precision. A weekday or a clock time requires day precision.
+preserves this precision and adds no clock fields. For example, a numeric
+year with a short UTC label in `fa` using Latin digits reads `2026, UTC`
+throughout the year. A weekday or a clock time requires day precision.
 
 When the month is the only date field alongside an hour, include the day
 at both endpoints across a month boundary. For example, with narrow months

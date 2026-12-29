@@ -31,6 +31,7 @@ const (
 type currencyNames struct {
 	display                   [6]string
 	canonical, symbol, narrow string
+	hasCanonical              bool
 }
 
 type localeCurrencyRecord struct {
@@ -105,6 +106,7 @@ func decodeCurrencyNames(r *codec.Reader) currencyNames {
 	}
 	if mask&(1<<1) != 0 {
 		out.canonical = r.InlineString()
+		out.hasCanonical = true
 	}
 	if mask&(1<<2) != 0 {
 		out.symbol = r.InlineString()

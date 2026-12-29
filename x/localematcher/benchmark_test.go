@@ -5,9 +5,29 @@ import (
 	"testing"
 
 	intl "github.com/agentable/go-intl"
+	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/locale"
 	"github.com/agentable/go-intl/x/localematcher"
 )
+
+func BenchmarkMatcherNew(b *testing.B) {
+	for _, available := range []locale.List{
+		locale.MustParseList("en", "fr"),
+		locale.MustParseList(cldrnumber.SupportedLocales()...),
+	} {
+		for _, algorithm := range []intl.LocaleMatcher{intl.Lookup, intl.BestFit} {
+			b.Run(string(algorithm)+"/"+strconv.Itoa(len(available)), func(b *testing.B) {
+				opts := localematcher.Options{Algorithm: algorithm}
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := localematcher.New(available, opts); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
 
 func BenchmarkMatcherFirstChoice(b *testing.B) {
 	for _, tc := range []struct {

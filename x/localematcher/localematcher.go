@@ -42,7 +42,7 @@ func New(available locale.List, opts Options) (*Matcher, error) {
 	}
 	algorithm, _ := ecma402.LocaleMatcherAlgorithm(algorithmValue)
 	m := &Matcher{
-		compiled:  localematcher.NewExactMatcher(canonical.Strings(), cldrlocale.Maximize),
+		compiled:  localematcher.NewExactMatcher(canonical.Strings(), algorithm, cldrlocale.Maximize),
 		algorithm: algorithm,
 		available: make(map[string]locale.Locale, len(canonical)),
 	}
@@ -54,8 +54,9 @@ func New(available locale.List, opts Options) (*Matcher, error) {
 
 // Match returns a canonical available locale, or ok=false when no locale
 // matches. The application chooses the fallback. Best fit breaks ties for the
-// same request by preferring its exact tag, then the available order. Requested
-// Unicode u extensions are ignored.
+// same request by preferring its exact tag, then the available order. Tags
+// differing only in Unicode u extensions count as distinct preferences in
+// best fit. Both algorithms remove those extensions when matching resources.
 func (m *Matcher) Match(requested locale.List) (matched locale.Locale, ok bool) {
 	if m.compiled == nil {
 		return locale.Locale{}, false

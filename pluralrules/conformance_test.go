@@ -109,6 +109,7 @@ func decimalFixtureValue(t testing.TB, id, field string, value any) pubdecimal.V
 func conformancePluralOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
 
+	fixture.CheckDigitOptions(t)
 	var options struct {
 		LocaleMatcher            intl.LocaleMatcher  `json:"localeMatcher"`
 		Type                     Type                `json:"type"`

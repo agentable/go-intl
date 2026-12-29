@@ -40,7 +40,7 @@ func ValidateRelativeTimeFields(data map[string]RelativeTimeFields) error {
 	return nil
 }
 
-func loadRelativeTimeFields(root string, locales []string) (map[string]RelativeTimeFields, error) {
+func loadRelativeTimeFields(root string, locales []string, parents localeParents) (map[string]RelativeTimeFields, error) {
 	loaded := make(map[string]RelativeTimeFields)
 	for _, locale := range locales {
 		if locale == undefinedLocale {
@@ -79,7 +79,7 @@ func loadRelativeTimeFields(root string, locales []string) (map[string]RelativeT
 			loaded[locale] = fields
 		}
 	}
-	return inheritedLocaleData(locales, loaded), nil
+	return inheritedLocaleData(locales, loaded, parents)
 }
 
 func parseRelativeTimeFields(raw map[string]map[string]jsontext.Value) (RelativeTimeFields, error) {

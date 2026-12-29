@@ -9,7 +9,7 @@ import (
 
 func TestFractionalCandidatesOnDemand(t *testing.T) {
 	t.Parallel()
-	data := buildPatternData(&cldrdate.Gregorian{})
+	data := buildPatternData(&cldrdate.Patterns{})
 	for i, formats := range data.fractionalTimeCandidates {
 		if formats != nil {
 			t.Fatalf("built %d-digit candidates before first use", i+1)
@@ -35,7 +35,7 @@ func TestFractionalCandidatesOnDemand(t *testing.T) {
 
 func TestAvailableFormatCandidatesPreserveLocalizedTies(t *testing.T) {
 	t.Parallel()
-	g := &cldrdate.Gregorian{AvailableFormats: map[string]string{"y": "y 'localized'", "Hms": "HH:mm:ss"}}
+	g := &cldrdate.Patterns{AvailableFormats: map[string]string{"y": "y 'localized'", "Hms": "HH:mm:ss"}}
 	candidates := availableFormatCandidates(g)
 	selected := matchBestFit(skeletonOptions{Year: NumericFieldStyle}, candidates)
 	if selected.Pattern != "y 'localized'" {

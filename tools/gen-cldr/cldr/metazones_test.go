@@ -29,7 +29,7 @@ func TestLoadMetazonesComposesZoneHistoryAndLocalizedNames(t *testing.T) {
 				{Metazone: "Argentina_Western", Start: unixMillis(1991, time.March, 1, 2, 0), End: openMetazoneEnd},
 			},
 			"America/Chicago": {
-				{Metazone: "America_Central", Start: openMetazoneStart, End: openMetazoneEnd},
+				{Metazone: "America_Central", Start: openMetazoneStart, End: unixMillis(1999, time.December, 31, 23, 0)},
 				{Metazone: "America_Central_Daylight", Start: unixMillis(2000, time.January, 1, 0, 0), End: openMetazoneEnd},
 			},
 			"America/New_York": {
@@ -195,6 +195,40 @@ func TestLoadZoneToMetazoneRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestLoadZoneToMetazoneRejectsDuplicateZone(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const raw = `{"supplemental":{"metaZones":{"metazoneInfo":{"timezone":{
+		"America":{"Chicago":[{"usesMetazone":{"_mzone":"America_Central"}}]},
+		"America/Chicago":[{"usesMetazone":{"_mzone":"America_Eastern"}}]
+	}}}}}`
+	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "metaZones.json"), raw)
+	if _, err := loadZoneToMetazone(root); err == nil || !strings.Contains(err.Error(), "America/Chicago") {
+		t.Fatalf("loadZoneToMetazone() error = %v, want duplicate America/Chicago history", err)
+	}
+}
+
+func TestLoadZoneToMetazoneRejectsInvalidPeriods(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, periods string }{
+		{"empty", `[{"usesMetazone":{"_mzone":"America_Central","_from":"2000-01-01 00:00","_to":"2000-01-01 00:00"}}]`},
+		{"reversed", `[{"usesMetazone":{"_mzone":"America_Central","_from":"2000-01-01 00:00","_to":"1999-01-01 00:00"}}]`},
+		{"overlap", `[{"usesMetazone":{"_mzone":"America_Central"}},{"usesMetazone":{"_mzone":"America_Central_Daylight","_from":"2000-01-01 00:00"}}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			raw := `{"supplemental":{"metaZones":{"metazoneInfo":{"timezone":{"America":{"Chicago":` + tc.periods + `}}}}}}`
+			mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "metaZones.json"), raw)
+			_, err := loadZoneToMetazone(root)
+			if err == nil || !strings.Contains(err.Error(), "America/Chicago") || !strings.Contains(err.Error(), "2000-01-01 00:00") {
+				t.Fatalf("loadZoneToMetazone() error = %v, want zone and conflicting boundary", err)
+			}
+		})
+	}
+}
+
 func TestLoadTimeZoneNamesRejectsInvalidInput(t *testing.T) {
 	t.Parallel()
 
@@ -315,22 +349,37 @@ func TestLoadTimeZoneNamesRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestLoadTimeZoneNamesRejectsInvalidRegionFormat(t *testing.T) {
+func TestLoadTimeZoneNamesRejectsInvalidFormats(t *testing.T) {
 	t.Parallel()
 
-	for _, regionFormat := range []string{"Location time", "{0} / {0}", "{1} Time"} {
-		t.Run(regionFormat, func(t *testing.T) {
+	for _, tc := range []struct{ field, value string }{
+		{"regionFormat", "Location time"},
+		{"regionFormat", "{0} / {0}"},
+		{"regionFormat", "{1} Time"},
+		{"gmtFormat", "GMT"},
+		{"gmtFormat", "GMT{0}{0}"},
+		{"gmtFormat", "GMT{0}{literal}"},
+		{"hourFormat", "+HH;-HH"},
+		{"hourFormat", "+HH:mm;"},
+		{"hourFormat", "+HH:mm;-mm:HH"},
+		{"hourFormat", "+HH:mm:mm;-HH:mm"},
+		{"hourFormat", "+HH:mm;-HH:mm;HH:mm"},
+	} {
+		t.Run(tc.field+"/"+tc.value, func(t *testing.T) {
 			t.Parallel()
 
 			root := t.TempDir()
-			raw := `{"main":{"en":{"dates":{"timeZoneNames":{"gmtFormat":"GMT{0}","gmtZeroFormat":"GMT","hourFormat":"+HH:mm;-HH:mm","regionFormat":` + fmt.Sprintf("%q", regionFormat) + `}}}}}`
+			formats := map[string]string{"gmtFormat": "GMT{0}", "hourFormat": "+HH:mm;-HH:mm", "regionFormat": "{0} Time"}
+			formats[tc.field] = tc.value
+			raw := fmt.Sprintf(`{"main":{"en":{"dates":{"timeZoneNames":{"gmtFormat":%q,"gmtZeroFormat":"GMT","hourFormat":%q,"regionFormat":%q}}}}}`,
+				formats["gmtFormat"], formats["hourFormat"], formats["regionFormat"])
 			mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "timeZoneNames.json"), raw)
 
 			_, _, _, _, err := loadTimeZoneNames(root, []string{"en"})
 			if err == nil {
 				t.Fatal("loadTimeZoneNames() succeeded, want error")
 			}
-			for _, text := range []string{"en", "regionFormat", regionFormat} {
+			for _, text := range []string{"en", tc.field, tc.value} {
 				if !strings.Contains(err.Error(), text) {
 					t.Fatalf("loadTimeZoneNames() error = %q, want %q", err, text)
 				}
@@ -339,11 +388,11 @@ func TestLoadTimeZoneNamesRejectsInvalidRegionFormat(t *testing.T) {
 	}
 }
 
-func TestLoadTimeZoneNamesUsesRootRegionFormatWhenMissing(t *testing.T) {
+func TestLoadTimeZoneNamesPreservesOffsetAndDefaultsRegionFormat(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
-	raw := `{"main":{"en":{"dates":{"timeZoneNames":{"gmtFormat":"GMT{0}","gmtZeroFormat":"GMT","hourFormat":"+HH:mm;-HH:mm"}}}}}`
+	raw := `{"main":{"en":{"dates":{"timeZoneNames":{"gmtFormat":"GMT{0}","gmtZeroFormat":"GMT","hourFormat":"+H.mm;\u200e−HHmm"}}}}}`
 	mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "timeZoneNames.json"), raw)
 
 	_, _, _, formats, err := loadTimeZoneNames(root, []string{"en"})
@@ -352,6 +401,9 @@ func TestLoadTimeZoneNamesUsesRootRegionFormatWhenMissing(t *testing.T) {
 	}
 	if got, want := formats["en"].RegionFormat, "{0}"; got != want {
 		t.Fatalf("RegionFormat = %q, want CLDR root %q", got, want)
+	}
+	if got, want := formats["en"].HourFormat, "+H.mm;\u200e−HHmm"; got != want {
+		t.Fatalf("HourFormat = %q, want %q", got, want)
 	}
 }
 
@@ -386,7 +438,8 @@ func mustWriteMetazoneFixture(t *testing.T, root string) {
 							"Chicago": [
 								{
 									"usesMetazone": {
-										"_mzone": "America_Central"
+										"_mzone": "America_Central",
+										"_to": "1999-12-31 23:00"
 									}
 								},
 								{

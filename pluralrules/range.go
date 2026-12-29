@@ -45,7 +45,7 @@ func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error)
 	var startBuf, endBuf [64]byte
 	startFormatted, startExponent, startCategory := f.resolveDecimalAppend(startBuf[:0], startDecimal)
 	endFormatted, endExponent, endCategory := f.resolveDecimalAppend(endBuf[:0], endDecimal)
-	if startExponent == endExponent && bytes.Equal(startFormatted, endFormatted) {
+	if bytes.Equal(startFormatted, endFormatted) && (f.resolved.Notation != CompactNotation || startExponent == endExponent) {
 		return startCategory, nil
 	}
 	return f.selectRangeCategories(startCategory, endCategory), nil

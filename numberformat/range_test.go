@@ -9,6 +9,7 @@ import (
 
 	intl "github.com/agentable/go-intl"
 	pubdecimal "github.com/agentable/go-intl/decimal"
+	cldrnumber "github.com/agentable/go-intl/internal/cldr/number"
 	"github.com/agentable/go-intl/internal/decimal"
 	"github.com/agentable/go-intl/internal/testcontract"
 )
@@ -823,6 +824,39 @@ func numberRangeSeparator(startParts []Part, sign string) string {
 	return string(appendRangeSeparator(nil, startParts, nil, sign))
 }
 
+func TestCompactRangeSignsStayWithEndpoints(t *testing.T) {
+	t.Parallel()
+	f, err := New("sw-u-nu-arab", Options{Notation: CompactNotation, SignDisplay: AlwaysSignDisplay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, end := pubdecimal.Int(-1000), pubdecimal.Int(1000)
+	parts := mustFormatRangeToParts(t, f, start, end)
+	want := []RangePart{
+		{Type: PartCompact, Value: "elfu", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u00a0", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "\u061c", Source: intl.StartRange},
+		{Type: PartMinusSign, Value: "-", Source: intl.StartRange},
+		{Type: PartInteger, Value: "١", Source: intl.StartRange},
+		{Type: PartLiteral, Value: "–", Source: intl.Shared},
+		{Type: PartCompact, Value: "elfu", Source: intl.EndRange},
+		{Type: PartLiteral, Value: "\u00a0", Source: intl.EndRange},
+		{Type: PartLiteral, Value: "\u061c", Source: intl.EndRange},
+		{Type: PartPlusSign, Value: "+", Source: intl.EndRange},
+		{Type: PartInteger, Value: "١", Source: intl.EndRange},
+	}
+	if !reflect.DeepEqual(parts, want) {
+		t.Fatalf("FormatRangeToParts(-1000, 1000) = %#v, want %#v", parts, want)
+	}
+	text := rangePartsText(want)
+	if got := mustFormatRange(t, f, start, end); got != text {
+		t.Errorf("FormatRange = %q, want %q", got, text)
+	}
+	if got, err := f.AppendFormatRange([]byte("!"), start, end); err != nil || string(got) != "!"+text {
+		t.Errorf("AppendFormatRange = %q, %v", got, err)
+	}
+}
+
 func TestArabicDayRangePreservesSign(t *testing.T) {
 	t.Parallel()
 	f, err := New("ar", Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay})
@@ -855,6 +889,52 @@ func TestArabicDayRangePreservesSign(t *testing.T) {
 	}
 	if got, err := f.AppendFormatRange([]byte("prefix"), start, end); err != nil || string(got) != "prefix"+text {
 		t.Errorf("AppendFormatRange = %q, %v", got, err)
+	}
+}
+
+func TestRangeCollapsePreservesIdentity(t *testing.T) {
+	t.Parallel()
+
+	values := [...]pubdecimal.Value{
+		pubdecimal.Float(math.Inf(-1)), pubdecimal.Int(-5), pubdecimal.Int(-2),
+		pubdecimal.Float(math.Copysign(0, -1)), pubdecimal.Int(0), pubdecimal.Int(1),
+		pubdecimal.Int(2), pubdecimal.Int(2000), pubdecimal.Float(math.Inf(1)),
+	}
+	cases := []Options{
+		{Style: PercentStyle},
+		{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName},
+		{Style: CurrencyStyle, Currency: "USD", CurrencySign: AccountingCurrencySign},
+		{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay},
+		{Style: PercentStyle, Notation: CompactNotation},
+		{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode, Notation: CompactNotation},
+	}
+	for _, tag := range cldrnumber.SupportedLocales() {
+		separator := mustNumberSymbolsForLocale(t, tag).RangeSign
+		for _, opts := range cases {
+			f, err := New(tag, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var labels [len(values)]string
+			for i, v := range values {
+				labels[i] = f.Format(v)
+			}
+			// CollapseNumberRange must preserve distinctions visible before collapse.
+			seen := make(map[string]string)
+			for i, start := range values {
+				for j, end := range values {
+					if labels[i] == labels[j] {
+						continue // Equal labels take the approximate path before collapse.
+					}
+					original := labels[i] + separator + labels[j]
+					got := mustFormatRange(t, f, start, end)
+					if previous, ok := seen[got]; ok && previous != original {
+						t.Errorf("%s %s %s: %q and %q both collapse to %q", tag, opts.Style, f.ResolvedOptions().Notation, previous, original, got)
+					}
+					seen[got] = original
+				}
+			}
+		}
 	}
 }
 

@@ -33,11 +33,11 @@ type selectedPattern struct {
 }
 
 func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool) selectedPattern {
-	gregorian := patterns.gregorian
+	formats := patterns.formats
 	dateStyle := resolved.DateStyle
 	timeStyle := resolved.TimeStyle
 	if dateStyle != "" && timeStyle != "" {
-		datePattern := dateStylePattern(gregorian, dateStyle)
+		datePattern := dateStylePattern(formats, dateStyle)
 		timeFormat := resolvedTimeStyle(patterns, timeStyle, formatMatcher, resolved.HourCycle)
 		sp := patterns.style(dateStyle)
 		return selectedPattern{
@@ -45,14 +45,14 @@ func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved 
 			dateStyle:       dateStyle,
 			date:            datePattern,
 			time:            timeFormat.Pattern,
-			dateTime:        dateTimeStylePattern(gregorian, dateStyle),
+			dateTime:        dateTimeStylePattern(formats, dateStyle),
 			dateProgram:     sp.dateProgram,
 			dateTimeProgram: sp.dateTimeProgram,
 			timeFormat:      timeFormat,
 		}
 	}
 	if dateStyle != "" {
-		datePattern := dateStylePattern(gregorian, dateStyle)
+		datePattern := dateStylePattern(formats, dateStyle)
 		sp := patterns.style(dateStyle)
 		return selectedPattern{
 			kind:        patternDate,
@@ -75,35 +75,35 @@ func selectPattern(patterns *patternData, formatMatcher FormatMatcher, resolved 
 	return selectedPattern{}
 }
 
-func dateStylePattern(g *cldrdate.Gregorian, style Style) string {
+func dateStylePattern(g *cldrdate.Patterns, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.DateFormats[idx]
 	}
 	return ""
 }
 
-func timeStylePattern(g *cldrdate.Gregorian, style Style) string {
+func timeStylePattern(g *cldrdate.Patterns, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.TimeFormats[idx]
 	}
 	return ""
 }
 
-func dateTimeStylePattern(g *cldrdate.Gregorian, style Style) string {
+func dateTimeStylePattern(g *cldrdate.Patterns, style Style) string {
 	if pattern := dateTimeAtStylePattern(g, style); pattern != "" {
 		return pattern
 	}
 	return dateTimeStandardStylePattern(g, style)
 }
 
-func dateTimeAtStylePattern(g *cldrdate.Gregorian, style Style) string {
+func dateTimeAtStylePattern(g *cldrdate.Patterns, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.DateTimeAtFormats[idx]
 	}
 	return ""
 }
 
-func dateTimeStandardStylePattern(g *cldrdate.Gregorian, style Style) string {
+func dateTimeStandardStylePattern(g *cldrdate.Patterns, style Style) string {
 	if idx, ok := knownDateTimeStyleIndex(style); ok {
 		return g.DateTimeFormats[idx]
 	}
@@ -111,10 +111,10 @@ func dateTimeStandardStylePattern(g *cldrdate.Gregorian, style Style) string {
 }
 
 func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolved ResolvedOptions, uses24Hour bool) (selectedPattern, bool) {
-	appendItems := patterns.gregorian.AppendItems
+	appendItems := patterns.formats.AppendItems
 	opts := matcherOptions(resolved, uses24Hour)
 	hasDate := hasDateMatcherOptions(opts)
-	hasTime := hasTimeMatcherOptions(opts)
+	hasTime := hasClockMatcherOptions(opts) || opts.TimeZoneName != ""
 	switch {
 	case hasDate && hasTime:
 		dateOpts := dateOnlyMatcherOptions(opts)
@@ -128,7 +128,7 @@ func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolv
 			kind:       patternDateTime,
 			date:       dateFormat.Pattern,
 			time:       timeFormat.Pattern,
-			dateTime:   componentDateTimePattern(patterns.gregorian, opts, dateFormat),
+			dateTime:   componentDateTimePattern(patterns.formats, opts, dateFormat),
 			dateFormat: dateFormat,
 			timeFormat: timeFormat,
 		}
@@ -275,7 +275,7 @@ func splitCombinedPattern(format skeletonFormat) (selectedPattern, bool) {
 	}, true
 }
 
-func componentDateTimePattern(gregorian *cldrdate.Gregorian, _ skeletonOptions, dateFormat skeletonFormat) string {
+func componentDateTimePattern(formats *cldrdate.Patterns, _ skeletonOptions, dateFormat skeletonFormat) string {
 	style := ShortStyle
 	switch {
 	case dateFormat.Month == LongMonthStyle && dateFormat.Weekday != "":
@@ -285,12 +285,12 @@ func componentDateTimePattern(gregorian *cldrdate.Gregorian, _ skeletonOptions, 
 	case dateFormat.Month == ShortMonthStyle || dateFormat.Month == NarrowMonthStyle:
 		style = MediumStyle
 	}
-	return dateTimeStylePattern(gregorian, style)
+	return dateTimeStylePattern(formats, style)
 }
 
 func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher FormatMatcher) skeletonFormat {
 	opts := patterns.style(style).dateOptions
-	format, _ := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, patterns.gregorian.AppendItems)
+	format, _ := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, patterns.formats.AppendItems)
 	return format
 }
 
@@ -300,7 +300,7 @@ func resolvedTimeStyle(patterns *patternData, style Style, matcher FormatMatcher
 	opts.DayPeriod = ""
 	opts.HourCycle = cycle
 	opts.Hour12 = hourCycleImpliesHour12(cycle)
-	format, _ := matchComponentPattern(matcher, opts, patterns.timePatternCandidates(opts.FractionalSecondDigits), patterns.gregorian.AppendItems)
+	format, _ := matchComponentPattern(matcher, opts, patterns.timePatternCandidates(opts.FractionalSecondDigits), patterns.formats.AppendItems)
 	if hourCycleIs12Hour(styleFormat.HourCycle) != hourCycleIs12Hour(cycle) {
 		return format
 	}
@@ -397,8 +397,8 @@ func hasDateMatcherOptions(opts skeletonOptions) bool {
 	return opts.Weekday != "" || opts.Era != "" || opts.Year != "" || opts.Month != "" || opts.Day != ""
 }
 
-func hasTimeMatcherOptions(opts skeletonOptions) bool {
-	return opts.Hour != "" || opts.Minute != "" || opts.Second != "" || opts.DayPeriod != "" || opts.FractionalSecondDigits != 0 || opts.TimeZoneName != ""
+func hasClockMatcherOptions(opts skeletonOptions) bool {
+	return opts.Hour != "" || opts.Minute != "" || opts.Second != "" || opts.DayPeriod != "" || opts.FractionalSecondDigits != 0
 }
 
 func hasDateFormatOnly(format skeletonFormat) bool {
@@ -432,6 +432,13 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, ca
 	}
 	format = adjustHourCycle(format, opts.HourCycle)
 	format = effectiveFormat(format)
+	// A date with a zone label needs no clock. Keep a matching localized
+	// zone-only pattern, otherwise supply just the requested zone field.
+	if opts.TimeZoneName != "" && !hasClockMatcherOptions(opts) &&
+		(format.TimeZoneName != opts.TimeZoneName || hasClockMatcherOptions(formatOptions(format))) {
+		field := timeZonePatternField(opts.TimeZoneName)
+		format = parseSkeleton(field, field, "")
+	}
 	return format, format.Pattern != ""
 }
 

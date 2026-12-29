@@ -1,6 +1,9 @@
 package locale
 
 import (
+	"encoding/json/jsontext"
+	"errors"
+
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
 )
@@ -27,9 +30,7 @@ func Parse(s string) (Locale, error) {
 		return Locale{}, invalidLocaleValue("languageTag", s, err)
 	}
 	canonicalStr := canonical.String()
-	// Duplicate Unicode keys can leave a tiny locale holding the entire input
-	// and a keyword array sized for every occurrence. Rebuild from the compact tag.
-	if len(s) > 64 && len(canonicalStr) < len(s)/2 {
+	if needsCompaction(s, canonicalStr) {
 		return Parse(canonicalStr)
 	}
 	if len(attrs) == 0 && len(keywords) == 0 {
@@ -48,6 +49,12 @@ func Parse(s string) (Locale, error) {
 		},
 		canonical: canonicalStr,
 	}, nil
+}
+
+// Duplicate keys and option overrides can leave short subtags pointing into
+// a much larger input. Reparse the compact text only after a substantial edit.
+func needsCompaction(input, canonical string) bool {
+	return len(input) > 64 && len(canonical) < len(input)/2
 }
 
 // MustParse parses a BCP 47 language tag and panics on invalid input.
@@ -73,7 +80,11 @@ func New(tag string, opts Options) (Locale, error) {
 	if err := applyOptions(&loc, opts); err != nil {
 		return Locale{}, err
 	}
+	original := loc.canonical
 	loc.freeze()
+	if needsCompaction(original, loc.canonical) {
+		return Parse(loc.canonical)
+	}
 	return loc, nil
 }
 
@@ -169,4 +180,16 @@ func (l *Locale) UnmarshalText(text []byte) error {
 	}
 	*l = loc
 	return nil
+}
+
+// UnmarshalJSONFrom rejects null, which would otherwise silently select "und".
+// Strings follow the regular [Locale.UnmarshalText] rules.
+func (l *Locale) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if dec.PeekKind() != jsontext.KindNull {
+		return errors.ErrUnsupported
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	return invalidLocaleValue("languageTag", "null", nil)
 }

@@ -22,9 +22,12 @@ The exact integer `144115188075855872` selects `few`. Use `decimal.Int`,
 `decimal.Parse` applies the Intl string range to decimal strings and to
 binary, octal and hexadecimal integers. A magnitude at or above
 2¹⁰²⁴ − 2⁹⁷⁰ becomes infinity with the input sign. A magnitude at or
-below 2⁻¹⁰⁷⁵ becomes signed zero. A caller with a
-`big.Int` uses `decimal.BigInt` to preserve the exact integer across both
-formatting and plural selection.
+below 2⁻¹⁰⁷⁵ becomes signed zero. These limits apply on both 32-bit and
+64-bit systems. Validate the entire literal before applying them. A stray
+suffix makes even an overflowing number invalid, and a nonzero digit far
+beyond the last digit of the lower midpoint can keep a value above zero.
+Use `decimal.BigInt` to preserve an exact integer across both formatting
+and plural selection.
 
 `Value.UnmarshalText` restores [stored values](73-json-records.md#decimal-values).
 It trims the same whitespace as `Parse` and accepts a full decimal integer with

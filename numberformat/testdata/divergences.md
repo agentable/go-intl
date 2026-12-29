@@ -28,50 +28,53 @@ reason: Node prints 2K after rescaling the rounded preview of 1000. ECMA-402 Par
 review_after: 2027-06-30
 removal_path: Replay this compact increment on the next Node update and resolve when text and parts agree.
 
+# The FormatJS fixtures were reviewed on 2026-10-04. Their original capture revision is unknown.
+# Comparisons below use the assertions in packages/intl-numberformat/tests/misc.test.ts at 9fbee9289e32a67712cd6136089108c381729456.
+
 id: numberformat-formatjs-misc-test-ts-e01356b640dd68c3651b243cef6bc555647f2cf43b4425bd6c220a91a7b5d781
 source: formatjs:packages/intl-numberformat/tests/misc.test.ts
 owner: numberformat
 status: accepted
 adopted_fixture: numberformat-manual-adopted-compact-percent
-reason: Reviewed 2026-10-04. en-BS, input 10000, compact percent: FormatJS expects 1M. ECMA PartitionNumberPattern requires the percentSign part. Generated number payloads omit en-BS; NumberFormat/New uses the shared generated written-new best-fit matcher, selects en-GB, and uses pinned en-GB decimal compact m plus the percent pattern. The adopted output is 1m% with a percentSign part. Host Node v26.10.0 / ICU 78.3 / CLDR 48.0 gives en-BS 1M% and en-GB 1m% but marks % as unit; text agreement does not imply part-type agreement. Sources: numberformat/numberformat.go, internal/ecma402/constructor_locale.go, internal/localematcher/compiled.go, tools/locale-profile.json, tools/gen-cldr/.cldr-json/node_modules/cldr-numbers-full/main/en-GB/numbers.json, .references/ecma402/spec/numberformat.html (PartitionNumberPattern).
+reason: The historical en-BS fixture expects 1M for 10000. FormatJS 9fbee92 expects 1M% (line 113). Our locale profile selects en-GB, whose compact suffix is m, yielding 1m% with a percentSign part. Node v26.10.0 also prints 1m% for en-GB but labels % as unit.
 review_after: 2026-12-31
-removal_path: Re-evaluate this exact input if the reference expectation, cited normative contract, or pinned data changes; retain the independent complete public assertions and resolve only when the observations agree.
+removal_path: On recapture, compare the resolved locale, suffix case and percentSign part with the adopted fixture.
 
 id: numberformat-formatjs-misc-test-ts-9cbd1d9e79d927b2a1df62aea18511bcc15ea9cc3dc7334a57089233dda91145
 source: formatjs:packages/intl-numberformat/tests/misc.test.ts
 owner: numberformat
 status: accepted
 adopted_fixture: numberformat-manual-adopted-compact-grouping-10000
-reason: Reviewed 2026-10-04. en compact short, fraction digits 0..2, input 10000000000000000: FormatJS expects 10000T. ECMA [[UseGrouping]] makes positions and presence implementation-defined. The displayed four-digit mantissa groups under pinned en/min2, producing 10,000T. Host Node v26.10.0 / ICU 78.3 / CLDR 48.0 agrees with complete text/parts/resolved JSON. Sources: numberformat/notation.go, numberformat/finite.go, .references/ecma402/spec/numberformat.html ([[UseGrouping]]), .references/node/deps/icu-small/source/i18n/number_compact.cpp.
+reason: The historical en fixture expects 10000T for 1e16. With min2 grouping the five-digit mantissa becomes 10,000T. FormatJS 9fbee92 (line 674) and Node v26.10.0 agree with the adopted text.
 review_after: 2026-12-31
-removal_path: Re-evaluate this exact input if the reference expectation, cited normative contract, or pinned data changes; retain the independent complete public assertions and resolve only when the observations agree.
+removal_path: Resolve when a fresh capture includes the grouping separator. Keep the adopted parts and options checks.
 
 id: numberformat-formatjs-misc-test-ts-6274faf88b574c4356a39a694e4d2324b0d3a555db56033722f3fe720302024f
 source: formatjs:packages/intl-numberformat/tests/misc.test.ts
 owner: numberformat
 status: accepted
 adopted_fixture: numberformat-manual-adopted-compact-grouping-55000
-reason: Reviewed 2026-10-04. en compact short, fraction digits 0..2, input 55000000000000000: FormatJS expects 55000T. ECMA [[UseGrouping]] makes positions and presence implementation-defined. The displayed five-digit mantissa groups under pinned en/min2, producing 55,000T. Host Node v26.10.0 / ICU 78.3 / CLDR 48.0 agrees with complete text/parts/resolved JSON. Sources: numberformat/notation.go, numberformat/finite.go, .references/ecma402/spec/numberformat.html ([[UseGrouping]]), .references/node/deps/icu-small/source/i18n/number_compact.cpp.
+reason: The historical en fixture expects 55000T for 5.5e16. With min2 grouping the five-digit mantissa becomes 55,000T. FormatJS 9fbee92 (line 675) and Node v26.10.0 agree with the adopted text.
 review_after: 2026-12-31
-removal_path: Re-evaluate this exact input if the reference expectation, cited normative contract, or pinned data changes; retain the independent complete public assertions and resolve only when the observations agree.
+removal_path: Resolve when a fresh capture includes the grouping separator. Keep the adopted parts and options checks.
 
 id: numberformat-formatjs-misc-test-ts-dc3f2dd7e146f1d083ab6ad725d28421874941cc9bd3c29d3ffcb29ff00f0766
 source: formatjs:packages/intl-numberformat/tests/misc.test.ts
 owner: numberformat
 status: accepted
 adopted_fixture: numberformat-manual-adopted-signed-range-positive
-reason: Reviewed 2026-10-04. pt-PT EUR suffix, signDisplay always, range 2.9 to 3.1: FormatJS expects +2,90 - 3,10 NBSP EUR. Adopted text keeps + on both endpoints and shares the currency suffix with pinned CLDR 48.1.0 separator. ECMA CollapseNumberRange explicitly permits retaining endpoint affixes. The adopted fixture asserts complete text/range parts/sources/resolved JSON: signs are startRange/endRange and currency/NBSP are shared. Host Node v26.10.0 / ICU 78.3 / CLDR 48.0 shares one +; its legal attribution is a different strategy. Original FormatJS fixture only observes text. Sources: numberformat/range.go, .references/ecma402/spec/numberformat.html (CollapseNumberRange), .references/formatjs/packages/ecma402-abstract/NumberFormat/CollapseNumberRange.ts.
+reason: For pt-PT EUR with signDisplay always, the historical fixture and FormatJS 9fbee92 (line 1215) expect +2,90 - 3,10 €. Node v26.10.0 also shares one plus sign. ECMA-402 CollapseNumberRange allows us to keep both signs in +2,90 - +3,10 € and share the currency suffix.
 review_after: 2026-12-31
-removal_path: Re-evaluate this exact input if the reference expectation, cited normative contract, or pinned data changes; retain the independent complete public assertions and resolve only when the observations agree.
+removal_path: On recapture, check that both plus signs remain with their respective endpoints and the currency suffix is shared.
 
 id: numberformat-formatjs-misc-test-ts-e3cc5894b4f5da76aae48d71707a416424697bd476806d00177f5de4aa6b1ad0
 source: formatjs:packages/intl-numberformat/tests/misc.test.ts
 owner: numberformat
 status: accepted
 adopted_fixture: numberformat-manual-adopted-signed-range-negative
-reason: Reviewed 2026-10-04. pt-PT EUR suffix, signDisplay always, range -3.1 to -2.9: FormatJS expects -3,10 - 2,90 NBSP EUR. Adopted text keeps - on both endpoints and shares the currency suffix with pinned CLDR 48.1.0 separator. ECMA CollapseNumberRange explicitly permits retaining endpoint affixes. The adopted fixture asserts complete text/range parts/sources/resolved JSON: signs are startRange/endRange and currency/NBSP are shared. Host Node v26.10.0 / ICU 78.3 / CLDR 48.0 shares one -; its legal attribution is a different strategy. Original FormatJS fixture only observes text. Sources: numberformat/range.go, .references/ecma402/spec/numberformat.html (CollapseNumberRange), .references/formatjs/packages/ecma402-abstract/NumberFormat/CollapseNumberRange.ts.
+reason: For pt-PT EUR with signDisplay always, the historical fixture expects -3,10 - 2,90 €. Node v26.10.0 also shares one minus sign. FormatJS 9fbee92 (line 1219) agrees with the adopted text -3,10 - -2,90 €, which keeps a minus sign at each endpoint.
 review_after: 2026-12-31
-removal_path: Re-evaluate this exact input if the reference expectation, cited normative contract, or pinned data changes; retain the independent complete public assertions and resolve only when the observations agree.
+removal_path: Resolve when a fresh capture retains both minus signs. Keep the adopted endpoint source and shared currency checks.
 
 id: numberformat-node-v26-15-0-half-degree
 source: node:v26.15.0:numberformat:edge

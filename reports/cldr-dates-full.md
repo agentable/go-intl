@@ -1,10 +1,10 @@
-# Gregorian interval patterns omit distinct endpoint fields
+# Interval patterns omit selected fields
 
 The [pinned source](../tools/gen-cldr/.cldr-json/package.json) is
-`cldr-dates-full@48.1.0`. The entries below are in
+`cldr-dates-full@48.1.0`. The Gregorian entries are in
 `main/<locale>/ca-gregorian.json` under
 `main.<locale>.dates.calendars.gregorian.dateTimeFormats.intervalFormats`.
-The observations use go-intl at `d6d9afb` with Go 1.27.5 and UTC.
+The Gregorian observations use go-intl at `d6d9afb` with Go 1.27.5 and UTC.
 All calls succeeded without an error.
 
 ## Swahili month changes
@@ -38,3 +38,30 @@ The library now falls back to complete endpoints when a shared date field
 would conflate distinct values. The source patterns are unchanged.
 Run [the regression cases](../datetimeformat/range_date_test.go) with
 `go test ./datetimeformat -run '^TestDateRange'` after a data update.
+
+## Afrikaans day periods
+
+In the same CLDR version, the Afrikaans `Bhm` single-time pattern is
+`hh:mm B`. Its minute interval uses `hh:mm–hh:mm`, omitting the period.
+With UTC, hour cycle `h12`, numeric hour, two-digit minute and long day
+period, the intervals starting at 03:05 and 15:05 and lasting one minute
+both read `03:05–03:06`. Node v26.15.0 with ICU 78.3 matches this output.
+
+The minute pattern could share the day period as `hh:mm–hh:mm B` when
+both endpoints fall in the same period. Until a suitable pattern is
+available, go-intl [retains both endpoints](../SPECS/31-datetimeformat-skeleton.md)
+to preserve `die nag` or `die middag`.
+
+## ISO calendar years within an era
+
+In `main/en/ca-generic.json`, under
+`main.en.dates.calendars.iso8601.dateTimeFormats`, `availableFormats.Gy`
+uses `G y` but `intervalFormats.Gy.y` uses `y–y`. With `en-u-ca-iso8601`,
+UTC, numeric year and short era, years −1 to 0 read `BC 2` and `BC 1`
+individually. Applying the interval pattern produced `2–1`, identical to
+years 2 to 1 AD. Node v26.15.0 with ICU 78.3 also renders both as `2–1`.
+
+Consider sharing the era as `G y–y` when the year is the greatest
+difference. Until then, go-intl renders `BC 2 – BC 1` and `AD 2 – AD 1`.
+Run `go test ./datetimeformat -run '^TestDateRangePreservesEra$'` to
+check both directions, changes of era and Gregorian era sharing.

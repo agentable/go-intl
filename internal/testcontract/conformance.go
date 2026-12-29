@@ -1,6 +1,8 @@
 package testcontract
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"testing"
@@ -8,6 +10,30 @@ import (
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/conformance"
 )
+
+// AssertFormatFeature rejects unknown operations before inspecting constructor errors.
+func AssertFormatFeature(t testing.TB, owner string, fixture conformance.Fixture) {
+	t.Helper()
+
+	if fixture.Feature != "" && fixture.Feature != "format" && fixture.Feature != "formatToParts" {
+		t.Fatalf("fixture %s: unsupported %s feature %q", fixture.ID, owner, fixture.Feature)
+	}
+}
+
+// StringOption decodes a present option without treating an empty value as omission.
+func StringOption(t testing.TB, fixtureID, name string, raw jsontext.Value) string {
+	t.Helper()
+
+	// ToString(null) is a valid, unsupported numbering-system identifier.
+	if name == "numberingSystem" && raw.Kind() == 'n' {
+		return "null"
+	}
+	var value string
+	if json.Unmarshal(raw, &value) != nil || value == "" {
+		t.Fatalf("fixture %s: options.%s must be a nonempty string, got %s", fixtureID, name, raw)
+	}
+	return value
+}
 
 // AssertSupportedLocalesOfFixture verifies the shared supportedLocalesOf
 // conformance fixture contract while keeping formatter-owned option parsing at

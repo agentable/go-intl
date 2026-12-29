@@ -1,11 +1,7 @@
 package cldrlocale_test
 
 import (
-	"encoding/json/v2"
 	"fmt"
-	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,9 +14,6 @@ import (
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/internal/testcontract"
 )
-
-// repoRoot is the module root relative to this package directory.
-const repoRoot = "../../.."
 
 func TestCLDRGeneratedDataContract(t *testing.T) {
 	t.Parallel()
@@ -71,15 +64,6 @@ func TestManifestReturnsClonedSlices(t *testing.T) {
 	}
 }
 
-func TestManifestMatchesLocaleProfile(t *testing.T) {
-	t.Parallel()
-
-	root := filepath.Clean(repoRoot)
-	want := readLocaleProfile(t, root)
-	got := cldrlocale.Manifest().LocaleProfile
-	requireSameStrings(t, "Manifest().LocaleProfile", got, want)
-}
-
 func TestCLDRBackedSupportedLocalesReflectProfile(t *testing.T) {
 	t.Parallel()
 
@@ -98,41 +82,6 @@ func TestCLDRBackedSupportedLocalesReflectProfile(t *testing.T) {
 			requireSupportedByProfile(t, tc.name, tc.got, profile)
 		})
 	}
-}
-
-func readLocaleProfile(t *testing.T, root string) []string {
-	t.Helper()
-
-	raw, err := os.ReadFile(filepath.Join(root, "tools", "locale-profile.json"))
-	if err != nil {
-		t.Fatalf("read locale profile: %v", err)
-	}
-	var profile struct {
-		Locales []string `json:"locales"`
-	}
-	if err := json.Unmarshal(raw, &profile); err != nil {
-		t.Fatalf("parse locale profile: %v", err)
-	}
-	return sortedUniqueLocales(profile.Locales)
-}
-
-func sortedUniqueLocales(locales []string) []string {
-	set := map[string]bool{}
-	for _, locale := range locales {
-		if locale != "" && locale != "und" {
-			set[locale] = true
-		}
-	}
-	return slices.Sorted(maps.Keys(set))
-}
-
-func requireSameStrings(t *testing.T, name string, got, want []string) {
-	t.Helper()
-
-	if slices.Equal(got, want) {
-		return
-	}
-	t.Fatalf("%s = [%s], want [%s]", name, strings.Join(got, ", "), strings.Join(want, ", "))
 }
 
 func requireSupportedByProfile(t *testing.T, name string, supported, profile []string) {

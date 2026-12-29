@@ -1,4 +1,4 @@
-// Hand-written accessor layer for the date domain. It exposes gregorian
+// Hand-written accessor layer for the date domain. It exposes
 // calendar data, day-period rules, locale data, and narrow supported indexes over
 // lazily decoded const blobs.
 
@@ -29,8 +29,7 @@ func SupportedLocales() []string {
 }
 
 // SupportedCalendars returns the canonical ECMA-402 calendar identifiers backed
-// by the generated date payload (gregory plus the iso8601 bridge). It reads only
-// the narrow calendar blob and never triggers the gregorian blob decode.
+// by the generated date payload without decoding either calendar.
 func SupportedCalendars() []string {
 	calendarsOnce.Do(loadCalendars)
 	return slices.Clone(calendarIDs)
@@ -93,6 +92,16 @@ func GregorianView(loc Locale) *Gregorian {
 		return &Gregorian{}
 	}
 	return g
+}
+
+// ISO8601Patterns returns shared read-only ISO patterns for loc.
+// Localized names for both calendars come from GregorianView.
+func ISO8601Patterns(loc Locale) *Patterns {
+	patterns, ok := iso8601Data.Get(loc)
+	if !ok {
+		return &Patterns{}
+	}
+	return patterns
 }
 
 // GregorianFor returns a caller-owned copy of the resolved gregorian calendar

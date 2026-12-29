@@ -215,6 +215,20 @@ func TestParsePluralRangesRejectsUnknownCategory(t *testing.T) {
 	}
 }
 
+func TestParsePluralRangesRejectsIncompleteKey(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "pluralRanges.json")
+	writeTestFile(t, path, `{"supplemental":{"plurals":{"de":{
+		"pluralRange-start-one-end-other":"other",
+		"pluralRange-start-other-en-one":"one"
+	}}}}`)
+	_, err := parsePluralRanges(path, []string{"de"})
+	if err == nil || !containsAll(err.Error(), path, "pluralRanges de", "pluralRange-start-other-en-one") {
+		t.Fatalf("parsePluralRanges() error = %v, want path, locale and incomplete key", err)
+	}
+}
+
 func TestParsePluralRangesRejectsInvalidDataShape(t *testing.T) {
 	t.Parallel()
 
@@ -376,6 +390,9 @@ func TestCompileCondition(t *testing.T) {
 	}{
 		{in: "i = 1 and v = 0", want: "o.I.Equal(1) && o.V == 0"},
 		{in: "v % 010 = 0 and n % 0010 = 1", want: "(o.V % 10) == 0 && o.N.Mod(10).Equal(1)"},
+		{in: "i = 010,012..019", want: "(o.I.Equal(10) || o.I.Between(12, 19))"},
+		{in: "v != 000..010", want: "(o.V < 0 || o.V > 10)"},
+		{in: "v = 2147483647 and n = 9223372036854775807", want: "o.V == 2147483647 && o.N.Equal(9223372036854775807)"},
 		{in: "i % 10 = 2..4 and i % 100 != 12..14", want: "o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14)"},
 		{in: "n % 100 = 3..10", want: "(o.W == 0 && o.N.Mod(100).Between(3, 10))"},
 		{in: "n = 1..4,6", want: "(o.W == 0 && (o.N.Between(1, 4) || o.N.Equal(6)))"},
@@ -443,6 +460,22 @@ func TestRenderRuleFileRejectsInvalidModulus(t *testing.T) {
 	}
 }
 
+func TestRenderRuleFileRejectsInvalidComparison(t *testing.T) {
+	t.Parallel()
+
+	for _, expr := range []string{
+		"i = 1,,2", "f = -1", "v = 1.5", "v = 2147483648", "n = 9223372036854775808",
+		"i = 3..1", "i != 1..", "w = ..2", "t = 1..2..3", "e = 0..2147483648",
+	} {
+		_, err := renderRuleFile(cardinalRuleKind, map[string][]Rule{
+			"en": {{Locale: "en", Category: categoryOne, Expr: expr}},
+		})
+		if err == nil || !containsAll(err.Error(), "one rule for en", expr) {
+			t.Errorf("renderRuleFile(%q) error = %v, want invalid comparison with rule context", expr, err)
+		}
+	}
+}
+
 func writePluralRuleFixtures(t *testing.T, dir string) {
 	t.Helper()
 	plurals := `{"supplemental":{"plurals-type-cardinal":{
@@ -460,7 +493,7 @@ func writePluralRuleFixtures(t *testing.T, dir string) {
 		"zh":{"pluralRule-count-other":" @integer 0"}
 	}}}`
 	ranges := `{"supplemental":{"plurals":{
-		"en":{"pluralRange-start-one-end-other":"other","pluralRange-start-other-end-other":"other"},
+		"en":{"displayName":"English","pluralRange-start-one-end-other":"other","pluralRange-start-other-end-other":"other"},
 		"fr":{"pluralRange-start-one-end-one":"one","pluralRange-start-one-end-other":"other","pluralRange-start-other-end-other":"other"}
 	}}}`
 	pkg := `{"name":"cldr-core","version":"48.1.0"}`

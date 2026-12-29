@@ -36,9 +36,10 @@ func DisplayName(loc Locale, code, plural string) string {
 	return names.display[pluralOther]
 }
 
-// CanonicalName returns the standalone currency name or "" if none is present.
-func CanonicalName(loc Locale, code string) string {
-	return localeNames(loc, code).canonical
+// CanonicalName reports whether the standalone name is present, including an explicit empty name.
+func CanonicalName(loc Locale, code string) (string, bool) {
+	names := localeNames(loc, code)
+	return names.canonical, names.hasCanonical
 }
 
 // Symbol returns the standard localized currency symbol for a code.

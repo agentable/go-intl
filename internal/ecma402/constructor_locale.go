@@ -1,6 +1,8 @@
 package ecma402
 
 import (
+	"cmp"
+
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
@@ -124,15 +126,33 @@ func ResolveConstructorLocale(opts ConstructorLocaleOptions) ConstructorLocaleRe
 		Locale:     resolvedLocale,
 		DataLocale: result.DataLocale,
 	}
+	// Read retained keywords from the resolved tag. A substring of the request
+	// could keep an arbitrarily long private-use suffix alive.
+	extension := func(key UnicodeExtensionKey) string {
+		value := result.ExtensionValue(string(key))
+		if matched.Extension == "" {
+			return value
+		}
+		switch key {
+		case UnicodeExtensionKeyCalendar:
+			return cmp.Or(resolvedLocale.Calendar(), value)
+		case UnicodeExtensionKeyHourCycle:
+			return cmp.Or(resolvedLocale.HourCycle(), value)
+		case UnicodeExtensionKeyNumberingSystem:
+			return cmp.Or(resolvedLocale.NumberingSystem(), value)
+		default:
+			return value
+		}
+	}
 	if len(opts.RelevantExtensionKeys) <= len(out.extInline) {
 		for i, key := range opts.RelevantExtensionKeys {
-			out.extInline[i] = UnicodeExtensionOption{Key: key, Value: result.ExtensionValue(string(key))}
+			out.extInline[i] = UnicodeExtensionOption{Key: key, Value: extension(key)}
 		}
 		out.extCount = len(opts.RelevantExtensionKeys)
 	} else {
 		out.extraExt = make(map[UnicodeExtensionKey]string, len(opts.RelevantExtensionKeys))
 		for _, key := range opts.RelevantExtensionKeys {
-			out.extraExt[key] = result.ExtensionValue(string(key))
+			out.extraExt[key] = extension(key)
 		}
 	}
 	return out

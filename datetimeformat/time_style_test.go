@@ -1,12 +1,57 @@
 package datetimeformat
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	intl "github.com/agentable/go-intl"
 )
+
+func TestStyleMatcherIndependence(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, time.May, 8, 1, 3, 4, 0, time.UTC)
+	for _, tc := range []struct {
+		tag  string
+		opts Options
+	}{
+		{"zh", Options{TimeStyle: ShortStyle, HourCycle: H12HourCycle}},
+		{"ko", Options{TimeStyle: MediumStyle, HourCycle: H23HourCycle}},
+		{"de", Options{DateStyle: FullStyle, TimeStyle: LongStyle, HourCycle: H11HourCycle}},
+		{"en", Options{TimeStyle: FullStyle, HourCycle: H24HourCycle}},
+		{"af", Options{DateStyle: MediumStyle}},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			opts := tc.opts
+			opts.TimeZone = "UTC"
+			want, err := New(tc.tag, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.FormatMatcher = BasicFormatMatcher
+			got, err := New(tc.tag, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.ResolvedOptions(), want.ResolvedOptions()) {
+				t.Errorf("resolved = %+v, want %+v", got.ResolvedOptions(), want.ResolvedOptions())
+			}
+			text := want.Format(start)
+			if got.Format(start) != text || string(got.AppendFormat(nil, start)) != text ||
+				!slices.Equal(got.FormatToParts(start), want.FormatToParts(start)) {
+				t.Errorf("basic = %q, default = %q", got.Format(start), text)
+			}
+			for _, end := range []time.Time{start.Add(time.Hour), start.AddDate(0, 0, 2)} {
+				rangeText := want.FormatRange(start, end)
+				if got.FormatRange(start, end) != rangeText || string(got.AppendFormatRange(nil, start, end)) != rangeText ||
+					!slices.Equal(got.FormatRangeToParts(start, end), want.FormatRangeToParts(start, end)) {
+					t.Errorf("basic range = %q, default = %q", got.FormatRange(start, end), rangeText)
+				}
+			}
+		})
+	}
+}
 
 func TestTimeStyleRangePrecision(t *testing.T) {
 	t.Parallel()

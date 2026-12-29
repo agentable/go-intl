@@ -13,7 +13,7 @@ func TestGregoryLocalTimeEraDisplayYear(t *testing.T) {
 		name        string
 		year        int
 		era         string
-		displayYear int
+		displayYear int64
 	}{
 		{name: "ad", year: 2026, era: "AD", displayYear: 2026},
 		{name: "year-zero", year: 0, era: "BC", displayYear: 1},
@@ -74,7 +74,7 @@ func TestGregoryLocalTimeMatchesStdlibAcrossErasAndZones(t *testing.T) {
 			got := gregoryLocalTime(in)
 			wy, wm, wd := in.Date()
 			wh, wmin, ws := in.Clock()
-			if got.Year != wy || got.Month != wm || got.Day != wd ||
+			if got.Year != int64(wy) || got.Month != wm || got.Day != wd ||
 				got.Hour != wh || got.Minute != wmin || got.Second != ws ||
 				got.Weekday != in.Weekday() || got.Nanosecond != in.Nanosecond() {
 				t.Fatalf("gregoryLocalTime(%v) = %+v, want %d-%02d-%02d %02d:%02d:%02d (%v)",

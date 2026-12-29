@@ -73,6 +73,28 @@ exponent rule changes, or the Node reference is refreshed. V8 delegates
 both operations to ICU in `deps/v8/src/objects/js-plural-rules-internal.cc`
 (`Select` and `SelectRange`).
 
+## Directed rounding across zero
+
+With `roundingMode: "floor"` and `maximumFractionDigits: 0`, the scientific
+mantissas of −910 and 910 round to −10 and 9. Their exponents differ, but
+both unsigned source strings are `910`. ECMA-402 `ResolvePluralRange` returns
+the start category for equal source strings. Only compact notation needs
+an exponent to distinguish equal mantissas at different scales.
+
+The columns give `select(-x)`, `select(x)`, `selectRange(-x, x)` and
+`selectRange(x, -x)`. Node v26.15.0 used ICU 78.3 and CLDR 48.0.
+
+| Locale / type | Notation | x | go-intl | Node |
+| --- | --- | ---: | --- | --- |
+| lv / cardinal | scientific | 910 | zero, zero, zero, zero | zero, zero, other, other |
+| en / ordinal | scientific | 91 | one, one, one, one | other, other, other, other |
+| ca / cardinal | scientific | 950000 | many, other, many, other | many, other, other, other |
+| ca / cardinal | engineering | 999500000 | many, many, many, many | many, many, other, other |
+
+`TestSelectRangeDirectedRounding` covers both endpoint orders. The Catalan
+scientific case distinguishes choosing the start category from always choosing
+the same category for the pair.
+
 ## Sources and reproduction
 
 - `.references/ecma402/spec/pluralrules.html:ResolvePlural/PluralRuleSelect`
@@ -88,8 +110,21 @@ both operations to ICU in `deps/v8/src/objects/js-plural-rules-internal.cc`
   for the rounded source string. NumberFormat uses `GetShiftedBytesOperands`
   to restore the magnitude for unit and currency names.
 
-For each Node row, run `new Intl.PluralRules(locale, {notation,
+For the finite evidence matrix, run `new Intl.PluralRules(locale, {notation,
 minimumFractionDigits: min, maximumFractionDigits: max}).select(value)`.
-No generated native fixture or divergence allowlist is edited to establish
-this decision. Public regression tests and operand tests must prove the chosen
-source contract independently of the host output.
+For either range table, use the two endpoints in both orders. For directed
+rounding use `a = -x`, `b = x` and the type from the row. For the carry
+table use `type = "cardinal"` and `roundingMode = "halfExpand"`.
+
+```js
+function observe(locale, type, notation, roundingMode, a, b) {
+  const r = new Intl.PluralRules(locale, {
+    type, notation, roundingMode, maximumFractionDigits: 0
+  })
+  return [r.select(a), r.select(b), r.selectRange(a, b), r.selectRange(b, a)]
+}
+console.log(observe("en", "ordinal", "scientific", "floor", -91, 91))
+```
+
+Public regression tests and operand tests check the chosen source contract
+independently of the host output.

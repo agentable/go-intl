@@ -12,6 +12,20 @@ When a locale has no day-period rules of its own, use the language's rules with 
 
 Use the executed time style to determine interval precision. Reuse a matched interval skeleton only when it covers the same fields. For example, a long style that displays seconds distinguishes 11:59:58 from 11:59:59 even if the closest available skeleton omits seconds.
 
+Compare through the displayed precision before choosing an interval pattern.
+If the pattern for the greatest difference omits a selected era or flexible
+day period, render both complete endpoints. A matching era can still be
+shared. In `en-u-ca-iso8601`, short era and numeric year distinguish
+`BC 2 – BC 1` from `AD 2 – AD 1`. In Afrikaans, Node v26.15.0 renders
+both the morning and afternoon 12-hour ranges as `03:05–03:06`. Keep
+`die nag` or `die middag` so the two appointments remain distinguishable.
+
+When the month is the greatest difference and the pattern combines a narrow
+month with a clock or fractional seconds, keep the day on each endpoint.
+In `en-US` March 8 and May 11 at 3 AM read `M 8, 2026, 3 AM – M 11, 2026, 3 AM`
+with the year selected. Node v26.15.0 repeats `M 2026, 3 AM`. A zone label
+alone preserves the selected date precision.
+
 Generate executable supported patterns, interval patterns and date/time glue from the same locale data. Validate field grammar, escapes and placeholder cardinality when admitting data. Compile fractional-second insertion and locale decimal separators with the pattern. Keep fallback decisions deterministic when the available skeleton set lacks an exact field combination.
 
 ## Pattern vocabulary
