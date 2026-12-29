@@ -102,11 +102,11 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 		return
 	}
 	// Larger differences retain missing smaller fields added for their fallbacks,
-	// while pure-date skeletons only add fields strictly coarser than their
+	// while dates (with or without a zone) only add fields coarser than their
 	// coarsest present date field (e.g. "y" adds only "era", not month/day).
 	dateOptions := formatOptions(selected.dateFormat)
 	startField := r.dateEnd
-	if selected.kind == patternDate {
+	if selected.fields&(localFieldClock|localFieldNano) == 0 {
 		switch {
 		case dateOptions.Era != "":
 			return

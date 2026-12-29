@@ -435,7 +435,17 @@ func (p *patternData) matchDate(matcher FormatMatcher, opts skeletonOptions) (sk
 			return effectiveFormat(adjustFieldTypes(format, opts)), true
 		}
 	}
-	return matchComponentPattern(matcher, opts, p.dateCandidates, p.formats.AppendItems)
+	format, ok := matchComponentPattern(matcher, opts, p.dateCandidates, p.formats.AppendItems)
+	// Replacing a numeric month in place can leave numeric punctuation
+	// around the name. Prefer a complete local pattern with exact widths.
+	if ok && matcher != BasicFormatMatcher && opts.Month == LongMonthStyle && isNumericMonthStyle(format.Month) {
+		pattern := dateStylePattern(p.formats, FullStyle)
+		full := parseSkeleton(pattern, pattern, "")
+		if scoreBasicFormat(opts, full) == 0 {
+			return full, true
+		}
+	}
+	return format, ok
 }
 
 func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, candidates []skeletonFormat, appendItems map[string]string) (skeletonFormat, bool) {
@@ -443,13 +453,13 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, ca
 		return skeletonFormat{}, false
 	}
 	format := selectFormat(formatMatcher, opts, candidates)
-	// A zoned clock such as HH:mm (Z) can outrank H:mm:ss. Let the
-	// complete clock compete with the locale's zone label attached.
-	if opts.TimeZoneName != "" && opts.Hour != "" && opts.Minute != "" && opts.Second != "" && format.Second == "" {
+	// A zone-only pattern can outrank a period or a more precise clock.
+	// Let the clock compete with the locale's zone label attached.
+	if opts.TimeZoneName != "" && missingClockFields(opts, format) {
 		clock := opts
 		clock.TimeZoneName = ""
 		full := selectFormat(formatMatcher, clock, candidates)
-		if full.Hour != "" && full.Minute != "" && full.Second != "" && !full.PatternHasTimeZoneName {
+		if full.Pattern != "" && !full.PatternHasTimeZoneName && !missingClockFields(clock, full) {
 			full = appendTimeZoneName(full, opts.TimeZoneName, appendItems)
 			format = selectFormat(formatMatcher, opts, []skeletonFormat{format, full})
 		}
@@ -470,6 +480,16 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, ca
 		format = parseSkeleton(field, field, "")
 	}
 	return format, format.Pattern != ""
+}
+
+func missingClockFields(opts skeletonOptions, f skeletonFormat) bool {
+	if opts.DayPeriod != "" && opts.Hour == "" && opts.Minute == "" && opts.Second == "" && opts.FractionalSecondDigits == 0 {
+		return f.DayPeriod == "" || f.Hour != "" || f.Minute != ""
+	}
+	return opts.Hour != "" && f.Hour == "" ||
+		opts.Minute != "" && f.Minute == "" ||
+		opts.Second != "" && f.Second == "" ||
+		opts.FractionalSecondDigits > f.FractionalSecondDigits
 }
 
 func effectiveFormat(format skeletonFormat) skeletonFormat {

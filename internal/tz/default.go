@@ -40,10 +40,10 @@ func OverrideDefaultForTest(name string) (func(), error) {
 }
 
 func defaultLocation(local *time.Location) (string, *time.Location, error) {
-	if local == nil {
+	if local == nil || local.String() == "" {
 		return "UTC", time.UTC, nil
 	}
-	if name := local.String(); name != "" && name != "Local" {
+	if name := local.String(); name != "Local" {
 		return canonicalLocation(name)
 	}
 	if name := localtimeLinkName(); name != "" {

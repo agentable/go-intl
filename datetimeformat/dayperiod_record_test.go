@@ -9,6 +9,32 @@ import (
 	intl "github.com/agentable/go-intl"
 )
 
+func TestDayPeriodWithZone(t *testing.T) {
+	t.Parallel()
+	noon := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for _, matcher := range []FormatMatcher{BestFitFormatMatcher, BasicFormatMatcher} {
+		for _, tag := range []string{"en", "zh-Hant"} {
+			for _, width := range []FieldStyle{LongFieldStyle, ShortFieldStyle, NarrowFieldStyle} {
+				f, err := New(tag, Options{TimeZone: "UTC", FormatMatcher: matcher, DayPeriod: width, TimeZoneName: ShortGenericTimeZoneName})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := f.ResolvedOptions()
+				if r.DayPeriod == "" || r.TimeZoneName == "" || r.Hour != "" || r.Minute != "" {
+					t.Errorf("%s %s %s: %q, resolved %+v", tag, matcher, width, f.Format(noon), r)
+				}
+				evening := noon.Add(7 * time.Hour)
+				parts := f.FormatRangeToParts(noon, evening)
+				assertRangePartsHaveEndpoints(t, parts)
+				if f.Format(noon) == f.Format(evening) || joinPartValues(f.FormatToParts(noon)) != f.Format(noon) ||
+					string(f.AppendFormatRange([]byte("!"), noon, evening)) != "!"+joinRangePartValues(parts) {
+					t.Errorf("%s %s %s lost period: %v", tag, matcher, width, f.FormatToParts(noon))
+				}
+			}
+		}
+	}
+}
+
 func TestDayPeriodRecordAndParts(t *testing.T) {
 	t.Parallel()
 

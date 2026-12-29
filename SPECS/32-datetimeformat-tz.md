@@ -14,7 +14,8 @@ An empty `Options.TimeZone` still selects the host default at construction.
 
 An explicit IANA zone is portable. For the omitted option, snapshot the
 process default and resolve a named local zone through the same registry.
-When named only `Local`, use the part of the `/etc/localtime` symlink target
+A nil or unnamed location resolves to UTC, including an unnamed fixed
+offset. Only for the name `Local`, use the part of the `/etc/localtime` symlink target
 after a complete `zoneinfo` directory component. Both absolute and relative
 targets work. Fall back to UTC when this yields no name, including for a
 path such as `/srv/old-zoneinfo/Asia/Tokyo`.

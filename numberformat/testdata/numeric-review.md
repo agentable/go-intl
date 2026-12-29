@@ -12,6 +12,7 @@ and [unit range tests](../range_test.go).
 | --- | --- | --- |
 | Decimal strings for (5¹⁰⁷⁵ + k) × 10⁻¹⁰⁷⁵, k = −1, 0, 1 | `0E0`, `0E0`, `2.47033E-324` | `2.47033E-324` for all three |
 | Hex strings for 2¹⁰²⁴ − 2⁹⁷⁰ + k, k = −1, 0, 1 | `1.79769E308`, `∞`, `∞` | `1.79769E308` for all three |
+| English USD range from decimal `1.0049999999999999` to floating-point `1.005` | `$1.00–$1.01` | `~$1.00` |
 | Russian cardinal, floating-point 2⁵⁷ | `many` | `few` |
 | Nepali long miles, 2 to 1 | `२ माइल–माइल` | `माइल`, also returned for 0 to 1 and 3 to 1 |
 

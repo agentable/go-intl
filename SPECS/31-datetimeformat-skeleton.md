@@ -6,6 +6,10 @@ Read field runs using LDML quoting rules. Doubled apostrophes produce one litera
 
 Use a generic fallback only when the locale lacks that skeleton. Basic matching applies ECMA-402 presence and directional width penalties to the fields in the actual pattern, including the specific time-zone-name fallbacks. For example, the Czech `yMMMd` skeleton renders a numeric month in `d. M. y`. Preserve the first candidate on tied scores and its chosen widths. Best fit can adjust field widths while retaining the locale's literals and grammar.
 
+When best fit would replace a requested long month with a number, use
+the full date pattern if it matches every requested field and width.
+This preserves the month form and punctuation in `piatok 8. mája 2026`.
+
 When a numeric skeleton uses a local month name, best fit preserves that
 name across numeric width requests. For example, Mongolian uses `V` for
 May alone and `05` in a full numeric date. For ISO dates with an era,
@@ -15,9 +19,11 @@ skeleton (`GyM` or `GyMEd`) lacks a matching single date. This keeps
 
 For both time-only and combined patterns, match hours within the requested clock family so the locale controls the presence and position of AM/PM. When the caller requests both an hour and a flexible day period, keep both fields across clock families. Keep the requested day period and minutes even when the selected pattern adds an hour. A day period requested alone does not add an hour.
 
-When a zoned hour and minute would drop requested seconds, score the
-complete clock with the locale's zone label appended. Both matchers
-must distinguish adjacent seconds in Persian 24-hour times and ranges.
+If a zone label displaces a requested clock field or reduces fractional
+precision, also score the complete clock with the locale's zone label
+appended. Both matchers preserve a standalone day period with a zone
+and distinguish adjacent fractions in Persian 24-hour times and ranges,
+even when the caller omits the seconds option.
 
 When a locale has no day-period rules of its own, use the language's rules with the locale's names. For example, `en-GB` uses the English rules to distinguish noon from the evening.
 

@@ -158,7 +158,12 @@ func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, s
 		return numberRangeParts{start: startParts, approximate: true}
 	}
 	original := numberRangeParts{start: startParts, end: endParts}
+	var pluralPart PartType
 	if styleUsesPluralCategory(state.resolved) {
+		pluralPart = PartCurrency
+		if state.unit != nil {
+			pluralPart = PartUnit
+		}
 		category := plural.ResolveRange(state.dataLocale, startCategory, endCategory)
 		// A unit word can express a quantity on its own. Applying that word
 		// to both endpoints would erase the difference between them.
@@ -174,9 +179,9 @@ func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, s
 	}
 	var parts numberRangeParts
 	parts.prefix, parts.start, parts.end, parts.suffix = collapseRangeEndpointParts(startParts, endParts)
-	// A sign after a unit prefix can prevent sharing. Repeated units
-	// keep the form and position chosen for each endpoint.
-	if state.unit != nil && !containsPartType(parts.prefix, PartUnit) && !containsPartType(parts.suffix, PartUnit) {
+	// Only shared names take the range plural. A compound unit may
+	// share its denominator while repeating the numerator.
+	if pluralPart != "" && (containsPartType(parts.start, pluralPart) || containsPartType(parts.end, pluralPart)) {
 		return original
 	}
 	return parts

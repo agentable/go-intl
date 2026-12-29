@@ -42,6 +42,11 @@ applicable plural unit pattern and keep the number's sign. Missing
 accounting patterns use the same system's standard pattern. Only suppress
 a minus sign when the accounting subpattern encodes the negative value.
 
+A compact scale can span several parts. In Spanish `-1 mil millones`,
+the scale consists of `compact("mil")`, `literal(" ")` and
+`compact("millones")`. Keep both words and the intervening space when
+displaying the scale separately.
+
 Complete compact currency patterns own their signs and placement. An
 unquoted minus in a negative compact pattern marks the position of either
 sign, even without a currency symbol. In Swahili, long compact −1000
@@ -56,7 +61,9 @@ Keep direction marks at the edges of a currency symbol or name in
 standard and compact scales. The following right-to-left mark stays in the
 text. Between a number and a unit, group direction marks and adjacent
 spaces into a `literal` part. Spaces within a phrase such as `fluid ounces`
-stay in the `unit` part.
+stay in the `unit` part. When applying a percent pattern, move only
+the direction marks belonging to the sign. Keep any leading mark from
+the compact pattern next to the number, including in an equal range.
 
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 
@@ -77,8 +84,9 @@ each original endpoint and share only the range separator. In Nepali
 with long mile units, 2 to 1 displays as `२ माइल–माइल`. The final word
 represents one mile and belongs to `endRange`.
 
-Use the range plural form only for a shared unit. Repeated units keep
-each endpoint's original form and position. In Swahili, long years
+Use the range plural form only for a shared unit or currency name.
+Repeated names keep each endpoint's original form and position. If only
+a compound unit's denominator can be shared, repeat the complete unit. In Swahili, long years
 display as `mwaka 2–1` for 2 to 1 and `miaka -2–mwaka 1` for −2 to 1.
 
 When only one endpoint needs a space next to its currency code, repeat

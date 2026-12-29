@@ -450,7 +450,7 @@ func applyStylePatternForPlural(parts []Part, plural pluralop.Category, state *d
 	resolved := state.resolved
 	style := resolved.Style
 	if style == PercentStyle && state.percent != nil {
-		parts = state.percent.append(parts)
+		parts = state.percent.append(parts, state.symbols)
 	}
 	if style == CurrencyStyle {
 		parts = applyCurrencyPatternForPlural(parts, plural, resolved, state.currencyLoc, state.currency)

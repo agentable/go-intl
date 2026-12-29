@@ -96,9 +96,18 @@ func (p signedAffixPatterns) forSign(sign PartType) numberAffixPattern {
 	}
 }
 
-func (p signedAffixPatterns) append(parts []Part) []Part {
-	sign, number := splitLeadingSign(parts)
-	return p.forSign(sign.Type).append(number)
+func (p signedAffixPatterns) append(parts []Part, symbols cldrnumber.NumberSymbols) []Part {
+	sign, end := leadingSign(parts)
+	// The compact prefix can start with its own direction mark. Only move
+	// the literal emitted by appendBidiSymbol for the sign itself.
+	if end > 0 && end < len(parts) && parts[end].Type == PartLiteral {
+		value := signValue(sign.Type, symbols)
+		suffix := value[len(strings.TrimRightFunc(value, isBidiSignMark)):]
+		if suffix != "" && parts[end].Value == suffix {
+			end++
+		}
+	}
+	return p.forSign(sign.Type).append(parts[end:])
 }
 
 type currencyPatternSet struct {

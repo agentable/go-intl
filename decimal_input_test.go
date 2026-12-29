@@ -148,6 +148,33 @@ func decimalRoundTrips(t *testing.T, v decimal.Value) []decimal.Value {
 	return []decimal.Value{v, restored, decoded}
 }
 
+func TestDecimalRangeAtHalfCent(t *testing.T) {
+	t.Parallel()
+	nf, err := numberformat.New("en", numberformat.Options{Style: numberformat.CurrencyStyle, Currency: "USD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	floats := decimalRoundTrips(t, decimal.Float(1.005))
+	for _, tc := range []struct{ text, forward, reverse string }{
+		{"1.0049999999999999", "$1.00–$1.01", "$1.01–$1.00"},
+		{"1.005", "~$1.01", "~$1.01"},
+	} {
+		v, err := decimal.Parse(tc.text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, value := range decimalRoundTrips(t, v) {
+			other := floats[i]
+			if got, err := nf.FormatRange(value, other); err != nil || got != tc.forward {
+				t.Errorf("FormatRange(%s, 1.005) = %q, %v, want %q", tc.text, got, err, tc.forward)
+			}
+			if got, err := nf.FormatRange(other, value); err != nil || got != tc.reverse {
+				t.Errorf("FormatRange(1.005, %s) = %q, %v, want %q", tc.text, got, err, tc.reverse)
+			}
+		}
+	}
+}
+
 func TestDecimalJSONPreservesOptionalAmounts(t *testing.T) {
 	t.Parallel()
 

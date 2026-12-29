@@ -45,18 +45,13 @@ func TestDefaultLocationUsesIANAName(t *testing.T) {
 	}
 }
 
-func TestDefaultLocationFallsBackToUTCForNilLocal(t *testing.T) {
+func TestDefaultLocationWithoutName(t *testing.T) {
 	t.Parallel()
-
-	name, loc, err := defaultLocation(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := name, "UTC"; got != want {
-		t.Fatalf("defaultLocation(nil) name = %q, want %q", got, want)
-	}
-	if loc != time.UTC {
-		t.Fatalf("defaultLocation(nil) location = %v, want UTC", loc)
+	for _, local := range []*time.Location{nil, time.FixedZone("", 0), time.FixedZone("", 3600)} {
+		name, loc, err := defaultLocation(local)
+		if err != nil || name != "UTC" || loc != time.UTC {
+			t.Errorf("defaultLocation(%v) = %q, %v, %v, want UTC", local, name, loc, err)
+		}
 	}
 }
 

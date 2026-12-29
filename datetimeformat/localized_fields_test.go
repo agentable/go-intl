@@ -139,6 +139,58 @@ func TestDateWithZonePreservesPrecision(t *testing.T) {
 	}
 }
 
+func TestLongMonthFromFullDatePattern(t *testing.T) {
+	t.Parallel()
+	f, err := New("sk", Options{Weekday: "long", Year: "numeric", Month: "long", Day: "numeric", TimeZone: "UTC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := time.Date(2026, time.May, 8, 0, 0, 0, 0, time.UTC)
+	const want = "piatok 8. mája 2026"
+	if got := f.Format(date); got != want || f.ResolvedOptions().Month != LongMonthStyle || string(f.AppendFormat(nil, date)) != want || f.FormatRange(date, date) != want {
+		t.Fatalf("long month: got %q, %v, want %q", got, f.ResolvedOptions(), want)
+	}
+	for _, part := range f.FormatToParts(date) {
+		if part.Type == "month" && part.Value == "mája" {
+			return
+		}
+	}
+	t.Errorf("missing month: %v", f.FormatToParts(date))
+}
+
+func TestClockWithZonePreservesFractions(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 8, 1, 3, 4, 0, time.UTC)
+	for _, matcher := range []FormatMatcher{BestFitFormatMatcher, BasicFormatMatcher} {
+		for _, minute := range []NumericStyle{"", TwoDigitFieldStyle} {
+			for _, tc := range []struct {
+				step       time.Duration
+				start, end string
+			}{
+				{100 * time.Millisecond, "0", "1"}, {10 * time.Millisecond, "00", "01"}, {time.Millisecond, "000", "001"},
+			} {
+				precision := len(tc.start)
+				f, err := New("fa", Options{
+					TimeZone: "UTC", TimeZoneName: ShortOffsetTimeZoneName, NumberingSystem: "latn",
+					FormatMatcher: matcher, Hour: TwoDigitFieldStyle, Minute: minute, FractionalSecondDigits: precision,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				end := start.Add(tc.step)
+				r := f.ResolvedOptions()
+				parts := f.FormatRangeToParts(start, end)
+				if r.FractionalSecondDigits != precision || r.TimeZoneName == "" || f.Format(start) == f.Format(end) ||
+					!slices.Contains(parts, RangePart{Type: PartFractionalSecond, Value: tc.start, Source: intl.StartRange}) ||
+					!slices.Contains(parts, RangePart{Type: PartFractionalSecond, Value: tc.end, Source: intl.EndRange}) ||
+					string(f.AppendFormatRange(nil, start, end)) != joinRangePartValues(parts) {
+					t.Errorf("%s minute %q precision %d: %v", matcher, minute, precision, parts)
+				}
+			}
+		}
+	}
+}
+
 func TestClockWithZonePreservesSeconds(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 5, 8, 1, 3, 4, 0, time.UTC)

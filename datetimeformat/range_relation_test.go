@@ -654,6 +654,27 @@ func TestWeekdayOnlyRange(t *testing.T) {
 	}
 }
 
+func TestWeekdayRangeWithZone(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 8, 3, 5, 6, 0, time.UTC)
+	for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+		f, err := New("en-US", Options{Weekday: LongFieldStyle, TimeZone: "UTC", TimeZoneName: ShortTimeZoneName, FormatMatcher: matcher})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertRangePartsShared(t, f.FormatRangeToParts(start, start.Add(time.Hour)))
+		for _, end := range []time.Time{start.AddDate(0, 0, 7), start.AddDate(-1, 0, 0)} {
+			want := f.Format(start) + " – " + f.Format(end)
+			parts := f.FormatRangeToParts(start, end)
+			assertRangePartsHaveEndpoints(t, parts)
+			if got := f.FormatRange(start, end); got != want || joinRangePartValues(parts) != want ||
+				string(f.AppendFormatRange(nil, start, end)) != want {
+				t.Errorf("%s range = %q, parts %v, want %q", matcher, got, parts, want)
+			}
+		}
+	}
+}
+
 func TestRangePrecisionWithoutIntervalPattern(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2024, 3, 4, 0, 0, 0, 0, time.UTC)

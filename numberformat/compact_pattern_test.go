@@ -217,6 +217,39 @@ func TestCompactSigns(t *testing.T) {
 		Part{PartCurrency, "dola za Marekani"}, space, thousand, nbsp, minus, one)
 }
 
+func TestCompactMultiwordScale(t *testing.T) {
+	t.Parallel()
+	opts := Options{CompactDisplay: LongCompactDisplay}
+	one, space := Part{PartInteger, "1"}, Part{PartLiteral, " "}
+	checkCompactOutput(t, "es", opts, pubdecimal.Int(1_000_000), one, space, Part{PartCompact, "millón"})
+	checkCompactOutput(t, "es", opts, pubdecimal.Int(-1_000_000_000), Part{PartMinusSign, "-"}, one, space, Part{PartCompact, "mil"}, space, Part{PartCompact, "millones"})
+}
+
+func TestCompactPercentDirectionMarks(t *testing.T) {
+	t.Parallel()
+	opts := Options{Style: PercentStyle, Notation: CompactNotation, CompactDisplay: LongCompactDisplay, SignDisplay: AlwaysSignDisplay}
+	checkCompactOutput(t, "he", opts, pubdecimal.Int(-10), Part{PartLiteral, "\u200e"}, Part{PartMinusSign, "-"},
+		Part{PartLiteral, "\u200f"}, Part{PartInteger, "1"}, Part{PartLiteral, " "}, Part{PartCompact, "אלף"}, Part{PartPercentSign, "%"})
+	checkCompactOutput(t, "he", Options{Style: PercentStyle, CompactDisplay: LongCompactDisplay, SignDisplay: NeverSignDisplay}, pubdecimal.Int(-10),
+		Part{PartLiteral, "\u200f"}, Part{PartInteger, "1"}, Part{PartLiteral, " "}, Part{PartCompact, "אלף"}, Part{PartPercentSign, "%"})
+	for _, tag := range []string{"he", "he-u-nu-arab", "he-u-nu-arabext"} {
+		f, err := New(tag, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range []int64{-10, 10} {
+			v := pubdecimal.Int(n)
+			text := f.Format(v)
+			if got := partsText(f.FormatToParts(v)); got != text {
+				t.Errorf("%s parts for %d = %q, want %q", tag, n, got, text)
+			}
+			if got := mustFormatRange(t, f, v, v); got != "~"+text {
+				t.Errorf("%s range for %d = %q, want %q", tag, n, got, "~"+text)
+			}
+		}
+	}
+}
+
 func TestCompactCurrencySigns(t *testing.T) {
 	t.Parallel()
 	minus := Part{Type: PartMinusSign, Value: "-"}

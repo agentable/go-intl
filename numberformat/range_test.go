@@ -473,6 +473,8 @@ func TestRangePreservesUnsharedUnits(t *testing.T) {
 		{"mn", "mile-per-gallon", ShortUnitDisplay, "", 2, 1, "–", "2 ми/гал–миль/гал"},
 		{"sw", "year", LongUnitDisplay, "", -2, 1, "–", "miaka -2–mwaka 1"},
 		{"sw", "year", LongUnitDisplay, "", -1, 2, "–", "mwaka -1–miaka 2"},
+		{"sw", "month-per-year", LongUnitDisplay, AlwaysSignDisplay, 1, 2, "–", "mwezi +1 kwa mwaka–miezi +2 kwa mwaka"},
+		{"sw", "month-per-year", LongUnitDisplay, "", -2, 1, "–", "miezi -2 kwa mwaka–mwezi 1 kwa mwaka"},
 		{"sw-u-nu-arab", "year", LongUnitDisplay, AlwaysSignDisplay, 2, 1, "–", "miaka \u061c+٢–mwaka \u061c+١"},
 		{"si", "stone", LongUnitDisplay, AlwaysSignDisplay, 1, 2, " – ", "+1 ගල – ගල් +2"},
 	} {
@@ -499,6 +501,34 @@ func TestRangePreservesUnsharedUnits(t *testing.T) {
 		parts := mustFormatRangeToParts(t, f, start, end)
 		if !reflect.DeepEqual(parts, want) || rangePartsText(parts) != tc.want {
 			t.Errorf("%s FormatRangeToParts(%d, %d) = %#v, want %#v", tc.tag, tc.start, tc.end, parts, want)
+		}
+	}
+}
+
+func TestSwahiliRangeNames(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		opts  Options
+		start int64
+		want  string
+	}{
+		{Options{Style: UnitStyle, Unit: "month-per-year", UnitDisplay: LongUnitDisplay}, 1, "miezi 1–2 kwa mwaka"},
+		{Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName, MaximumFractionDigits: new(0)}, 1, "dola za Marekani 1–2"},
+		{Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName, MaximumFractionDigits: new(0)}, -1, "-1 dola ya Marekani – dola za Marekani 2"},
+	} {
+		f, err := New("sw", tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, b := pubdecimal.Int(tc.start), pubdecimal.Int(2)
+		parts := mustFormatRangeToParts(t, f, a, b)
+		if got := mustFormatRange(t, f, a, b); got != tc.want || rangePartsText(parts) != tc.want {
+			t.Errorf("got %q, parts %v, want %q", got, parts, tc.want)
+		}
+		for _, part := range parts {
+			if part.Type == PartCurrency && part.Source == intl.StartRange && part.Value != "dola ya Marekani" {
+				t.Errorf("unexpected currency at start: %v", part)
+			}
 		}
 	}
 }
