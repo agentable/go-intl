@@ -31,7 +31,12 @@ type unicodeTypeRecord struct {
 	source     string
 }
 
-func loadUnicodeTypeAliases(root string) ([]UnicodeTypeAlias, error) {
+type unicodeTypes struct {
+	aliases      []UnicodeTypeAlias
+	calendarKeys map[string]bool
+}
+
+func loadUnicodeTypes(root string) (*unicodeTypes, error) {
 	dir := filepath.Join(root, "cldr-bcp47", "bcp47")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -114,13 +119,21 @@ func loadUnicodeTypeAliases(root string) ([]UnicodeTypeAlias, error) {
 			}
 		}
 	}
-	var out []UnicodeTypeAlias
+	// Display names can use legacy CLDR keys such as "gregorian" that
+	// are too long to be included in Unicode extension aliases.
+	out := &unicodeTypes{calendarKeys: make(map[string]bool)}
+	for name, record := range records["ca"] {
+		out.calendarKeys[name] = true
+		for _, alias := range record.aliases {
+			out.calendarKeys[alias] = true
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(records)) {
 		aliases, err := resolveUnicodeTypeAliases(key, records[key])
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, aliases...)
+		out.aliases = append(out.aliases, aliases...)
 	}
 	return out, nil
 }

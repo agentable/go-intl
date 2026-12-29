@@ -28,7 +28,7 @@ func TestSupportedCodesDoesNotDecodeOtherBlobs(t *testing.T) {
 	testcontract.AssertNarrowStringIndexDoesNotLoad(t, "SupportedCodes", SupportedCodes,
 		testcontract.LoadProbe{Name: "names chunks", Loaded: _currencyNamesBlob.Loaded},
 		testcontract.LoadProbe{Name: "fraction blob", Loaded: func() bool { return fractions != nil }},
-		testcontract.LoadProbe{Name: "names blob", Loaded: namesByLocale.Loaded},
+		testcontract.LoadProbe{Name: "names index", Loaded: func() bool { return namesByLocale != nil }},
 		testcontract.LoadProbe{Name: "format blob", Loaded: func() bool { return formats != nil }},
 	)
 }

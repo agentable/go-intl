@@ -26,6 +26,10 @@ Partition embedded payloads by access pattern and locale chunk so enumerating a 
 
 ## Publishing a generated profile
 
+A complete installation must serve the implementation default locale `en` in every formatting domain. A profile containing `en-US` can supply `en` through its loaded parent. Partial generator runs can still target other locales in isolation.
+
+If the candidate changes the alias or locale tables used to canonicalize the profile, `tools/generate-data` rebuilds the generator against those candidate files and regenerates before installation. For example, a profile containing `iw` must select `he` consistently in the manifest, formatting data and plural rules. If the installed aliases prevent the first pass from loading the profile during an upgrade, use the canonical spellings from the new CLDR release.
+
 Resolve numeric symbol aliases against the requested locale and numbering system, including root inheritance. Preserve independently supplied decimal, currency, percent and compact families and separators. A missing family remains distinguishable from a malformed supplied one. The source-of-truth root-symbol input carries its upstream identity, license and digest.
 
 Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Identify owned generated paths from their provenance. Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. An I/O failure during installation can leave a partially written set. Surface the path and retain the candidate for recovery.

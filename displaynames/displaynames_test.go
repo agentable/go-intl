@@ -32,6 +32,10 @@ func TestDisplayNames_Of(t *testing.T) {
 		{"currency", displaynames.Currency, displaynames.Options{}, "usd", "US Dollar", true},
 		{"currency-narrow", displaynames.Currency, displaynames.Options{Style: displaynames.NarrowStyle}, "EUR", "Euro", true},
 		{"calendar", displaynames.Calendar, displaynames.Options{}, "gregory", "Gregorian Calendar", true},
+		{"calendar-alias", displaynames.Calendar, displaynames.Options{}, "ethioaa", "Ethiopic Amete Alem Calendar", true},
+		{"calendar-roc", displaynames.Calendar, displaynames.Options{}, "roc", "Minguo Calendar", true},
+		{"calendar-unknown", displaynames.Calendar, displaynames.Options{}, "CORE", "core", true},
+		{"calendar-unknown-none", displaynames.Calendar, displaynames.Options{Fallback: displaynames.NoneFallback}, "core", "", false},
 		{"datetimefield", displaynames.DateTimeField, displaynames.Options{}, "year", "year", true},
 	}
 

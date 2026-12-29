@@ -8,6 +8,8 @@ import (
 	"testing"
 )
 
+var testCalendarKeys = map[string]bool{"gregorian": true, "buddhist": true, "islamic": true}
+
 func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 	t.Parallel()
 
@@ -25,7 +27,7 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 		}
 	}`)
 
-	got, err := loadDisplayNames(root, []string{undefinedLocale, "en-US", "en", "fr", "missing"})
+	got, err := loadDisplayNames(root, []string{undefinedLocale, "en-US", "en", "fr", "missing"}, testCalendarKeys)
 	if err != nil {
 		t.Fatalf("loadDisplayNames() error = %v", err)
 	}
@@ -36,6 +38,7 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 				"en":    "English",
 				"en-US": "American English",
 				"fr":    "French",
+				"zz":    "",
 			},
 			Short: map[string]string{
 				"en-US": "US English",
@@ -86,8 +89,9 @@ func TestLoadDisplayNamesMapsAndInherits(t *testing.T) {
 				"weekOfYear":   "week",
 			},
 			Short: map[string]string{
-				"month":      "mo.",
-				"weekOfYear": "wk.",
+				"month":        "mo.",
+				"weekOfYear":   "wk.",
+				"timeZoneName": "",
 			},
 			Narrow: map[string]string{
 				"second":       "sec.",
@@ -113,7 +117,7 @@ func TestLoadDisplayNamesUsesOrdinaryParents(t *testing.T) {
 	mustWriteDisplayNamesFixture(t, root, "zh")
 	mustWriteMinimalLanguages(t, root, "es")
 	mustWriteMinimalLanguages(t, root, "es-419")
-	got, err := loadDisplayNames(root, []string{"es-MX", "es", "es-419", "zh", "zh-Hant", "zh-Hant-HK"})
+	got, err := loadDisplayNames(root, []string{"es-MX", "es", "es-419", "zh", "zh-Hant", "zh-Hant-HK"}, testCalendarKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +138,7 @@ func TestLoadDisplayNamesRejectsParentCycle(t *testing.T) {
 	// Implicit truncation from en-US back to en closes the cycle.
 	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "parentLocales.json"),
 		`{"supplemental":{"parentLocales":{"parentLocale":{"en":"en-US"}}}}`)
-	if _, err := loadDisplayNames(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "cycle") {
+	if _, err := loadDisplayNames(root, []string{"en"}, testCalendarKeys); err == nil || !strings.Contains(err.Error(), "cycle") {
 		t.Errorf("loadDisplayNames() error = %v, want parent cycle", err)
 	}
 }
@@ -145,9 +149,7 @@ func TestLoadDisplayNamesRejectsInvalidLanguagesJSON(t *testing.T) {
 	root := t.TempDir()
 	mustWriteFile(t, filepath.Join(root, "cldr-localenames-full", "main", "en", "languages.json"), `{`)
 
-	if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-		t.Fatal("loadDisplayNames() succeeded, want error")
-	}
+	checkInvalidDisplayNamesLocale(t, root)
 }
 
 func TestLoadDisplayNamesRejectsInvalidLocaleNamesShape(t *testing.T) {
@@ -262,9 +264,7 @@ func TestLoadDisplayNamesRejectsInvalidLocaleNamesShape(t *testing.T) {
 			}
 			mustWriteFile(t, filepath.Join(root, "cldr-localenames-full", "main", "en", tc.file), tc.body)
 
-			if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-				t.Fatal("loadDisplayNames() succeeded, want error")
-			}
+			checkInvalidDisplayNamesLocale(t, root)
 		})
 	}
 }
@@ -406,6 +406,20 @@ func TestLoadDisplayNamesRejectsInvalidLocaleDisplayNamesShape(t *testing.T) {
 			}`,
 		},
 		{
+			name: "only a scoped label and a null calendar",
+			body: `{"main":{"en":{"localeDisplayNames":{
+				"localeDisplayPattern":{"localePattern":"{0} ({1})"},
+				"types":{"calendar":{"core":"Minguo","gregorian":null}}
+			}}}}`,
+		},
+		{
+			name: "only an unsupported calendar style",
+			body: `{"main":{"en":{"localeDisplayNames":{
+				"localeDisplayPattern":{"localePattern":"{0} ({1})"},
+				"types":{"calendar":{"gregorian-alt-variant":"X"}}
+			}}}}`,
+		},
+		{
 			name: "empty calendar",
 			body: `{
 				"main": {
@@ -431,9 +445,7 @@ func TestLoadDisplayNamesRejectsInvalidLocaleDisplayNamesShape(t *testing.T) {
 			mustWriteMinimalLanguages(t, root, "en")
 			mustWriteFile(t, filepath.Join(root, "cldr-localenames-full", "main", "en", "localeDisplayNames.json"), tc.body)
 
-			if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-				t.Fatal("loadDisplayNames() succeeded, want error")
-			}
+			checkInvalidDisplayNamesLocale(t, root)
 		})
 	}
 }
@@ -445,9 +457,7 @@ func TestLoadDisplayNamesRejectsInvalidDateTimeFieldsJSON(t *testing.T) {
 	mustWriteMinimalLanguages(t, root, "en")
 	mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json"), `{`)
 
-	if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-		t.Fatal("loadDisplayNames() succeeded, want error")
-	}
+	checkInvalidDisplayNamesLocale(t, root)
 }
 
 func TestLoadDisplayNamesRejectsInvalidDateTimeFieldsShape(t *testing.T) {
@@ -526,9 +536,7 @@ func TestLoadDisplayNamesRejectsInvalidDateTimeFieldsShape(t *testing.T) {
 			mustWriteMinimalLanguages(t, root, "en")
 			mustWriteFile(t, filepath.Join(root, "cldr-dates-full", "main", "en", "dateFields.json"), tc.body)
 
-			if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-				t.Fatal("loadDisplayNames() succeeded, want error")
-			}
+			checkInvalidDisplayNamesLocale(t, root)
 		})
 	}
 }
@@ -541,9 +549,7 @@ func TestLoadDisplayNamesRejectsLanguagesReadError(t *testing.T) {
 	if err := os.MkdirAll(path, 0o777); err != nil {
 		t.Fatalf("create fixture dir: %v", err)
 	}
-	if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-		t.Fatal("loadDisplayNames() succeeded, want error")
-	}
+	checkInvalidDisplayNamesLocale(t, root)
 }
 
 func TestLoadDisplayNamesRejectsLocaleDisplayNamesReadError(t *testing.T) {
@@ -555,9 +561,7 @@ func TestLoadDisplayNamesRejectsLocaleDisplayNamesReadError(t *testing.T) {
 	if err := os.MkdirAll(path, 0o777); err != nil {
 		t.Fatalf("create fixture dir: %v", err)
 	}
-	if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-		t.Fatal("loadDisplayNames() succeeded, want error")
-	}
+	checkInvalidDisplayNamesLocale(t, root)
 }
 
 func TestLoadDisplayNamesRejectsDateTimeFieldsReadError(t *testing.T) {
@@ -569,8 +573,14 @@ func TestLoadDisplayNamesRejectsDateTimeFieldsReadError(t *testing.T) {
 	if err := os.MkdirAll(path, 0o777); err != nil {
 		t.Fatalf("create fixture dir: %v", err)
 	}
-	if _, err := loadDisplayNames(root, []string{"en"}); err == nil {
-		t.Fatal("loadDisplayNames() succeeded, want error")
+	checkInvalidDisplayNamesLocale(t, root)
+}
+
+// Read the locale directly so a missing parentLocales file cannot mask a bad fixture.
+func checkInvalidDisplayNamesLocale(t *testing.T, root string) {
+	t.Helper()
+	if _, _, err := readDisplayNamesLocale(root, "en", testCalendarKeys); err == nil {
+		t.Fatal("readDisplayNamesLocale() succeeded, want error")
 	}
 }
 
@@ -608,7 +618,8 @@ func mustWriteDisplayNamesFixture(t *testing.T, root, locale string) {
 						"fr": "French",
 						"fr-alt-short": "Fr.",
 						"de-alt-variant": "ignored",
-						"zz": ""
+						"zz": "",
+						"xx": null
 					}
 				}
 			}
@@ -651,6 +662,8 @@ func mustWriteDisplayNamesFixture(t *testing.T, root, locale string) {
 					},
 					"types": {
 						"calendar": {
+							"core": "Minguo",
+							"core-alt-short": "Minguo",
 							"gregorian": "Gregorian Calendar",
 							"buddhist-alt-short": "Buddhist",
 							"islamic-alt-narrow": "Islamic"
@@ -673,7 +686,9 @@ func mustWriteDisplayNamesFixture(t *testing.T, root, locale string) {
 						"month-short": {"displayName": "mo."},
 						"second-narrow": {"displayName": "sec."},
 						"era-variant": {"displayName": "ignored"},
-						"ignored": {"displayName": ""}
+						"zone-short": {"displayName": ""},
+						"day": {"displayName": null},
+						"year": {}
 					}
 				}
 			}

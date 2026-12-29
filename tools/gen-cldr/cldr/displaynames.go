@@ -27,13 +27,13 @@ type StyledNames struct {
 	Narrow map[string]string
 }
 
-func loadDisplayNames(root string, locales []string) (map[string]DisplayNames, error) {
+func loadDisplayNames(root string, locales []string, calendarKeys map[string]bool) (map[string]DisplayNames, error) {
 	loaded := make(map[string]DisplayNames)
 	for _, locale := range locales {
 		if locale == undefinedLocale {
 			continue
 		}
-		data, ok, err := readDisplayNamesLocale(root, locale)
+		data, ok, err := readDisplayNamesLocale(root, locale, calendarKeys)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +119,7 @@ func readDisplayNameParents(root string) (displayNameParents, error) {
 	return parents, nil
 }
 
-func readDisplayNamesLocale(root, locale string) (DisplayNames, bool, error) {
+func readDisplayNamesLocale(root, locale string, calendarKeys map[string]bool) (DisplayNames, bool, error) {
 	languages, hasLanguages, err := readLocaleNamesFile(root, locale, "languages.json", "languages")
 	if err != nil {
 		return DisplayNames{}, false, err
@@ -132,7 +132,7 @@ func readDisplayNamesLocale(root, locale string) (DisplayNames, bool, error) {
 	if err != nil {
 		return DisplayNames{}, false, err
 	}
-	calendars, pattern, separator, err := readLocaleDisplayNamesFile(root, locale)
+	calendars, pattern, separator, err := readLocaleDisplayNamesFile(root, locale, calendarKeys)
 	if err != nil {
 		return DisplayNames{}, false, err
 	}
@@ -151,7 +151,7 @@ func readDisplayNamesLocale(root, locale string) (DisplayNames, bool, error) {
 		Languages:       splitStyleData(languages),
 		Territories:     splitStyleData(territories),
 		Scripts:         splitStyleData(scripts),
-		Calendars:       splitStyleData(calendars),
+		Calendars:       calendars,
 		DateTimeFields:  splitDateTimeFieldStyleData(dateTimeFields),
 		LocalePattern:   pattern,
 		LocaleSeparator: separator,
@@ -160,7 +160,10 @@ func readDisplayNamesLocale(root, locale string) (DisplayNames, bool, error) {
 	return data, true, nil
 }
 
-func readLocaleNamesFile(root, locale, file, field string) (map[string]string, bool, error) {
+// A present empty name stops fallback. A null or missing name does not.
+type rawDisplayNames map[string]*string
+
+func readLocaleNamesFile(root, locale, file, field string) (rawDisplayNames, bool, error) {
 	path := filepath.Join(root, "cldr-localenames-full", "main", locale, file)
 	raw, ok, err := readOptionalFile(path)
 	if err != nil {
@@ -171,7 +174,7 @@ func readLocaleNamesFile(root, locale, file, field string) (map[string]string, b
 	}
 	var doc struct {
 		Main map[string]struct {
-			LocaleDisplayNames map[string]map[string]string `json:"localeDisplayNames"`
+			LocaleDisplayNames map[string]rawDisplayNames `json:"localeDisplayNames"`
 		} `json:"main"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -194,14 +197,14 @@ func readLocaleNamesFile(root, locale, file, field string) (map[string]string, b
 	return values, true, nil
 }
 
-func readLocaleDisplayNamesFile(root, locale string) (calendars map[string]string, pattern, separator string, err error) {
+func readLocaleDisplayNamesFile(root, locale string, calendarKeys map[string]bool) (calendars StyledNames, pattern, separator string, err error) {
 	path := filepath.Join(root, "cldr-localenames-full", "main", locale, "localeDisplayNames.json")
 	raw, ok, err := readOptionalFile(path)
 	if err != nil {
-		return nil, "", "", err
+		return StyledNames{}, "", "", err
 	}
 	if !ok {
-		return nil, "", "", nil
+		return StyledNames{}, "", "", nil
 	}
 	var doc struct {
 		Main map[string]struct {
@@ -211,30 +214,34 @@ func readLocaleDisplayNamesFile(root, locale string) (calendars map[string]strin
 					LocaleSeparator string `json:"localeSeparator"`
 				} `json:"localeDisplayPattern"`
 				Types *struct {
-					Calendar map[string]string `json:"calendar"`
+					Calendar rawDisplayNames `json:"calendar"`
 				} `json:"types"`
 			} `json:"localeDisplayNames"`
 		} `json:"main"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, "", "", fmt.Errorf("parse %s: %w", path, err)
+		return StyledNames{}, "", "", fmt.Errorf("parse %s: %w", path, err)
 	}
 	if doc.Main == nil {
-		return nil, "", "", fmt.Errorf("localeDisplayNames body missing for %s", locale)
+		return StyledNames{}, "", "", fmt.Errorf("localeDisplayNames body missing for %s", locale)
 	}
 	body, ok := doc.Main[locale]
 	if !ok {
-		return nil, "", "", fmt.Errorf("localeDisplayNames body missing for %s", locale)
+		return StyledNames{}, "", "", fmt.Errorf("localeDisplayNames body missing for %s", locale)
 	}
 	data := body.LocaleDisplayNames
 	if data == nil {
-		return nil, "", "", fmt.Errorf("localeDisplayNames data missing for %s", locale)
+		return StyledNames{}, "", "", fmt.Errorf("localeDisplayNames data missing for %s", locale)
 	}
 	if data.LocaleDisplayPattern == nil || data.LocaleDisplayPattern.LocalePattern == "" {
-		return nil, "", "", fmt.Errorf("locale display pattern missing for %s", locale)
+		return StyledNames{}, "", "", fmt.Errorf("locale display pattern missing for %s", locale)
 	}
-	if data.Types == nil || len(data.Types.Calendar) == 0 {
-		return nil, "", "", fmt.Errorf("calendar display-name data missing for %s", locale)
+	if data.Types != nil {
+		// CLDR also supplies scoped labels such as "core" alongside calendar IDs.
+		calendars = splitStyleDataForKeys(data.Types.Calendar, calendarKeys)
+	}
+	if len(calendars.Long)+len(calendars.Short)+len(calendars.Narrow) == 0 {
+		return StyledNames{}, "", "", fmt.Errorf("calendar display-name data missing for %s", locale)
 	}
 	for _, field := range [...]struct{ name, value string }{
 		{"localePattern", data.LocaleDisplayPattern.LocalePattern},
@@ -244,10 +251,10 @@ func readLocaleDisplayNamesFile(root, locale string) (calendars map[string]strin
 			continue
 		}
 		if err := validateDisplayNamesPattern(field.value); err != nil {
-			return nil, "", "", fmt.Errorf("parse %s locale %s %s: %w", path, locale, field.name, err)
+			return StyledNames{}, "", "", fmt.Errorf("parse %s locale %s %s: %w", path, locale, field.name, err)
 		}
 	}
-	return data.Types.Calendar, data.LocaleDisplayPattern.LocalePattern, data.LocaleDisplayPattern.LocaleSeparator, nil
+	return calendars, data.LocaleDisplayPattern.LocalePattern, data.LocaleDisplayPattern.LocaleSeparator, nil
 }
 
 func validateDisplayNamesPattern(text string) error {
@@ -288,7 +295,7 @@ func readDateTimeFieldNames(root, locale string) (map[string]string, error) {
 		Main map[string]struct {
 			Dates struct {
 				Fields map[string]struct {
-					DisplayName string `json:"displayName"`
+					DisplayName *string `json:"displayName"`
 				} `json:"fields"`
 			} `json:"dates"`
 		} `json:"main"`
@@ -308,26 +315,33 @@ func readDateTimeFieldNames(root, locale string) (map[string]string, error) {
 	}
 	out := make(map[string]string, len(body.Dates.Fields))
 	for key, value := range body.Dates.Fields {
-		if value.DisplayName != "" {
-			out[key] = value.DisplayName
+		if value.DisplayName != nil {
+			out[key] = *value.DisplayName
 		}
 	}
 	return out, nil
 }
 
-func splitStyleData(raw map[string]string) StyledNames {
+func splitStyleData(raw rawDisplayNames) StyledNames {
+	return splitStyleDataForKeys(raw, nil)
+}
+
+func splitStyleDataForKeys(raw rawDisplayNames, keys map[string]bool) StyledNames {
 	out := newStyledNames()
 	for key, value := range raw {
-		if value == "" {
+		if value == nil {
 			continue
 		}
 		name, style, hasAlt := strings.Cut(key, "-alt-")
+		if keys != nil && !keys[name] {
+			continue
+		}
 		if !hasAlt {
 			style = displayNameStyleLong
 		} else if !isDisplayNameAltStyle(style) {
 			continue
 		}
-		putStyledName(out, style, name, value)
+		putStyledName(out, style, name, *value)
 	}
 	return compactStyledNames(out)
 }
@@ -335,9 +349,6 @@ func splitStyleData(raw map[string]string) StyledNames {
 func splitDateTimeFieldStyleData(raw map[string]string) StyledNames {
 	out := newStyledNames()
 	for key, value := range raw {
-		if value == "" {
-			continue
-		}
 		base, suffix, hasSuffix := strings.Cut(key, "-")
 		field := dateTimeFieldLookupCode(base)
 		style := displayNameStyleLong

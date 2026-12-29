@@ -16,11 +16,13 @@ func TestLoadUnicodeTypeAliases(t *testing.T) {
 		"keyword": {
 			"u": {
 				"ca": {
+					"gregory": {"_alias":"gregorian"},
 					"islamic-civil": {"_description":"canonical"},
 					"islamicc": {"_deprecated":true,"_alias":"islamic-civil","_preferred":"islamic-civil"}
 				},
 				"co": {
-					"islamic-civil": {"_description":"unrelated collation"}
+					"islamic-civil": {"_description":"unrelated collation"},
+					"core": {}
 				}
 			},
 			"t": {
@@ -41,17 +43,20 @@ func TestLoadUnicodeTypeAliases(t *testing.T) {
 		}
 	}`)
 
-	got, err := loadUnicodeTypeAliases(root)
+	got, err := loadUnicodeTypes(root)
 	if err != nil {
-		t.Fatalf("loadUnicodeTypeAliases() error = %v", err)
+		t.Fatalf("loadUnicodeTypes() error = %v", err)
 	}
 	want := []UnicodeTypeAlias{
 		{Key: "ca", Alias: "islamicc", Canonical: "islamic-civil"},
 		{Key: "ms", Alias: "imperial", Canonical: "uksystem"},
 		{Key: "t:m0", Alias: "names", Canonical: "prprname"},
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("loadUnicodeTypeAliases() = %#v, want %#v", got, want)
+	if !got.calendarKeys["gregory"] || !got.calendarKeys["gregorian"] || got.calendarKeys["core"] {
+		t.Errorf("calendar keys = %v, want gregory and its source alias, no collation keys", got.calendarKeys)
+	}
+	if !slices.Equal(got.aliases, want) {
+		t.Fatalf("loadUnicodeTypes() aliases = %#v, want %#v", got.aliases, want)
 	}
 }
 
@@ -86,8 +91,8 @@ func TestLoadUnicodeTypeAliasesRejectsInvalidGraphs(t *testing.T) {
 			root := t.TempDir()
 			raw := `{"keyword":{"u":{"aa":{` + tc.types + `}}}}`
 			mustWriteFile(t, filepath.Join(root, "cldr-bcp47", "bcp47", "fixture.json"), raw)
-			if _, err := loadUnicodeTypeAliases(root); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("loadUnicodeTypeAliases() error = %v, want containing %q", err, tc.want)
+			if _, err := loadUnicodeTypes(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("loadUnicodeTypes() error = %v, want containing %q", err, tc.want)
 			}
 		})
 	}
@@ -104,13 +109,13 @@ func TestLoadUnicodeTypeAliasesKeyGrammar(t *testing.T) {
 			root := t.TempDir()
 			path := filepath.Join(root, "cldr-bcp47", "bcp47", "keys.json")
 			mustWriteFile(t, path, fmt.Sprintf(`{"keyword":{"u":{%q:{"foobar":{}}}}}`, tc.key))
-			_, err := loadUnicodeTypeAliases(root)
+			_, err := loadUnicodeTypes(root)
 			if tc.valid {
 				if err != nil {
 					t.Fatal(err)
 				}
 			} else if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "invalid key") {
-				t.Fatalf("loadUnicodeTypeAliases error = %v, want source and invalid key", err)
+				t.Fatalf("loadUnicodeTypes error = %v, want source and invalid key", err)
 			}
 		})
 	}

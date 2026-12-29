@@ -275,6 +275,16 @@ func main() {
 		},
 		directFormatterCase("numberformat", "numberformat"),
 		{
+			name: "numberformat-units",
+			source: `package main
+
+import "github.com/agentable/go-intl/numberformat"
+
+func main() {
+	println(len(numberformat.SupportedUnits()))
+}`,
+		},
+		{
 			name: "numberformat-render",
 			source: `package main
 

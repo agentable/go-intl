@@ -11,15 +11,21 @@ import (
 	"github.com/agentable/go-intl/tools/internal/generateddata"
 )
 
-func TestGenerationFailurePreservesTargets(t *testing.T) {
+func generationInputs(t *testing.T) (repo, core string) {
+	t.Helper()
 	repo, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	core := filepath.Join(repo, "tools", "gen-cldr", ".cldr-json", "node_modules", "cldr-core")
+	core = filepath.Join(repo, "tools", "gen-cldr", ".cldr-json", "node_modules", "cldr-core")
 	if _, err := os.Stat(filepath.Join(core, "supplemental", "plurals.json")); os.IsNotExist(err) {
 		t.Skip("pinned CLDR inputs are required by task modules:verify")
 	}
+	return repo, core
+}
+
+func TestGenerationFailurePreservesTargets(t *testing.T) {
+	repo, core := generationInputs(t)
 	for _, mode := range []string{"auxiliary", "missing plural", "malformed plural"} {
 		t.Run(mode, func(t *testing.T) {
 			root := generationRoot(t, repo)
@@ -61,6 +67,41 @@ func TestGenerationFailurePreservesTargets(t *testing.T) {
 				t.Fatalf("invalid plural input should leave the stage empty, got %v, %v", entries, err)
 			}
 		})
+	}
+}
+
+func TestGenerationUsesCandidateAliasesOnFirstInstall(t *testing.T) {
+	repo, _ := generationInputs(t)
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "tools", "locale-profile.json"), `{"locales":["en","iw"]}`)
+	for _, path := range []string{"go.mod", "errors.go", "types.go", "locale", "tools/go.mod", "tools/gen-cldr", "tools/internal"} {
+		if err := os.Symlink(filepath.Join(repo, path), filepath.Join(root, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.CopyFS(filepath.Join(root, "internal"), os.DirFS(filepath.Join(repo, "internal"))); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a prior release that mapped iw to a different supported locale.
+	aliases := filepath.Join(root, "internal", "localeid", "unicode_alias_data.go")
+	data, err := os.ReadFile(aliases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := strings.Replace(string(data), `from: "iw", to: "he"`, `from: "iw", to: "is"`, 1)
+	if stale == string(data) {
+		t.Fatal("missing iw alias in fixture")
+	}
+	writeTestFile(t, aliases, stale)
+	if err := run(t.Context(), root); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := os.ReadFile(filepath.Join(root, "internal", "cldr", "plural", "supported.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(rules, []byte(`"he"`)) || bytes.Contains(rules, []byte(`"is"`)) {
+		t.Fatalf("installed plural rules use stale aliases:\n%s", rules)
 	}
 }
 

@@ -20,7 +20,7 @@ formatting without rewriting Go files.
 | `task test` | Run offline race tests for the root module |
 | `task lint` | Check manifests and run the pinned linter on both modules |
 | `task modules:verify` | Check tidy diffs, vet, and test both modules. Run root checks with `GOWORK=off` and root tests with `-race` |
-| `task build:size` | Compare binary sizes for constructors and a NumberFormat rendering example |
+| `task build:size` | Compare binary sizes for constructors, unit enumeration and NumberFormat rendering |
 | `task conformance:verify` | Check fixture coverage, recorded differences, and Node v26 fixtures in Go |
 | `task conformance:witness` | Check files for the active Node major version without replaying Intl calls |
 | `task data:contract` | Test the bundled data without regenerating it |

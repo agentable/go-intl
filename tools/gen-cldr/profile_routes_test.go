@@ -67,6 +67,33 @@ func TestRunRequiresUnitDataForNumberLocales(t *testing.T) {
 	}
 }
 
+func TestRunRequiresDefaultLocaleForFullOutput(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ tag, data string }{{"zh", "zh"}, {"en-US", "en"}} {
+		t.Run(tc.tag, func(t *testing.T) {
+			t.Parallel()
+			cfg := profileRunFixture(t, `{"locales":["`+tc.tag+`"]}`, tc.data)
+			cfg.LocaleIDOut = filepath.Join(cfg.OutDir, "unicode_alias_data.go")
+			cfg.LocaleMatcherOut = filepath.Join(cfg.OutDir, "profile_data.go")
+			cfg.TimeZoneOut = filepath.Join(cfg.OutDir, "registry_data.go")
+			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if tc.data == "en" {
+				// en-US loads en as a parent even if the profile omits en.
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !containsAll(err.Error(), "default locale", "en", "number") {
+				t.Fatalf("Run() = %v, want missing number data for default locale en", err)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("unexpected output directory, stat error = %v", err)
+			}
+		})
+	}
+}
+
 func TestRunLoadsProfileLookupParents(t *testing.T) {
 	t.Parallel()
 	for locale, dataLocale := range map[string]string{"en-US": "en", "zh-Hans-CN": "zh-Hans"} {

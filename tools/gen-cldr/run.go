@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agentable/go-intl/internal/ecma402"
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 	"github.com/agentable/go-intl/tools/gen-cldr/codegen"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
@@ -136,6 +137,13 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	}
 	if err := validateProfileRoutes(source.Root, profile.Locales, input); err != nil {
 		return err
+	}
+	// A complete installation must also serve requests that match no locale.
+	// The default may be a loaded parent rather than an explicit profile entry.
+	if cfg.PluralOut != "" && cfg.LocaleIDOut != "" && cfg.LocaleMatcherOut != "" && cfg.TimeZoneOut != "" {
+		if err := validateProfileRoutes(source.Root, []string{ecma402.DefaultLocale()}, input); err != nil {
+			return fmt.Errorf("default locale: %w", err)
+		}
 	}
 	if err := cldr.ValidateRelativeTimeFields(input.RelativeTime); err != nil {
 		return err

@@ -60,7 +60,7 @@ func LoadAll(ctx context.Context, root string, versions Versions, localeAllowlis
 	if err != nil {
 		return nil, err
 	}
-	unicodeTypeAliases, err := loadUnicodeTypeAliases(resolved)
+	types, err := loadUnicodeTypes(resolved)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func LoadAll(ctx context.Context, root string, versions Versions, localeAllowlis
 	if err != nil {
 		return nil, err
 	}
-	displayNames, err := loadDisplayNames(resolved, available)
+	displayNames, err := loadDisplayNames(resolved, available, types.calendarKeys)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func LoadAll(ctx context.Context, root string, versions Versions, localeAllowlis
 		Available:          available,
 		LikelySubtags:      likely,
 		ScriptDirections:   scriptDirections,
-		UnicodeTypeAliases: unicodeTypeAliases,
+		UnicodeTypeAliases: types.aliases,
 		IdentityAliases:    identityAliases,
 		LanguageMatching:   languageMatching,
 		Numbers:            numbers,

@@ -190,7 +190,7 @@ func writeBaseCLDRFixture(t *testing.T, root string) {
 	if err := os.WriteFile(filepath.Join(supp, "territoryContainment.json"), []byte(containment), 0o666); err != nil {
 		t.Fatalf("write territoryContainment: %v", err)
 	}
-	bcp47 := `{"keyword":{"u":{"ca":{"gregory":{}}}}}`
+	bcp47 := `{"keyword":{"u":{"ca":{"gregory":{"_alias":"gregorian"}}}}}`
 	bcp47Dir := filepath.Join(root, "cldr-bcp47", "bcp47")
 	if err := os.MkdirAll(bcp47Dir, 0o777); err != nil {
 		t.Fatalf("mkdir bcp47: %v", err)

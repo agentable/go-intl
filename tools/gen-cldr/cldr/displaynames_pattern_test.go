@@ -17,7 +17,7 @@ func TestDisplayNamesPatternValidation(t *testing.T) {
 				root := t.TempDir()
 				mustWriteDisplayNamesFixture(t, root, "en")
 				path := changeDisplayPattern(t, root, field, value)
-				_, err := loadDisplayNames(root, []string{"en"})
+				_, err := loadDisplayNames(root, []string{"en"}, testCalendarKeys)
 				if err == nil {
 					t.Fatal("loader accepted damaged pattern")
 				}
@@ -37,7 +37,7 @@ func TestDisplayNamesPatternDefaultsAndRepeatedArguments(t *testing.T) {
 	mustWriteDisplayNamesFixture(t, root, "en")
 	changeDisplayPattern(t, root, "localePattern", "{0}（{1}、{1}）")
 	changeDisplayPattern(t, root, "localeSeparator", "{1}／{0}／{1}")
-	data, err := loadDisplayNames(root, []string{"en", "en-US"})
+	data, err := loadDisplayNames(root, []string{"en", "en-US"}, testCalendarKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestDisplayNamesPatternDefaultsAndRepeatedArguments(t *testing.T) {
 		t.Errorf("inherited patterns = %#v", data["en-US"])
 	}
 	changeDisplayPattern(t, root, "localeSeparator", "")
-	data, err = loadDisplayNames(root, []string{"en"})
+	data, err = loadDisplayNames(root, []string{"en"}, testCalendarKeys)
 	if err != nil || data["en"].LocaleSeparator != "" {
 		t.Errorf("missing separator default = %#v, %v", data, err)
 	}

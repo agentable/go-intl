@@ -28,6 +28,7 @@ func TestSizeCasesCoverP4MeasurementBoundaries(t *testing.T) {
 		"cldr-available",
 		"root-intl",
 		"numberformat",
+		"numberformat-units",
 		"datetimeformat",
 		"pluralrules",
 		"listformat",

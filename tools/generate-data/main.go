@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"maps"
@@ -27,6 +29,11 @@ func run(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
+	// Go resolves -C before matching absolute overlay paths.
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Join(root, ".tmp"), 0o750); err != nil {
 		return err
 	}
@@ -48,7 +55,7 @@ func generate(ctx context.Context, root, stage, plurals string) error {
 	toolsDir := filepath.Join(root, "tools")
 	cldr := filepath.Join(toolsDir, "gen-cldr")
 	args := []string{
-		"-C", toolsDir, "run", "./gen-cldr",
+		"./gen-cldr",
 		"-cldr-dir", filepath.Join(cldr, ".cldr-json", "node_modules"),
 		"-out", filepath.Join(stage, "internal", "cldr"),
 		"-version-file", filepath.Join(root, "internal", "cldr", "VERSION"),
@@ -60,14 +67,53 @@ func generate(ctx context.Context, root, stage, plurals string) error {
 		"-plural-out", filepath.Join(stage, "internal", "cldr", "plural"),
 		"-plurals-file", plurals,
 	}
-	// Arguments are repository-owned generator commands; no shell is used.
-	cmd := exec.CommandContext(ctx, "go", args...) // #nosec G204
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("gen-cldr: %w", err)
+	invoke := func(flags ...string) error {
+		// Arguments are repository-owned generator commands; no shell is used.
+		cmd := exec.CommandContext(ctx, "go", slices.Concat([]string{"-C", toolsDir, "run"}, flags, args)...) // #nosec G204
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("gen-cldr: %w", err)
+		}
+		return nil
 	}
-	return nil
+	if err := invoke(); err != nil {
+		return err
+	}
+	// Profile normalization uses compiled aliases and likely subtags. If they
+	// changed, build the generator against the candidate before installing it.
+	overlay, err := identityOverlay(root, stage)
+	if err != nil || overlay == "" {
+		return err
+	}
+	return invoke("-overlay", overlay)
+}
+
+func identityOverlay(root, stage string) (string, error) {
+	replace := map[string]string{}
+	for _, path := range []string{"internal/localeid/unicode_alias_data.go", "internal/cldr/locale/data.go", "internal/cldr/locale/data.bin"} {
+		current, candidate := filepath.Join(root, path), filepath.Join(stage, path)
+		old, err := os.ReadFile(current) // #nosec G304 -- fixed repository paths.
+		if err != nil {
+			return "", err
+		}
+		fresh, err := os.ReadFile(candidate) // #nosec G304 -- fixed candidate paths.
+		if err != nil {
+			return "", err
+		}
+		if !bytes.Equal(old, fresh) {
+			replace[current] = candidate
+		}
+	}
+	if len(replace) == 0 {
+		return "", nil
+	}
+	data, err := json.Marshal(map[string]map[string]string{"Replace": replace})
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(stage, "overlay.json")
+	return path, os.WriteFile(path, data, 0o600)
 }
 
 func install(target, candidate string) error {

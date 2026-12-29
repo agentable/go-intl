@@ -4,6 +4,8 @@
 
 package currency
 
+import "slices"
+
 // FormatFor returns a currency's explicit formatting overrides in this locale.
 // The sparse format blob decodes independently of names and fraction metadata.
 func FormatFor(loc Locale, code string) Format {
@@ -34,17 +36,9 @@ func DisplayName(loc Locale, code, plural string) string {
 	return names.display[pluralOther]
 }
 
-// CanonicalName returns the canonical currency name for a code, falling back to
-// the "other" then "one" display forms.
+// CanonicalName returns the standalone currency name or "" if none is present.
 func CanonicalName(loc Locale, code string) string {
-	names := localeNames(loc, code)
-	if names.canonical != "" {
-		return names.canonical
-	}
-	if name := names.display[pluralOther]; name != "" {
-		return name
-	}
-	return names.display[pluralOne]
+	return localeNames(loc, code).canonical
 }
 
 // Symbol returns the standard localized currency symbol for a code.
@@ -66,10 +60,11 @@ func NarrowSymbol(loc Locale, code string) string {
 // It reads only the narrow supported blob and never triggers the fraction or
 // names blob decode.
 func SupportedCodes() []string {
-	return supported.Get()
+	return slices.Clone(sharedCodes())
 }
 
 func localeNames(loc Locale, code string) currencyNames {
+	namesOnce.Do(loadNames)
 	for {
 		rec, ok := namesByLocale.Get(loc)
 		if !ok {

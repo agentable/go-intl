@@ -43,22 +43,33 @@ var (
 	fractionOnce sync.Once
 	fractions    map[string]Data
 
-	sharedCodes = sync.OnceValue(func() []string {
-		r := codec.NewReader(_currencySupportedBlob.Get())
-		return r.InlineStringSlice()
-	})
+	codesOnce sync.Once
+	codes     []string
 
+	namesOnce     sync.Once
+	namesByLocale *codec.LazyLocaleTable[Locale, localeCurrencyRecord]
+
+	formatsOnce sync.Once
+	formats     map[Locale]map[string]Format
+)
+
+// Keep references to the embedded currency tables out of package init so
+// programs that only list units can omit the tables entirely.
+func sharedCodes() []string {
+	codesOnce.Do(func() {
+		r := codec.NewReader(_currencySupportedBlob.Get())
+		codes = r.InlineStringSlice()
+	})
+	return codes
+}
+
+func loadNames() {
 	namesByLocale = codec.NewLazyChunkedLocaleTable[Locale, localeCurrencyRecord](
 		_currencyNamesIndexBlob,
 		_currencyNamesBlob.Chunk,
 		decodeLocaleCurrencies,
 	)
-
-	formatsOnce sync.Once
-	formats     map[Locale]map[string]Format
-
-	supported = codec.NewLazyInlineStrings(_currencySupportedBlob)
-)
+}
 
 func loadFractions() {
 	r := codec.NewReader(_currencyFractionBlob.Get())
