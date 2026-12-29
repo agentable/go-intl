@@ -47,6 +47,38 @@ func TestFormatAmountPlaceholders(t *testing.T) {
 	}
 }
 
+func TestArabicDayParts(t *testing.T) {
+	t.Parallel()
+
+	f, err := New("ar-EG", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDayParts(t, f, 2, []Part{{PartLiteral, "خلال يومين", ""}})
+	assertDayParts(t, f, -2, []Part{{PartLiteral, "قبل يومين", ""}})
+	assertDayParts(t, f, 3, []Part{
+		{PartLiteral, "خلال ", ""}, {PartInteger, "٣", Day}, {PartLiteral, " أيام", ""},
+	})
+	assertDayParts(t, f, 11, []Part{
+		{PartLiteral, "خلال ", ""}, {PartInteger, "١١", Day}, {PartLiteral, " يومًا", ""},
+	})
+	assertDayParts(t, f, 3.5, []Part{
+		{PartLiteral, "خلال ", ""}, {PartInteger, "٣", Day}, {PartDecimal, "٫", Day},
+		{PartFraction, "٥", Day}, {PartLiteral, " يوم", ""},
+	})
+}
+
+func assertDayParts(t *testing.T, f *RelativeTimeFormat, value float64, want []Part) {
+	t.Helper()
+	text := partsText(want)
+	if got, err := f.Format(value, "days"); err != nil || got != text {
+		t.Errorf("Format(%v, days) = %q, %v, want %q", value, got, err, text)
+	}
+	if got, err := f.FormatToParts(value, "days"); err != nil || !slices.Equal(got, want) {
+		t.Errorf("FormatToParts(%v, days) = %#v, %v, want %#v", value, got, err, want)
+	}
+}
+
 func TestFormatProjectsPartition(t *testing.T) {
 	t.Parallel()
 	for _, loc := range []string{"ar", "ru", "pl", "en"} {

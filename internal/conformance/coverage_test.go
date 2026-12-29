@@ -247,7 +247,7 @@ func TestValidateDivergencesAuditsActiveEntries(t *testing.T) {
 	}
 
 	writeConformanceFixtureFile(t, packageDir, `[
-		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1"},
+		{"id":"nf-basic","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1.0"},
 		{"id":"adopted","source":"manual","locale":"en-US","options":{},"input":1,"expected":"1","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}}
 	]`)
 
@@ -279,7 +279,7 @@ func TestValidateDivergencesRequiresDateTimeFormatNativeWitness(t *testing.T) {
 
 	packageDir := filepath.Join(t.TempDir(), "datetimeformat")
 	writeCoverageFixtureFile(t, packageDir, "formatjs/range.json", `[
-		{"id":"dtf-formatjs-range","source":"formatjs:packages/intl-datetimeformat/tests/format-range.test.ts","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20"}
+		{"id":"dtf-formatjs-range","source":"formatjs:packages/intl-datetimeformat/tests/format-range.test.ts","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20","expectedRangeParts":[{"type":"month","value":"Jan","source":"startRange"}]}
 	]`)
 	writeCoverageFixtureFile(t, packageDir, "node-v26/range.json", `[
 		{"id":"datetimeformat-node-v26-range","source":"node:v26.0.0:datetimeformat:p4-deep-contract","locale":"en","options":{},"input":{"start":"2021-01-10T00:00:00Z","end":"2021-01-20T00:00:00Z"},"expectedRange":"Jan 10 - Jan 20","expectedRangeParts":[{"type":"month","value":"Jan","source":"shared"}]}
@@ -478,6 +478,7 @@ removal_path: refresh reference
 		{`"style":"decimal"`, `"style":"percent"`},
 		{`10000000000000000`, `"10000000000000000"`},
 		{`10000000000000000`, `10000000000000001`},
+		{`"expected":"10,000T"`, `"expected":"10000T"`},
 		{`"expected":"10,000T",`, ``},
 		{`"expectedParts":[{"type":"integer","value":"10"}],`, ``},
 		{`,"expectedResolvedOptions":{"locale":"en"}`, ``},
@@ -523,6 +524,7 @@ native_witness: `
 		strings.NewReplacer("01-10", "01-20", "01-20", "01-10").Replace(valid),
 		strings.Replace(valid, "UTC", "Europe/Paris", 1),
 		strings.Replace(valid, "UTC", "EST", 1),
+		strings.Replace(valid, "Jan 10 – Jan 20", "Jan 10 - Jan 20", 1),
 		strings.Replace(valid, `[{"type":"month","value":"Jan","source":"shared"}]`, `[]`, 1),
 	} {
 		writeCoverageFixtureFile(t, root, "node/range.json", data)
@@ -537,5 +539,40 @@ native_witness: `
 	writeDivergenceFile(t, root, strings.Replace(ledger, "owner: datetimeformat", "owner: other", 1)+"replacement")
 	if err := ValidateDivergences(root); err == nil || !strings.Contains(err.Error(), "owner") {
 		t.Fatalf("mismatched owner = %v", err)
+	}
+}
+
+func TestRelativeTimeDivergenceRequiresDifferentObservations(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "relativetimeformat")
+	writeDivergenceFile(t, root, `id: original
+source: node:v26.15.0:relativetimeformat
+owner: relativetimeformat
+status: accepted
+reason: unit attribution
+adopted_fixture: adopted
+review_after: 2999-01-01
+removal_path: resolve when observations agree
+`)
+	writeCoverageFixtureFile(t, root, "node/day.json", `[{"id":"original","source":"node:v26.15.0:relativetimeformat",
+		"locale":"en","options":{},"input":{"value":1,"unit":"day"},"expected":"in 1 day",
+		"expectedParts":[{"type":"literal","value":"in "},{"type":"integer","value":"1","unit":"day"},{"type":"literal","value":" day"}],
+		"expectedResolvedOptions":{"locale":"en","numeric":"always"}}]`)
+	const adopted = `[{"id":"adopted","source":"manual","locale":"en","options":{},"input":{"value":1,"unit":"day"},"expected":"in 1 day",
+		"expectedParts":[{"type":"literal","value":"in "},{"type":"integer","value":"1","unit":"day"},{"type":"literal","value":" day"}],
+		"expectedResolvedOptions":{"numeric":"always","locale":"en"}}]`
+	for _, data := range []string{
+		strings.Replace(adopted, `"value":"1","unit":"day"`, `"value":"1"`, 1),
+		strings.Replace(adopted, "always", "auto", 1),
+	} {
+		writeCoverageFixtureFile(t, root, "manual/day.json", data)
+		if err := ValidateDivergences(root); err != nil {
+			t.Fatalf("distinct observations: %v", err)
+		}
+	}
+	writeCoverageFixtureFile(t, root, "manual/day.json", adopted)
+	if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) || !strings.Contains(err.Error(), "resolved") {
+		t.Fatalf("matching observations = %v, want guidance to resolve the divergence", err)
 	}
 }

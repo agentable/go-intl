@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/agentable/go-intl/internal/unitid"
 )
 
 var errMissingNodeWitnessCoverage = errors.New("missing node witness coverage")
@@ -140,7 +143,7 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("numberformat", "smoke format", nodeWitnessHasExpected(nodeSourceNumberFormat)),
 		requiredNodeTopic("numberformat", "resolved-options branches", nodeWitnessHasResolved(nodeSourceNumberFormatResolvedOptions)),
 		requiredNodeTopic("numberformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceNumberFormatErrors)),
-		requiredNodeTopic("numberformat", "unit casing rejection", nodeWitnessHasErrorForID(nodeSourceNumberFormatErrors, "unit-casing")),
+		requiredNodeTopic("numberformat", "unit casing rejection", nodeWitnessFixtureMatcher(nodeSourceNumberFormatErrors, unitCasingRejection)),
 		requiredNodeTopic("numberformat", "negative zero edge", numberEdgeExpected("negative-zero")),
 		requiredNodeTopic("numberformat", "rounding increment edge", numberEdgeExpected("rounding-increment")),
 		requiredNodeTopic("numberformat", "rounding priority edge", numberEdgeExpected("rounding-priority")),
@@ -155,7 +158,7 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("datetimeformat", "offset timezone edge", offsetTimeZoneExpected("offsetTimeZone", "+05:30")),
 		requiredNodeTopic("datetimeformat", "offset timezone boundary", offsetTimeZoneExpected("offsetTimeZoneBoundary", "+23:59")),
 		requiredNodeTopic("datetimeformat", "day-period time-zone-name spacing", dateTimeEdgeExpected("day-period-time-zone-name-spacing")),
-		requiredNodeTopic("datetimeformat", "hour12/hourCycle precedence", dateTimeEdgeExpected("hour12-overrides-hour-cycle")),
+		requiredNodeTopic("datetimeformat", "hour12/hourCycle precedence", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatEdge, hourCyclePrecedence)),
 		requiredNodeTopic("datetimeformat", "dateStyle/timeStyle range parts", nodeWitnessHasExpectedRangePartsResolvedForID(nodeSourceDateTimeFormatEdge, "date-time-style-range-parts")),
 		requiredNodeTopic("datetimeformat", "range parts", nodeWitnessHasRangePartsResolved(nodeSourceDateTimeFormatDeepContract)),
 		requiredNodeTopic("datetimeformat", "time-zone name parts", nodeWitnessHasPartsResolvedForFeature(nodeSourceDateTimeFormatDeepContract, nodeFeatureTimeZoneName)),
@@ -264,6 +267,42 @@ func nodeWitnessHasRangePartsResolved(suffix nodeWitnessSourceSuffix) func(Fixtu
 
 func numberEdgeExpected(idPart string) func(Fixture) bool {
 	return nodeWitnessHasExpectedPartsResolved(nodeSourceNumberFormatEdge, idPart)
+}
+
+func unitCasingRejection(f Fixture) bool {
+	var options struct {
+		Style string `json:"style"`
+		Unit  string `json:"unit"`
+	}
+	if f.ErrorCode != "invalid_option" || json.Unmarshal(f.Options, &options) != nil || options.Style != "unit" {
+		return false
+	}
+	lower := strings.ToLower(options.Unit)
+	return options.Unit != lower && unitid.IsWellFormedUnitIdentifier(lower)
+}
+
+func hourCyclePrecedence(f Fixture) bool {
+	if !nodeWitnessFixtureHasExpectedPartsResolved(f) || f.ErrorCode != "" {
+		return false
+	}
+	var options, resolved struct {
+		Hour12    *bool  `json:"hour12"`
+		HourCycle string `json:"hourCycle"`
+	}
+	if json.Unmarshal(f.Options, &options) != nil || json.Unmarshal(f.ExpectedResolved, &resolved) != nil {
+		return false
+	}
+	if options.Hour12 == nil || resolved.Hour12 == nil || *options.Hour12 != *resolved.Hour12 {
+		return false
+	}
+	// The requested cycle must be valid and visibly overridden.
+	if options.HourCycle == resolved.HourCycle || !slices.Contains([]string{"h11", "h12", "h23", "h24"}, options.HourCycle) {
+		return false
+	}
+	if *options.Hour12 {
+		return resolved.HourCycle == "h11" || resolved.HourCycle == "h12"
+	}
+	return resolved.HourCycle == "h23" || resolved.HourCycle == "h24"
 }
 
 func localeInfoExpected(idPart string) func(Fixture) bool {

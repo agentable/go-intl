@@ -3,8 +3,35 @@ package conformance
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
+	"strings"
 	"testing"
 )
+
+func TestFixtureJSONRequiresPartFields(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ fields, want string }{
+		{`"expectedParts":[{"type":"element","value":""}]`, ""},
+		{`"expectedParts":[{"type":"element","value":"a"},{"type":"element"}]`, "expectedParts[1].value"},
+		{`"expectedParts":[{"type":"element","value":null}]`, "expectedParts[0].value"},
+		{`"expectedParts":[{"value":"a"}]`, "expectedParts[0].type"},
+		{`"expectedRangeParts":[{"type":"integer","source":"shared"}]`, "expectedRangeParts[0].value"},
+		{`"expectedRangeParts":[{"type":"integer","value":"1","source":null}]`, "expectedRangeParts[0].source"},
+	} {
+		data := []byte(`[{"id":"part-probe",` + tc.fields + `}]`)
+		_, err := decodeFixtures("parts.json", data)
+		if tc.want == "" {
+			if err != nil {
+				t.Fatalf("empty element rejected: %v", err)
+			}
+			continue
+		}
+		if !errors.Is(err, errInvalidFixtureShape) || !strings.Contains(err.Error(), "part-probe") || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("decodeFixtures(%s) = %v, want fixture ID and %s", data, err, tc.want)
+		}
+	}
+}
 
 func TestFixtureJSONPreservesEmptyExpectations(t *testing.T) {
 	t.Parallel()

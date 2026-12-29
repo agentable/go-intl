@@ -41,6 +41,20 @@ func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 	}
 }
 
+func TestNumericAutoTwoDayLiterals(t *testing.T) {
+	t.Parallel()
+
+	f, err := New("zh-Hans", Options{Numeric: NumericAuto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	near := math.Nextafter(2, 3)
+	assertDayParts(t, f, 2, []Part{{PartLiteral, "后天", ""}})
+	assertDayParts(t, f, -2, []Part{{PartLiteral, "前天", ""}})
+	assertDayParts(t, f, near, []Part{{PartInteger, "2", Day}, {PartLiteral, "天后", ""}})
+	assertDayParts(t, f, -near, []Part{{PartInteger, "2", Day}, {PartLiteral, "天前", ""}})
+}
+
 func TestNumericAlwaysNegativeZeroTense(t *testing.T) {
 	t.Parallel()
 

@@ -14,7 +14,7 @@ func TestValidateNodeWitnessCoverageRequiresMatrixTopics(t *testing.T) {
 	root := t.TempDir()
 	packageDir := filepath.Join(root, "numberformat")
 	writeCoverageFixtureFile(t, packageDir, "node-v26/smoke.json", `[
-		{"id":"numberformat-node-v26-smoke","source":"node:v26.0.0:numberformat","locale":"en-US","options":{},"input":1,"expected":"1"}
+		{"id":"numberformat-node-v26-smoke","source":"node:v26.0.0:numberformat","locale":"en-US","options":{},"input":1,"expected":"1.0"}
 	]`)
 
 	err := ValidateNodeWitnessCoverage([]string{packageDir})
@@ -145,12 +145,12 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		},
 		{
 			name:  "error id",
-			match: nodeWitnessHasErrorForID(nodeSourceNumberFormatErrors, "unit-casing"),
-			valid: Fixture{ID: "numberformat-node-v26-unit-casing-rejected", Source: nodeWitnessSource(nodeSourceNumberFormatErrors), ErrorCode: "invalid_option"},
+			match: nodeWitnessTopicMatch(t, "datetimeformat", "calendar option rejection"),
+			valid: Fixture{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option"},
 			invalids: []Fixture{
-				{ID: "numberformat-node-v26-unit-casing-rejected", Source: "manual:errors", ErrorCode: "invalid_option"},
-				{ID: "numberformat-node-v26-invalid-style", Source: nodeWitnessSource(nodeSourceNumberFormatErrors), ErrorCode: "invalid_option"},
-				{ID: "numberformat-node-v26-unit-casing-rejected", Source: nodeWitnessSource(nodeSourceNumberFormatErrors)},
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: "manual:errors", ErrorCode: "invalid_option"},
+				{ID: "datetimeformat-node-v26-invalid-date-style", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors), ErrorCode: "invalid_option"},
+				{ID: "datetimeformat-node-v26-invalid-calendar", Source: nodeWitnessSource(nodeSourceDateTimeFormatErrors)},
 			},
 		},
 		{
@@ -339,4 +339,53 @@ func TestNodeWitnessCoverageChecksRequestedBehavior(t *testing.T) {
 	}
 	writeCoverageFixtureFile(t, relative, "node/smoke.json", literal)
 	check(relative, "constructor error/refusal")
+}
+
+func TestNodeWitnessOptionConflicts(t *testing.T) {
+	t.Parallel()
+
+	casing := nodeWitnessTopicMatch(t, "numberformat", "unit casing rejection")
+	for _, tc := range []struct {
+		id, unit string
+		want     bool
+	}{
+		{"unit-casing", "METER", true},
+		{"alternate", "Mile-per-hour", true},
+		{"unit-casing", "meter", false},
+		{"unit-casing", "not-a-unit", false},
+		{"unit-casing", "UNKNOWN", false},
+	} {
+		f := Fixture{
+			ID: tc.id, Source: nodeWitnessSource(nodeSourceNumberFormatErrors),
+			Options: jsontext.Value(`{"style":"unit","unit":"` + tc.unit + `"}`), ErrorCode: "invalid_option",
+		}
+		if got := casing(f); got != tc.want {
+			t.Errorf("unit casing witness for %q = %v, want %v", tc.unit, got, tc.want)
+		}
+	}
+
+	precedence := nodeWitnessTopicMatch(t, "datetimeformat", "hour12/hourCycle precedence")
+	const h12 = `{"hour12":true,"hourCycle":"h12"}`
+	const id = "hour12-overrides-hour-cycle"
+	for _, tc := range []struct {
+		id, options, resolved string
+		want                  bool
+	}{
+		{id, `{"hour12":true,"hourCycle":"h11"}`, h12, true},
+		{"alternate", `{"hour12":false,"hourCycle":"h12"}`, `{"hour12":false,"hourCycle":"h23"}`, true},
+		{id, `{"hour12":true}`, h12, false},
+		{id, `{"hourCycle":"h11"}`, h12, false},
+		{id, `{"hour12":true,"hourCycle":"bad"}`, h12, false},
+		{id, h12, h12, false},
+		{id, `{"hour12":false,"hourCycle":"h11"}`, h12, false},
+	} {
+		f := Fixture{
+			ID: tc.id, Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge),
+			Options: jsontext.Value(tc.options), ExpectedResolved: jsontext.Value(tc.resolved),
+			Expected: new("12 AM"), ExpectedParts: []Part{{Type: "hour", Value: "12"}},
+		}
+		if got := precedence(f); got != tc.want {
+			t.Errorf("hour cycle witness for %s with %s = %v, want %v", tc.options, tc.resolved, got, tc.want)
+		}
+	}
 }

@@ -283,7 +283,7 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 	switch entry.Owner {
 	case "datetimeformat":
 		field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
-	case "numberformat", "relativetimeformat":
+	case "numberformat", "relativetimeformat", "durationformat":
 		// These packages record the adopted behavior in independent manual fixtures.
 	default:
 		return nil
@@ -311,7 +311,19 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 	if (entry.Owner == "numberformat" || original.ExpectedResolved != nil) && witness.ExpectedResolved == nil {
 		return fmt.Errorf("%s %q requires expectedResolvedOptions: %w", field, id, errInvalidDivergenceWitness)
 	}
+	if matchesOriginalExpectations(original, witness) {
+		return fmt.Errorf("%s %q agrees with all original expectations, review and mark the divergence resolved: %w", field, id, errInvalidDivergenceWitness)
+	}
 	return nil
+}
+
+// A witness may include more observations than the original reference.
+func matchesOriginalExpectations(original, witness Fixture) bool {
+	return (original.Expected == nil || witness.Expected != nil && *original.Expected == *witness.Expected) &&
+		(original.ExpectedParts == nil || slices.Equal(original.ExpectedParts, witness.ExpectedParts)) &&
+		(original.ExpectedRange == nil || witness.ExpectedRange != nil && *original.ExpectedRange == *witness.ExpectedRange) &&
+		(original.ExpectedRangeParts == nil || slices.Equal(original.ExpectedRangeParts, witness.ExpectedRangeParts)) &&
+		(original.ExpectedResolved == nil || sameFixtureJSON(original.ExpectedResolved, witness.ExpectedResolved))
 }
 
 func coversFormatOperation(original, witness Fixture) bool {

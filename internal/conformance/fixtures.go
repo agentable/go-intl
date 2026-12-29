@@ -160,9 +160,34 @@ func decodeFixtures(path string, data []byte) ([]Fixture, error) {
 			if field != "input" && value.Kind() == 'n' {
 				return nil, fmt.Errorf("%s: fixture %q field %q must not be null: %w", path, fixtures[i].ID, field, errInvalidFixtureShape)
 			}
+			if field == "expectedParts" || field == "expectedRangeParts" {
+				if err := validatePartFields(field, value); err != nil {
+					return nil, fmt.Errorf("%s: fixture %q: %w", path, fixtures[i].ID, err)
+				}
+			}
 		}
 	}
 	return fixtures, nil
+}
+
+// An empty element still requires an explicit string value.
+func validatePartFields(field string, value jsontext.Value) error {
+	var parts []map[string]*string
+	if err := json.Unmarshal(value, &parts); err != nil {
+		return err
+	}
+	required := []string{"type", "value"}
+	if field == "expectedRangeParts" {
+		required = append(required, "source")
+	}
+	for i, part := range parts {
+		for _, key := range required {
+			if part[key] == nil {
+				return fmt.Errorf("%s[%d].%s must be a string: %w", field, i, key, errInvalidFixtureShape)
+			}
+		}
+	}
+	return nil
 }
 
 func fixturesByID(fixtures []Fixture) map[string]Fixture {

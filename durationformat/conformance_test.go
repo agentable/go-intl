@@ -75,6 +75,9 @@ func runDurationConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 		if got != *fixture.Expected {
 			t.Fatalf("Format(%v) = %q, want %q", input, got, *fixture.Expected)
 		}
+		if buf, err := format.AppendFormat([]byte("+"), input); err != nil || string(buf) != "+"+got {
+			t.Fatalf("AppendFormat(%v) = %q, %v, want %q", input, buf, err, "+"+got)
+		}
 	}
 	if fixture.ExpectedParts != nil {
 		got, err := format.FormatToParts(input)

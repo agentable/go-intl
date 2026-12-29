@@ -30,6 +30,12 @@ before the word. Its sign and direction marks carry the same unit. For
 example, a negative duration of one day and three hours in long Arabic
 places the only sign on the day.
 
+Treat the numeric clock as a single list item. Use the time separator only
+between displayed numeric fields. For example, in `en`, 3 minutes and 4 seconds
+give `3 min, 4` with `Seconds: NumericUnitStyle` and `3:04` with
+`Minutes: NumericUnitStyle`. The [Node observations](../durationformat/testdata/divergences.md)
+also cover digital clocks with hidden leading fields.
+
 Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. A service locale requires unit, number, list and plural data.
 
 Joining the values from `FormatToParts` gives the same text as `Format` and the suffix written by `AppendFormat`. Embedded number parts carry their unit, including embedded literals. Digital separators and list connectors are unitless. Callers can modify the returned slice without affecting later calls.

@@ -61,25 +61,39 @@ func TestDurationConformanceObservations(t *testing.T) {
 func TestDurationConformanceSuiteLedgers(t *testing.T) {
 	t.Parallel()
 
+	const ledger = `id: observation
+source: manual:adapter
+owner: durationformat
+status: accepted
+reason: reference output differs
+review_after: 2999-01-01
+removal_path: refresh reference
+`
+	const adoption = ledger + "adopted_fixture: adopted\n"
 	tests := []struct {
-		name    string
-		file    string
-		content string
-		failure string
+		name, content, expected, failure string
 	}{
-		{"malformed divergence", "divergences.md", "malformed divergence line\n", "malformed divergence line"},
-		{"valid divergence", "divergences.md", "id: observation\nsource: manual:adapter\nowner: durationformat\nstatus: accepted\nreason: reference output differs\nreview_after: 2999-01-01\nremoval_path: refresh reference\n", ""},
+		{"malformed divergence", "malformed divergence line\n", "wrong", "malformed divergence line"},
+		{"missing adoption", ledger, "wrong", "missing adopted_fixture"},
+		{"matching observations", adoption, "1 second", "resolved"},
+		{"valid divergence", adoption, "wrong", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			f := durationObservationFixture(conformance.Fixture{Expected: new("wrong")})
-			if tc.failure != "" {
+			f := durationObservationFixture(conformance.Fixture{Expected: &tc.expected})
+			if tc.content != adoption {
 				// A callback would report this option, making premature execution visible.
 				f.Options = jsontext.Value(`{"callback-marker":"must not execute"}`)
 			}
-			output := testcontract.AssertFixtureSuite(t, "durationformat", f, map[string]string{tc.file: tc.content}, runDurationConformanceFixture, tc.failure)
+			files := map[string]string{
+				"divergences.md": tc.content,
+				"conformance/manual/adopted.json": `[{"id":"adopted","source":"manual","locale":"en",
+					"options":{"style":"long"},"input":{"seconds":1},"expected":"1 second",
+					"expectedParts":[{"type":"integer","value":"1","unit":"second"},{"type":"literal","value":" ","unit":"second"},{"type":"unit","value":"second","unit":"second"}]}]`,
+			}
+			output := testcontract.AssertFixtureSuite(t, "durationformat", f, files, runDurationConformanceFixture, tc.failure)
 			if strings.Contains(output, "unsupported option") {
 				t.Fatalf("fixture callback ran before ledger rejection:\n%s", output)
 			}

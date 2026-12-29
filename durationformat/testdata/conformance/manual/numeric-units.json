@@ -1,0 +1,49 @@
+[
+  {
+    "id": "durationformat-manual-numeric-seconds",
+    "source": "manual:durationformat/numeric-units",
+    "locale": "en",
+    "options": {"seconds": "numeric"},
+    "input": {"minutes": 3, "seconds": 4},
+    "expected": "3 min, 4",
+    "expectedParts": [
+      {"type": "integer", "value": "3", "unit": "minute"},
+      {"type": "literal", "value": " ", "unit": "minute"},
+      {"type": "unit", "value": "min", "unit": "minute"},
+      {"type": "literal", "value": ", "},
+      {"type": "integer", "value": "4", "unit": "second"}
+    ]
+  },
+  {
+    "id": "durationformat-manual-day-seconds",
+    "source": "manual:durationformat/numeric-units",
+    "locale": "en",
+    "options": {"style": "digital", "hoursDisplay": "auto", "minutesDisplay": "auto"},
+    "input": {"days": 1, "seconds": 4},
+    "expected": "1 day, 04",
+    "expectedParts": [
+      {"type": "integer", "value": "1", "unit": "day"},
+      {"type": "literal", "value": " ", "unit": "day"},
+      {"type": "unit", "value": "day", "unit": "day"},
+      {"type": "literal", "value": ", "},
+      {"type": "integer", "value": "04", "unit": "second"}
+    ]
+  },
+  {
+    "id": "durationformat-manual-day-minutes-seconds",
+    "source": "manual:durationformat/numeric-units",
+    "locale": "en",
+    "options": {"style": "digital", "hoursDisplay": "auto", "minutesDisplay": "auto"},
+    "input": {"days": 1, "minutes": 3, "seconds": 4},
+    "expected": "1 day, 03:04",
+    "expectedParts": [
+      {"type": "integer", "value": "1", "unit": "day"},
+      {"type": "literal", "value": " ", "unit": "day"},
+      {"type": "unit", "value": "day", "unit": "day"},
+      {"type": "literal", "value": ", "},
+      {"type": "integer", "value": "03", "unit": "minute"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "04", "unit": "second"}
+    ]
+  }
+]

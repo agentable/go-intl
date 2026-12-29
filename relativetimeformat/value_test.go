@@ -55,6 +55,27 @@ func TestRelativeTimeValuesUseECMAScriptNumberSemantics(t *testing.T) {
 	}
 }
 
+func TestArabicDayPluralUsesShortestDecimal(t *testing.T) {
+	t.Parallel()
+
+	f, err := New("ar", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value float64
+		want  string
+	}{
+		{1e18, "خلال 1,000,000,000,000,000,000 يوم"},
+		// The next float is exactly 1e18 + 128. Its shortest decimal ends in 00.
+		{math.Nextafter(1e18, 2e18), "خلال 1,000,000,000,000,000,100 يوم"},
+	} {
+		if got, err := f.Format(tc.value, Day); err != nil || got != tc.want {
+			t.Errorf("Format(%.0f, day) = %q, %v, want %q", tc.value, got, err, tc.want)
+		}
+	}
+}
+
 func TestRelativeTimeValuesRejectNonFiniteNumbers(t *testing.T) {
 	t.Parallel()
 
