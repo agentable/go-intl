@@ -177,15 +177,61 @@ func TestDateRangePreservesEra(t *testing.T) {
 				string(f.AppendFormatRange([]byte("in "), start, end)) != "in "+tc.want {
 				t.Errorf("%s %s range = %q, parts %v, want %q", tc.locale, matcher, got, parts, tc.want)
 			}
-			eras := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartEra })
-			if tc.locale == "en" {
-				if len(eras) != 1 || eras[0].Source != intl.Shared {
-					t.Errorf("want a shared era, got %v", eras)
-				}
-			} else if len(eras) != 2 || eras[0].Source != intl.StartRange || eras[1].Source != intl.EndRange {
-				t.Errorf("want an era per endpoint, got %v", eras)
-			}
+			checkRangeEras(t, parts, tc.locale == "en")
 		}
+	}
+}
+
+func checkRangeEras(t *testing.T, parts []RangePart, shared bool) {
+	t.Helper()
+	eras := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartEra })
+	if shared {
+		if len(eras) != 1 || eras[0].Source != intl.Shared {
+			t.Errorf("want a shared era, got %v", eras)
+		}
+	} else if len(eras) != 2 || eras[0].Source != intl.StartRange || eras[1].Source != intl.EndRange {
+		t.Errorf("want an era per endpoint, got %v", eras)
+	}
+}
+
+func TestISODateRangeWithEraAndNumericMonth(t *testing.T) {
+	t.Parallel()
+	jan := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	feb := jan.AddDate(0, 1, 0)
+	for _, tc := range []struct {
+		weekday       FieldStyle
+		day           NumericStyle
+		first, second string
+	}{
+		{"", "", "2026-01", "2026-02"},
+		{ShortFieldStyle, NumericFieldStyle, "2026-01-02, Fri", "2026-02-02, Mon"},
+	} {
+		f, err := New("en-u-ca-iso8601", Options{
+			TimeZone: "UTC", Era: ShortFieldStyle, Year: NumericFieldStyle,
+			Month: NumericMonthStyle, Weekday: tc.weekday, Day: tc.day,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Format(jan); got != "AD "+tc.first || f.ResolvedOptions().Month != TwoDigitMonthStyle {
+			t.Errorf("January = %q, resolved to %+v", got, f.ResolvedOptions())
+		}
+		for _, pair := range []struct {
+			a, b time.Time
+			want string
+		}{
+			{jan, feb, "AD " + tc.first + " – " + tc.second},
+			{feb, jan, "AD " + tc.second + " – " + tc.first},
+		} {
+			parts := f.FormatRangeToParts(pair.a, pair.b)
+			if got := f.FormatRange(pair.a, pair.b); got != pair.want || joinRangePartValues(parts) != pair.want {
+				t.Errorf("range = %q, want %q, parts %v", got, pair.want, parts)
+			}
+			checkRangeEras(t, parts, true)
+		}
+		bce := jan.AddDate(-2026, 0, 0)
+		checkRangeEras(t, f.FormatRangeToParts(bce, jan), false)
+		checkRangeEras(t, f.FormatRangeToParts(jan, bce), false)
 	}
 }
 

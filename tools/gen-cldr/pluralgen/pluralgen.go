@@ -185,6 +185,9 @@ func readSupplementalMap(path, key string) (jsontext.Value, error) {
 }
 
 func parsePluralLocaleRules(path, typeKey, loc string, rules map[string]string) ([]Rule, error) {
+	if strings.TrimSpace(loc) == "" {
+		return nil, fmt.Errorf("parse %s %s: blank locale key %q", path, typeKey, loc)
+	}
 	if len(rules) == 0 {
 		return nil, fmt.Errorf("parse %s %s %s: plural rules missing", path, typeKey, loc)
 	}
@@ -235,6 +238,9 @@ func parsePluralRanges(path string, locales []string) (map[string]map[RangeKey]C
 }
 
 func parsePluralLocaleRanges(path, loc string, rules map[string]string) (map[RangeKey]Category, error) {
+	if strings.TrimSpace(loc) == "" {
+		return nil, fmt.Errorf("parse %s pluralRanges: blank locale key %q", path, loc)
+	}
 	if len(rules) == 0 {
 		return nil, fmt.Errorf("parse %s pluralRanges %s: range rules missing", path, loc)
 	}
@@ -314,7 +320,8 @@ func pluralRulesForLocale[T any](locale string, rules map[string]T) T {
 		}
 		candidate = candidate[:idx]
 	}
-	return rules[""]
+	var zero T
+	return zero
 }
 
 func cloneRules(locale string, rules []Rule) []Rule {
@@ -583,7 +590,7 @@ func renderSupportedFile(rules map[string][]Rule) string {
 }
 
 func compileCondition(expr string) (string, error) {
-	orTerms := splitRuleExpr(expr, " or ")
+	orTerms := strings.Split(expr, " or ")
 	if len(orTerms) == 1 {
 		return compileAndCondition(orTerms[0])
 	}
@@ -599,7 +606,7 @@ func compileCondition(expr string) (string, error) {
 }
 
 func compileAndCondition(expr string) (string, error) {
-	andTerms := splitRuleExpr(expr, " and ")
+	andTerms := strings.Split(expr, " and ")
 	compiled := make([]string, len(andTerms))
 	for i, term := range andTerms {
 		relation, err := compileRelation(term)
@@ -760,17 +767,6 @@ func compileEquals(value compiledOperand, n uint64, negated bool) string {
 		op = "!="
 	}
 	return value.expr + " " + op + " " + want
-}
-
-func splitRuleExpr(expr, sep string) []string {
-	raw := strings.Split(expr, sep)
-	out := make([]string, 0, len(raw))
-	for _, part := range raw {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
 }
 
 func findRule(rules []Rule, category Category) (Rule, bool) {

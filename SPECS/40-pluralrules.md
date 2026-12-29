@@ -11,8 +11,10 @@ Numeric enum values are no longer accepted during JSON decoding.
 
 Compute the CLDR operands from decimal text before digit substitution. Preserve integer magnitude, the visible fraction with and without trailing zeros, and both fraction lengths. Generate read-only cardinal and ordinal functions from CLDR. An unknown data locale has no rule and cannot advertise support. Never fabricate an English fallback. Resolved categories must reflect the selected rule.
 
-Only `other` may omit its condition. Samples after `@` do not count as a
-condition. Parse comparison values, range bounds and moduli as decimal
+Reject blank locale keys in cardinal, ordinal and range data. Only `other`
+may omit its condition. Samples after `@` do not count as a condition.
+Require a term on each side of `and` and `or`.
+Parse comparison values, range bounds and moduli as decimal
 integers even with leading zeros. Each must fit the generated operation
 on all supported architectures. Moduli must be positive. Reject empty
 list items, negative comparison values and reversed bounds.

@@ -212,7 +212,6 @@ func compileIntervalPattern(pattern string) intervalProgram {
 		}
 	}
 	var seen [128]uint8
-	var separator string
 	previousSource := intl.Shared
 	previousOK := false
 	for i := range steps {
@@ -237,17 +236,32 @@ func compileIntervalPattern(pattern string) intervalProgram {
 
 		nextSource, nextOK := nextIntervalFieldSource(steps[i+1:], &counts, &seen)
 		steps[i].source = surroundingIntervalSource(previousSource, previousOK, nextSource, nextOK)
-		if previousSource == intl.StartRange && nextSource == intl.EndRange {
-			separator = token.literal
-		}
-		// A separate clock unit in "HH:mm–HH:mm 'Uhr'" applies to both
-		// times. Keep suffixes repeated before the separator with the endpoint.
-		if !nextOK && previousSource == intl.EndRange && isTimePatternField(steps[i-1].token.field) &&
-			strings.TrimLeftFunc(token.literal, unicode.IsSpace) != token.literal && !strings.HasPrefix(separator, token.literal) {
-			steps[i].source = intl.Shared
-		}
 	}
 	return steps
+}
+
+func (p intervalProgram) shareClockUnit(single patternProgram) {
+	last := len(p) - 1
+	if last < 1 || p[last].source != intl.EndRange || p[last].token.literal == "" {
+		return
+	}
+	unit := p[last].token.literal
+	// An attached hour unit like 시 also appears on a single hour.
+	// An inflection specific to the range end can differ from that form.
+	if strings.TrimLeftFunc(unit, unicode.IsSpace) == unit {
+		end := len(single) - 1
+		if end < 1 || single[end].literal != unit || intervalFieldKey(single[end-1].field) != 'h' ||
+			intervalFieldKey(p[last-1].token.field) != 'h' {
+			return
+		}
+	}
+	// A unit repeated before the separator belongs to each endpoint.
+	for i := 1; i < last; i++ {
+		if p[i-1].source == intl.StartRange && strings.HasPrefix(p[i].token.literal, unit) {
+			return
+		}
+	}
+	p[last].source = intl.Shared
 }
 
 func nextIntervalFieldSource(steps []intervalStep, counts, seen *[128]uint8) (intl.RangeSource, bool) {

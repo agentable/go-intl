@@ -184,6 +184,11 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 			sign = s
 		}
 		intPart, fracPart := splitDecimalBytes(unsigned)
+		// Prefer the caller's buffer when it has more room than the scratch buffer.
+		if resolved.Style == DecimalStyle && cap(dst)-len(dst) > len(bodyBuf) {
+			dst = append(dst, signValue(sign, symbols)...)
+			return appendGroupedDigits(dst, intPart, fracPart, 0, state.grouping, symbols, state.digits)
+		}
 		body = appendGroupedDigits(bodyBuf[:0], intPart, fracPart, 0, state.grouping, symbols, state.digits)
 	case CompactNotation:
 		var magnitude int
@@ -241,10 +246,7 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 }
 
 func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool, category pluralop.Category, state *decimalFormatState) []byte {
-	signText := ""
-	if sign != "" {
-		signText = signValue(sign, state.symbols)
-	}
+	signText := signValue(sign, state.symbols)
 	switch state.resolved.Style {
 	case DecimalStyle:
 		dst = append(dst, signText...)
@@ -541,56 +543,39 @@ func signValue(sign PartType, symbols cldrnumber.NumberSymbols) string {
 	if sign == PartPlusSign {
 		return symbols.Plus
 	}
-	return symbols.Minus
+	if sign == PartMinusSign {
+		return symbols.Minus
+	}
+	return ""
 }
 
 func localizeParts(parts []Part, digits numbering.DigitMapper) []Part {
 	if digits.IsASCII() {
 		return parts
 	}
+	isDigits := func(typ PartType) bool {
+		return typ == PartInteger || typ == PartFraction || typ == PartExponentInteger
+	}
 	var buf [96]byte
-	var offsetsBuf [16][2]int
-	offsets := offsetsBuf[:0]
 	out := buf[:0]
-	n := 0
+	digitCount := 0
 	for i := range parts {
-		switch parts[i].Type {
-		case PartInteger, PartFraction, PartExponentInteger:
-			start := len(out)
+		if isDigits(parts[i].Type) {
+			digitCount += len(parts[i].Value)
 			out = digits.AppendLocalized(out, parts[i].Value)
-			if len(offsets) < cap(offsets) {
-				offsets = append(offsets, [2]int{start, len(out)})
-			}
-			n++
-		default:
 		}
 	}
-	if n == 0 {
+	if digitCount == 0 {
 		return parts
 	}
+	// Each ASCII digit maps to the same UTF-8 width within a numbering system.
+	width := len(out) / digitCount
 	backing := string(out)
-	if n == len(offsets) {
-		k := 0
-		for i := range parts {
-			switch parts[i].Type {
-			case PartInteger, PartFraction, PartExponentInteger:
-				parts[i].Value = backing[offsets[k][0]:offsets[k][1]]
-				k++
-			default:
-			}
-		}
-		return parts
-	}
-	pos := 0
 	for i := range parts {
-		switch parts[i].Type {
-		case PartInteger, PartFraction, PartExponentInteger:
-			start := pos
-			var tmp [64]byte
-			ln := len(digits.AppendLocalized(tmp[:0], parts[i].Value))
-			parts[i].Value = backing[start : start+ln]
-			pos += ln
-		default:
+		if isDigits(parts[i].Type) {
+			n := len(parts[i].Value) * width
+			parts[i].Value = backing[:n]
+			backing = backing[n:]
 		}
 	}
 	return parts

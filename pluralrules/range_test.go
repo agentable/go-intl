@@ -253,6 +253,43 @@ func TestPluralRulesUnsignedSelectionWrappers(t *testing.T) {
 	}
 }
 
+func TestCompactFractionDigits(t *testing.T) {
+	t.Parallel()
+
+	// stripIfInteger applies to the mantissa before restoring the magnitude.
+	for _, tc := range []struct {
+		tag                  string
+		typ                  Type
+		digits               int
+		start, end           string
+		wantStart, wantRange Category
+	}{
+		{"lv", Cardinal, 5, "1000.11", "1000.01", Zero, One},
+		{"lv", Cardinal, 5, "1000.01", "1000.11", One, Other},
+		{"lv", Cardinal, 6, "1000.11", "1000.01", Other, Other},
+		{"ru", Cardinal, 3, "1001", "1002", One, Few},
+		{"ru", Cardinal, 4, "1001", "1002", Other, Other},
+		{"en", Ordinal, 3, "1001", "1001.4", One, One},
+		{"en", Ordinal, 3, "1001", "1001.5", One, Other},
+	} {
+		rules, err := New(tc.tag, Options{
+			Type: tc.typ, Notation: CompactNotation,
+			MinimumFractionDigits: new(tc.digits), MaximumFractionDigits: new(tc.digits),
+			TrailingZeroDisplay: StripIfIntegerTrailingZeroDisplay,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start, end := decimalValue(tc.start), decimalValue(tc.end)
+		if got := rules.Select(start); got != tc.wantStart {
+			t.Errorf("%s %d digits Select(%s) = %s, want %s", tc.tag, tc.digits, start, got, tc.wantStart)
+		}
+		if got, err := rules.SelectRange(start, end); err != nil || got != tc.wantRange {
+			t.Errorf("%s %d digits SelectRange(%s, %s) = %s, %v, want %s", tc.tag, tc.digits, start, end, got, err, tc.wantRange)
+		}
+	}
+}
+
 func TestCompactRoundingCarry(t *testing.T) {
 	t.Parallel()
 

@@ -44,3 +44,21 @@ adopted_fixture: durationformat-manual-egypt-latin-digits
 reason: Node reports latn in resolvedOptions but still renders Arabic-Indic digits. Use the resolved numbering system for each clock field as required by FormatNumericHours, FormatNumericMinutes and FormatNumericSeconds.
 review_after: 2027-06-30
 removal_path: Replay after a Node or ICU upgrade and resolve when the text and parts use Latin digits.
+
+id: durationformat-node-v26-15-0-lost-nanosecond
+source: node:v26.15.0:durationformat
+owner: durationformat
+status: accepted
+adopted_fixture: durationformat-manual-retained-nanosecond
+reason: Node drops the final nanosecond when combining these fields. ComputeFractionalDigits preserves the exact sum before truncation.
+review_after: 2027-06-30
+removal_path: Replay after a Node upgrade and resolve when the last nanosecond appears.
+
+id: durationformat-node-v26-15-0-be-fractional-seconds
+source: node:v26.15.0:durationformat
+owner: durationformat
+status: accepted
+adopted_fixture: durationformat-manual-be-fractional-seconds
+reason: Node displays the 999 nanoseconds but uses the Belarusian singular. The visible fraction selects other. Truncating to whole seconds selects one.
+review_after: 2027-06-30
+removal_path: Replay after a Node or ICU upgrade and resolve when the unit agrees at both precisions.

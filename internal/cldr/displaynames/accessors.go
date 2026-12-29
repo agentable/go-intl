@@ -26,8 +26,7 @@ const (
 // kind: "language" | "region" | "script" | "currency" | "calendar" | "dateTimeField".
 // style: "long" | "short" | "narrow".
 // languageDisplay: "dialect" | "standard" (only meaningful when kind == "language").
-// fallbackCode controls whether language-with-region composition can use the
-// region code when no localized region name exists.
+// fallbackCode allows a missing component of a language name to use its code.
 //
 // Missing names follow the same CLDR parent chain used to compress the tables.
 func Of(dataLocale, kind, style, languageDisplay, code string, fallbackCode bool) (string, bool) {
@@ -72,7 +71,7 @@ func lookupInLocale(tag, kind, style, languageDisplay, code string, fallbackCode
 		}
 		dialect := languageDisplay != "standard"
 		if dialect {
-			if value, ok := resolveLanguageStyledWithFallback(tag, style, code); ok {
+			if value, ok := rec.languageName(tag, style, code); ok {
 				return value, true
 			}
 		}
@@ -108,27 +107,22 @@ func resolveStyledWithFallback(byLocale *codec.LazyTagTable[styledNames], tag, s
 	return "", false
 }
 
-func resolveLanguageStyledWithFallback(tag, style, code string) (string, bool) {
-	for t := tag; t != ""; t = parentTag(t) {
-		if rec, ok := languageByLocale.Get(t); ok {
-			if value, found := resolveStyled(rec.display, style, code); found {
-				return value, true
-			}
+func (rec languageRecord) languageName(tag, style, code string) (string, bool) {
+	for {
+		if value, ok := resolveStyled(rec.display, style, code); ok {
+			return value, true
 		}
+		tag = parentTag(tag)
+		if tag == "" {
+			return "", false
+		}
+		rec, _ = languageByLocale.Get(tag)
 	}
-	return "", false
 }
 
 func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode, dialect bool) (string, bool) {
 	var partsBuf [8]string
 	parts := splitDashInto(partsBuf[:0], code)
-	base, ok := resolveLanguageStyledWithFallback(tag, style, parts[0])
-	if !ok {
-		if !fallbackCode {
-			return "", false
-		}
-		base = parts[0]
-	}
 	index := 1
 	script := ""
 	if index < len(parts) && localeid.IsUnicodeScriptSubtag(parts[index]) {
@@ -140,32 +134,38 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 		region = parts[index]
 		index++
 	}
-	// A dialect row may consume the script and/or region without skipping over
-	// an unconsumed script subtag (e.g. sr-Cyrl-ME must not match sr-ME).
-	// A standard name deliberately starts from the bare language and composes
-	// every component.
+	// A dialect name can exist without a translation for the bare language.
+	// Match only prefixes so sr-Cyrl-ME never consumes sr-ME.
+	var base string
+	var found bool
 	if dialect {
-		switch {
-		case script != "" && region != "":
-			if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script+"-"+region); found {
-				base = value
-				script = ""
-				region = ""
-			} else if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script); found {
-				base = value
-				script = ""
+		if script != "" && region != "" {
+			base, found = rec.languageName(tag, style, parts[0]+"-"+script+"-"+region)
+			if found {
+				script, region = "", ""
 			}
+		}
+		switch {
 		case script != "":
-			if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+script); found {
-				base = value
+			base, found = rec.languageName(tag, style, parts[0]+"-"+script)
+			if found {
 				script = ""
 			}
 		case region != "":
-			if value, found := resolveLanguageStyledWithFallback(tag, style, parts[0]+"-"+region); found {
-				base = value
+			base, found = rec.languageName(tag, style, parts[0]+"-"+region)
+			if found {
 				region = ""
 			}
 		}
+	}
+	if !found {
+		base, found = rec.languageName(tag, style, parts[0])
+	}
+	if !found {
+		if !fallbackCode {
+			return "", false
+		}
+		base = parts[0]
 	}
 	var compBuf [6]string
 	components := compBuf[:0]

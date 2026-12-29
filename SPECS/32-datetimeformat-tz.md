@@ -37,6 +37,13 @@ saving status from the original instant. Before the Unix seconds range,
 extend the earliest available zone rule as described in the
 [instant contract](30-datetimeformat.md).
 
+When CLDR omits a period's start, extend it back to `MinInt64`. For
+`Europe/Paris`, the `en-US` long name is `Central European Standard Time`
+on January 15, 1900, when the long offset is `GMT+00:09:21`. At the Unix
+epoch and one millisecond before it, the same name applies with an offset
+of `GMT+01:00`. Node v26.15.0 (ICU 78.3) displays the offset for the long
+name before the epoch and switches to the standard name at the epoch.
+
 For a specific name, use the active metazone period's CLDR standard and
 daylight offsets when both are present and exactly one matches the actual
 offset. Otherwise use the transition's DST flag. This keeps Dublin on
@@ -64,9 +71,14 @@ If no generic or eligible standard name is available, apply the locale's
 `regionFormat` to the translated territory when it has a single primary zone
 and the zone belongs to that territory alone. Otherwise, or if the translation
 is missing, use the exemplar city from the full CLDR zone path, including
-subregions such as `America/Argentina/Rio_Gallegos`. Fall back to localized
-GMT if neither location is available. Generate the location labels with the
-time zone data so formatting does not load the DisplayNames tables.
+subregions such as `America/Argentina/Rio_Gallegos`. Generate the location
+labels with the time zone data so formatting does not load the DisplayNames
+tables.
+
+If neither location is available, fall back to localized GMT. Never infer
+a city name from the identifier. The `en-US` short generic name for
+`Australia/Sydney` therefore changes from `GMT+11` in January 2025 to
+`GMT+10` in July. Node v26.15.0 (ICU 78.3) shows `Sydney Time` in both months.
 
 Validate `gmtFormat` and `regionFormat` at generation time. Each requires
 exactly one `{0}`. Both halves of `hourFormat` must contain `H` or `HH`

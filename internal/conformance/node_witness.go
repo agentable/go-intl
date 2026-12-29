@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -146,14 +147,14 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("numberformat", "resolved-options branches", nodeWitnessHasResolved(nodeSourceNumberFormatResolvedOptions)),
 		requiredNodeTopic("numberformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceNumberFormatErrors)),
 		requiredNodeTopic("numberformat", "unit casing rejection", nodeWitnessFixtureMatcher(nodeSourceNumberFormatErrors, unitCasingRejection)),
-		requiredNodeTopic("numberformat", "negative zero edge", nodeWitnessFixtureMatcher(nodeSourceNumberFormatEdge, negativeZeroSign)),
-		requiredNodeTopic("numberformat", "rounding increment edge", numberEdgeExpected("rounding-increment")),
-		requiredNodeTopic("numberformat", "rounding priority edge", numberEdgeExpected("rounding-priority")),
-		requiredNodeTopic("numberformat", "compact plural edge", numberEdgeExpected("compact-plural")),
-		requiredNodeTopic("numberformat", "range collapse edge", nodeWitnessHasExpectedRangePartsForID(nodeSourceNumberFormatEdge, "range-collapse")),
-		requiredNodeTopic("numberformat", "Czech plural-range unit", nodeWitnessHasExpectedRangePartsResolvedForID(nodeSourceNumberFormatEdge, "czech-plural-range-unit")),
-		requiredNodeTopic("numberformat", "Czech plural-range currency name", nodeWitnessHasExpectedRangePartsResolvedForID(nodeSourceNumberFormatEdge, "czech-plural-range-currency-name")),
-		requiredNodeTopic("numberformat", "negative percent range affixes", nodeWitnessHasExpectedRangePartsResolvedForID(nodeSourceNumberFormatEdge, "negative-percent-range-affixes")),
+		requiredNodeTopic("numberformat", "negative zero edge", numberEdge(negativeZeroSign)),
+		requiredNodeTopic("numberformat", "rounding increment edge", numberEdge(roundingIncrement)),
+		requiredNodeTopic("numberformat", "rounding priority edge", numberEdge(roundingPriority)),
+		requiredNodeTopic("numberformat", "compact plural edge", numberEdge(compactPlural)),
+		requiredNodeTopic("numberformat", "range collapse edge", numberRangeEdge(collapsedRange)),
+		requiredNodeTopic("numberformat", "Czech plural-range unit", numberRangeEdge(czechPluralRange("unit"))),
+		requiredNodeTopic("numberformat", "Czech plural-range currency name", numberRangeEdge(czechPluralRange("currency"))),
+		requiredNodeTopic("numberformat", "negative percent range affixes", numberRangeEdge(negativePercentRange)),
 		requiredNodeTopic("datetimeformat", "smoke format", nodeWitnessHasExpected(nodeSourceDateTimeFormat)),
 		requiredNodeTopic("datetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceDateTimeFormatErrors)),
 		requiredNodeTopic("datetimeformat", "calendar option rejection", nodeWitnessHasErrorForID(nodeSourceDateTimeFormatErrors, "calendar")),
@@ -242,15 +243,11 @@ func nodeWitnessHasErrorForID(suffix nodeWitnessSourceSuffix, idPart string) fun
 }
 
 func nodeWitnessHasDisplayNameLookup(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
-	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasDisplayNameLookup)
+	return nodeWitnessFixtureMatcher(suffix, Fixture.hasDisplayNameLookup)
 }
 
 func nodeWitnessHasResolved(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasResolved)
-}
-
-func nodeWitnessHasExpectedRangePartsForID(suffix nodeWitnessSourceSuffix, idPart string) func(Fixture) bool {
-	return nodeWitnessFixtureMatcherForID(suffix, idPart, nodeWitnessFixtureHasExpectedRangeParts)
 }
 
 func nodeWitnessHasExpectedRangePartsResolvedForID(suffix nodeWitnessSourceSuffix, idPart string) func(Fixture) bool {
@@ -269,18 +266,102 @@ func nodeWitnessHasRangePartsResolved(suffix nodeWitnessSourceSuffix) func(Fixtu
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasRangePartsResolved)
 }
 
-func numberEdgeExpected(idPart string) func(Fixture) bool {
-	return nodeWitnessHasExpectedPartsResolved(nodeSourceNumberFormatEdge, idPart)
+func numberEdge(match nodeWitnessFixturePredicate) func(Fixture) bool {
+	return nodeWitnessFixtureMatcher(nodeSourceNumberFormatEdge, func(f Fixture) bool {
+		return f.ErrorCode == "" && nodeWitnessFixtureHasExpectedPartsResolved(f) && match(f)
+	})
 }
 
 func negativeZeroSign(f Fixture) bool {
 	var options struct {
 		SignDisplay string `json:"signDisplay"`
 	}
-	return nodeWitnessFixtureHasExpectedPartsResolved(f) && f.ErrorCode == "" &&
-		(string(f.Input) == `"-0"` || string(f.Input) == "-0") &&
+	return (string(f.Input) == `"-0"` || string(f.Input) == "-0") &&
 		json.Unmarshal(f.Options, &options) == nil && options.SignDisplay == "auto" &&
 		slices.ContainsFunc(f.ExpectedParts, func(p Part) bool { return p.Type == "minusSign" && p.Value != "" })
+}
+
+func fractionalInput(f Fixture) bool {
+	var input float64
+	return json.Unmarshal(f.Input, &input) == nil && input != math.Trunc(input)
+}
+
+func roundingIncrement(f Fixture) bool {
+	var options struct {
+		Increment int `json:"roundingIncrement"`
+	}
+	return json.Unmarshal(f.Options, &options) == nil && options.Increment > 1 && fractionalInput(f)
+}
+
+func roundingPriority(f Fixture) bool {
+	var options struct {
+		Priority       string `json:"roundingPriority"`
+		MinSignificant int    `json:"minimumSignificantDigits"`
+		MaxSignificant int    `json:"maximumSignificantDigits"`
+		MinFraction    *int   `json:"minimumFractionDigits"`
+		MaxFraction    *int   `json:"maximumFractionDigits"`
+	}
+	return json.Unmarshal(f.Options, &options) == nil && (options.Priority == "morePrecision" || options.Priority == "lessPrecision") &&
+		(options.MinSignificant > 0 || options.MaxSignificant > 0) &&
+		(options.MinFraction != nil || options.MaxFraction != nil) && fractionalInput(f)
+}
+
+func compactPlural(f Fixture) bool {
+	var options struct {
+		Notation string `json:"notation"`
+		Display  string `json:"compactDisplay"`
+	}
+	// Russian 2000 selects few for the scaled mantissa 2.
+	var input float64
+	return f.Locale == "ru" && json.Unmarshal(f.Input, &input) == nil && input == 2000 &&
+		json.Unmarshal(f.Options, &options) == nil && options.Notation == "compact" && options.Display == "long" &&
+		slices.ContainsFunc(f.ExpectedParts, func(p Part) bool { return p.Type == "compact" && p.Value != "" })
+}
+
+func numberRangeEdge(match func(f Fixture, start, end float64) bool) func(Fixture) bool {
+	return nodeWitnessFixtureMatcher(nodeSourceNumberFormatEdge, func(f Fixture) bool {
+		var input struct {
+			Start *float64 `json:"start"`
+			End   *float64 `json:"end"`
+		}
+		return f.ErrorCode == "" && nodeWitnessFixtureHasExpectedRangeParts(f) &&
+			json.Unmarshal(f.Input, &input) == nil && input.Start != nil && input.End != nil &&
+			match(f, *input.Start, *input.End)
+	})
+}
+
+func sharedRangePart(f Fixture, kind string) bool {
+	return slices.ContainsFunc(f.ExpectedRangeParts, func(p RangePart) bool {
+		return p.Type == kind && p.Source == "shared" && p.Value != ""
+	})
+}
+
+func collapsedRange(f Fixture, start, end float64) bool {
+	return start != end && sharedRangePart(f, "approximatelySign") &&
+		!slices.ContainsFunc(f.ExpectedRangeParts, func(p RangePart) bool { return p.Source != "shared" })
+}
+
+func czechPluralRange(style string) func(Fixture, float64, float64) bool {
+	return func(f Fixture, start, end float64) bool {
+		var options struct {
+			Style           string `json:"style"`
+			UnitDisplay     string `json:"unitDisplay"`
+			CurrencyDisplay string `json:"currencyDisplay"`
+		}
+		// The 2–1 plural form differs from either endpoint.
+		return f.Locale == "cs" && start == 2 && end == 1 && nodeWitnessFixtureHasResolved(f) &&
+			json.Unmarshal(f.Options, &options) == nil && options.Style == style && sharedRangePart(f, style) &&
+			(style == "unit" && options.UnitDisplay == "long" || style == "currency" && options.CurrencyDisplay == "name")
+	}
+}
+
+func negativePercentRange(f Fixture, start, end float64) bool {
+	var options struct {
+		Style string `json:"style"`
+	}
+	return start < 0 && end < 0 && start != end && nodeWitnessFixtureHasResolved(f) &&
+		json.Unmarshal(f.Options, &options) == nil && options.Style == "percent" &&
+		sharedRangePart(f, "minusSign") && sharedRangePart(f, "percentSign")
 }
 
 func unitCasingRejection(f Fixture) bool {
@@ -387,10 +468,6 @@ func nodeWitnessFixtureHasExpected(f Fixture) bool {
 
 func nodeWitnessFixtureHasError(f Fixture) bool {
 	return f.ErrorCode != ""
-}
-
-func nodeWitnessFixtureHasDisplayNameLookup(f Fixture) bool {
-	return f.Expected != nil && f.ExpectedOK != nil
 }
 
 func nodeWitnessFixtureHasPartsResolved(f Fixture) bool {

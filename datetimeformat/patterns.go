@@ -119,7 +119,7 @@ func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolv
 	case hasDate && hasTime:
 		dateOpts := dateOnlyMatcherOptions(opts)
 		timeOpts := timeOnlyMatcherOptions(opts)
-		dateFormat, dateOK := matchComponentPattern(formatMatcher, dateOpts, patterns.dateCandidates, appendItems)
+		dateFormat, dateOK := patterns.matchDate(formatMatcher, dateOpts)
 		timeFormat, timeOK := matchComponentPattern(formatMatcher, timeOpts, patterns.timePatternCandidates(timeOpts.FractionalSecondDigits), appendItems)
 		if !dateOK || !timeOK {
 			return selectedPattern{}, false
@@ -134,7 +134,7 @@ func componentPattern(patterns *patternData, formatMatcher FormatMatcher, resolv
 		}
 		return matchCombinedPattern(patterns, formatMatcher, opts, selected), true
 	case hasDate:
-		format, ok := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, appendItems)
+		format, ok := patterns.matchDate(formatMatcher, opts)
 		if !ok {
 			return selectedPattern{}, false
 		}
@@ -290,7 +290,7 @@ func componentDateTimePattern(formats *cldrdate.Patterns, _ skeletonOptions, dat
 
 func styleDateIntervalFormat(patterns *patternData, style Style, formatMatcher FormatMatcher) skeletonFormat {
 	opts := patterns.style(style).dateOptions
-	format, _ := matchComponentPattern(formatMatcher, opts, patterns.dateCandidates, patterns.formats.AppendItems)
+	format, _ := patterns.matchDate(formatMatcher, opts)
 	return format
 }
 
@@ -417,15 +417,45 @@ func hasTimeFormatFields(format skeletonFormat) bool {
 	return format.Hour != "" || format.Minute != "" || format.Second != "" || format.DayPeriod != "" || format.FractionalSecondDigits != 0 || format.TimeZoneName != ""
 }
 
+func (p *patternData) matchDate(matcher FormatMatcher, opts skeletonOptions) (skeletonFormat, bool) {
+	// ISO data has numeric era intervals without the matching single dates.
+	// Append the era to the numeric date to preserve its separators and key.
+	if matcher != BasicFormatMatcher && opts.Era != "" && opts.Year != "" && isNumericMonthStyle(opts.Month) {
+		key := "GyM"
+		if opts.Weekday != "" {
+			key += "E"
+		}
+		if opts.Day != "" {
+			key += "d"
+		}
+		data := p.formats
+		base, era := data.AvailableFormats[key[1:]], data.AppendItems["Era"]
+		if base != "" && era != "" && data.AvailableFormats[key] == "" && len(data.IntervalFormats[key]) > 0 {
+			format := parseSkeleton(key, pattern.FormatIndexed(era, base, "G"), "")
+			return effectiveFormat(adjustFieldTypes(format, opts)), true
+		}
+	}
+	return matchComponentPattern(matcher, opts, p.dateCandidates, p.formats.AppendItems)
+}
+
 func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, candidates []skeletonFormat, appendItems map[string]string) (skeletonFormat, bool) {
 	if len(candidates) == 0 {
 		return skeletonFormat{}, false
 	}
-	var format skeletonFormat
-	if formatMatcher == BasicFormatMatcher {
-		format = selectFormat(formatMatcher, opts, candidates)
-	} else {
-		format = matchBestFit(opts, candidates)
+	format := selectFormat(formatMatcher, opts, candidates)
+	// A zoned clock such as HH:mm (Z) can outrank H:mm:ss. Let the
+	// complete clock compete with the locale's zone label attached.
+	if opts.TimeZoneName != "" && opts.Hour != "" && opts.Minute != "" && opts.Second != "" && format.Second == "" {
+		clock := opts
+		clock.TimeZoneName = ""
+		full := selectFormat(formatMatcher, clock, candidates)
+		if full.Hour != "" && full.Minute != "" && full.Second != "" && !full.PatternHasTimeZoneName {
+			full = appendTimeZoneName(full, opts.TimeZoneName, appendItems)
+			format = selectFormat(formatMatcher, opts, []skeletonFormat{format, full})
+		}
+	}
+	if formatMatcher != BasicFormatMatcher {
+		format = adjustFieldTypes(format, opts)
 	}
 	if opts.TimeZoneName != "" && format.Pattern != "" && !format.PatternHasTimeZoneName {
 		format = appendTimeZoneName(format, opts.TimeZoneName, appendItems)

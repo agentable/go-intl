@@ -50,6 +50,10 @@ func (f Fixture) IsSupportedLocalesOf() bool {
 	return f.Feature == FeatureSupportedLocalesOf
 }
 
+func (f Fixture) hasDisplayNameLookup() bool {
+	return (f.Feature == "" || f.Feature == "of") && f.Expected != nil && f.ExpectedOK != nil && f.ErrorCode == ""
+}
+
 // OptionFields returns the options consumed by this operation, preserving null and zero.
 func (f Fixture) OptionFields(t testing.TB) map[string]jsontext.Value {
 	t.Helper()

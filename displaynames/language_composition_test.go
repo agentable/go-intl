@@ -46,43 +46,30 @@ func TestLanguageCompositionRetainsScriptAndRegion(t *testing.T) {
 
 func TestLanguageVariantsAndFallback(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		code      string
-		fragments []string
-	}{
-		{"sl-rozaj", []string{"Slovenian", "Resian"}},
-		{"de-1901", []string{"German", "Traditional German orthography"}},
-		{"sl-Latn-SI-rozaj", []string{"Resian", "Latin"}},
-		{"sl-rozaj-1994", []string{"Resian", "Standardized Resian orthography"}},
-	} {
-		d, err := displaynames.New("en", displaynames.Language, displaynames.Options{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		name, ok, err := d.Of(tc.code)
-		if err != nil || !ok {
-			t.Fatalf("Of %s=%q,%v,%v", tc.code, name, ok, err)
-		}
-		for _, fragment := range tc.fragments {
-			if !strings.Contains(name, fragment) {
-				t.Errorf("%s=%q missing %q", tc.code, name, fragment)
-			}
-		}
-	}
 	for _, fallback := range []displaynames.Fallback{displaynames.CodeFallback, displaynames.NoneFallback} {
 		d, err := displaynames.New("en", displaynames.Language, displaynames.Options{Fallback: fallback})
 		if err != nil {
 			t.Fatal(err)
 		}
-		name, ok, err := d.Of("en-Qaaa")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if fallback == displaynames.NoneFallback && ok {
-			t.Errorf("none returned %q", name)
-		}
-		if fallback == displaynames.CodeFallback && (!ok || !strings.Contains(name, "Qaaa")) {
-			t.Errorf("code returned %q,%v", name, ok)
+		for _, tc := range []struct {
+			code, want string
+			missing    bool
+		}{
+			{"sl-rozaj", "Slovenian (Resian)", false},
+			{"de-1901", "German (Traditional German orthography)", false},
+			{"sl-Latn-SI-rozaj", "Slovenian (Latin, Slovenia, Resian)", false},
+			{"sl-rozaj-1994", "Slovenian (Standardized Resian orthography, Resian)", false},
+			{"zh-Hans-CN", "Simplified Chinese (China)", false},
+			{"sl-rozaj-abcde", "Slovenian (abcde, Resian)", true},
+			{"en-Qaaa", "English (Qaaa)", true},
+		} {
+			want, wantOK := tc.want, true
+			if tc.missing && fallback == displaynames.NoneFallback {
+				want, wantOK = "", false
+			}
+			if got, ok, err := d.Of(tc.code); err != nil || got != want || ok != wantOK {
+				t.Errorf("%s Of(%q) = %q, %v, %v, want %q, %v, nil", fallback, tc.code, got, ok, err, want, wantOK)
+			}
 		}
 	}
 }

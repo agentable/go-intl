@@ -15,6 +15,10 @@ formatter resolving `en-u-nu-arab-x-shop` to `en-u-nu-arab` must be able
 to release the discarded private-use suffix. Concurrent callers may edit
 their own parts while other calls continue using the same formatter.
 
+Formatters may retain locale tags and string options. When a long-lived
+formatter uses a short field sliced from a large request, copy that field
+with `strings.Clone` before construction so the request can be collected.
+
 Use `errors.Is` to match public errors through the full chain. A direct call to `(*intl.Error).Is` checks only the current category. Invalid options, unsupported capabilities, and invalid argument values/codes have distinct categories (`ErrInvalidOption`, `ErrUnsupportedOption`, `ErrInvalidValue`). `ErrUnsupportedOption` also matches `errors.ErrUnsupported`. Preserve the underlying cause and expose owner, field name, rejected value, expected input and relevant locale through `*intl.Error` (`errors.AsType[*intl.Error]`). Keep malformed syntax separate from legitimate negotiation fallback.
 
 NumberFormat and PluralRules reject a valid increment greater than one

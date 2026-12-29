@@ -456,31 +456,36 @@ func TestNumberFormatFormatRangeToPartsCollapsesCurrency(t *testing.T) {
 	}
 }
 
-func TestRangeUnitPatternOmitsNumber(t *testing.T) {
+func TestRangePreservesUnsharedUnits(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		tag, unit       string
 		width           UnitDisplay
-		start           int64
+		sign            SignDisplay
+		start, end      int64
 		separator, want string
 	}{
-		{"ne", "mile", LongUnitDisplay, 0, "–", "० माइल–माइल"},
-		{"ne", "mile", LongUnitDisplay, 2, "–", "२ माइल–माइल"},
-		{"ne", "mile", LongUnitDisplay, -2, " – ", "-२ माइल – माइल"},
-		{"da", "mile-per-gallon", LongUnitDisplay, 2, "-", "2 mil pr. gallon-mil pr. gallon"},
-		{"mn", "mile-per-gallon", ShortUnitDisplay, 2, "–", "2 ми/гал–миль/гал"},
+		{"ne", "mile", LongUnitDisplay, "", 0, 1, "–", "० माइल–माइल"},
+		{"ne", "mile", LongUnitDisplay, "", 2, 1, "–", "२ माइल–माइल"},
+		{"ne", "mile", LongUnitDisplay, "", -2, 1, " – ", "-२ माइल – माइल"},
+		{"da", "mile-per-gallon", LongUnitDisplay, "", 2, 1, "-", "2 mil pr. gallon-mil pr. gallon"},
+		{"mn", "mile-per-gallon", ShortUnitDisplay, "", 2, 1, "–", "2 ми/гал–миль/гал"},
+		{"sw", "year", LongUnitDisplay, "", -2, 1, "–", "miaka -2–mwaka 1"},
+		{"sw", "year", LongUnitDisplay, "", -1, 2, "–", "mwaka -1–miaka 2"},
+		{"sw-u-nu-arab", "year", LongUnitDisplay, AlwaysSignDisplay, 2, 1, "–", "miaka \u061c+٢–mwaka \u061c+١"},
+		{"si", "stone", LongUnitDisplay, AlwaysSignDisplay, 1, 2, " – ", "+1 ගල – ගල් +2"},
 	} {
-		f, err := New(tc.tag, Options{Style: UnitStyle, Unit: tc.unit, UnitDisplay: tc.width})
+		f, err := New(tc.tag, Options{Style: UnitStyle, Unit: tc.unit, UnitDisplay: tc.width, SignDisplay: tc.sign})
 		if err != nil {
 			t.Fatal(err)
 		}
-		start, end := pubdecimal.Int(tc.start), pubdecimal.Int(1)
+		start, end := pubdecimal.Int(tc.start), pubdecimal.Int(tc.end)
 		if got := mustFormatRange(t, f, start, end); got != tc.want {
-			t.Errorf("%s FormatRange(%d, 1) = %q, want %q", tc.tag, tc.start, got, tc.want)
+			t.Errorf("%s FormatRange(%d, %d) = %q, want %q", tc.tag, tc.start, tc.end, got, tc.want)
 		}
 		if got, err := f.AppendFormatRange([]byte("!"), start, end); err != nil || string(got) != "!"+tc.want {
-			t.Errorf("%s AppendFormatRange(%d, 1) = %q, %v", tc.tag, tc.start, got, err)
+			t.Errorf("%s AppendFormatRange(%d, %d) = %q, %v", tc.tag, tc.start, tc.end, got, err)
 		}
 		first, last := f.FormatToParts(start), f.FormatToParts(end)
 		want := make([]RangePart, 0, len(first)+1+len(last))
@@ -493,7 +498,7 @@ func TestRangeUnitPatternOmitsNumber(t *testing.T) {
 		}
 		parts := mustFormatRangeToParts(t, f, start, end)
 		if !reflect.DeepEqual(parts, want) || rangePartsText(parts) != tc.want {
-			t.Errorf("%s FormatRangeToParts(%d, 1) = %#v, want %#v", tc.tag, tc.start, parts, want)
+			t.Errorf("%s FormatRangeToParts(%d, %d) = %#v, want %#v", tc.tag, tc.start, tc.end, parts, want)
 		}
 	}
 }
@@ -684,6 +689,19 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			locale:  "ne",
 			options: Options{Style: UnitStyle, Unit: "mile", UnitDisplay: LongUnitDisplay},
 			start:   pubdecimal.Int(1), end: pubdecimal.Int(1), want: "~माइल",
+		},
+		{
+			name:    "shared unit prefix uses the range plural",
+			locale:  "sw",
+			options: Options{Style: UnitStyle, Unit: "year", UnitDisplay: LongUnitDisplay},
+			start:   pubdecimal.Int(2), end: pubdecimal.Int(1), want: "mwaka 2–1",
+			parts: []RangePart{
+				{Type: PartUnit, Value: "mwaka", Source: intl.Shared},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.EndRange},
+			},
 		},
 		{
 			name:   "unit suffix collapses",

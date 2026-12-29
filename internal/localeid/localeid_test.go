@@ -82,7 +82,7 @@ func TestUnicodeTypeSyntaxAndCanonicalization(t *testing.T) {
 		{key: "nu", in: "ARAB-LATN", wellFormed: true, wantCanonical: "arab-latn", canonicalOK: true},
 		{key: "ca", in: "islamicc", wellFormed: true, wantCanonical: "islamic-civil", canonicalOK: true},
 		{key: "ca", in: "islamic-civil", wellFormed: true, wantCanonical: "islamic-civil", canonicalOK: true},
-		{key: "co", in: "islamic-civil", wellFormed: true, wantCanonical: "islamic-civil", canonicalOK: true},
+		{key: "co", in: "islamicc", wellFormed: true, wantCanonical: "islamicc", canonicalOK: true},
 		{key: "ca", in: "gregorian", wellFormed: false, canonicalOK: false},
 		{in: "\u212Aarab", wellFormed: false, canonicalOK: false},
 		{in: "a", wellFormed: false, canonicalOK: false},

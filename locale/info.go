@@ -40,46 +40,87 @@ type TextInfo struct {
 	Direction TextDirection `json:"direction,omitempty"`
 }
 
+type weekInfoJSON struct {
+	FirstDay isoWeekday   `json:"firstDay"`
+	Weekend  []isoWeekday `json:"weekend"`
+}
+
+type isoWeekday int
+
 // MarshalJSON emits ECMA-402 weekday numbers, Monday=1 through Sunday=7.
 // It rejects Go weekdays outside [time.Sunday] through [time.Saturday].
 func (w WeekInfo) MarshalJSON() ([]byte, error) {
-	buf := make([]byte, 0, 36)
-	buf = append(buf, `{"firstDay":`...)
-	buf, err := appendWeekday(buf, "firstDay", w.FirstDay)
+	v, err := w.jsonWeekdays()
 	if err != nil {
 		return nil, err
 	}
-	buf = append(buf, `,"weekend":[`...)
-	for i, day := range w.Weekend {
-		if i > 0 {
-			buf = append(buf, ',')
-		}
-		buf, err = appendWeekday(buf, "weekend", day)
-		if err != nil {
-			return nil, err
-		}
-	}
-	buf = append(buf, "]}"...)
-	return buf, nil
+	return json.Marshal(v)
 }
 
-func appendWeekday(buf []byte, field string, day time.Weekday) ([]byte, error) {
+// MarshalJSONTo encodes the record with the caller's JSON options.
+func (w WeekInfo) MarshalJSONTo(enc *jsontext.Encoder) error {
+	v, err := w.jsonWeekdays()
+	if err != nil {
+		return err
+	}
+	return json.MarshalEncode(enc, v)
+}
+
+func (w WeekInfo) jsonWeekdays() (weekInfoJSON, error) {
+	first, err := weekdayNumber("firstDay", w.FirstDay)
+	if err != nil {
+		return weekInfoJSON{}, err
+	}
+	weekend := make([]isoWeekday, len(w.Weekend))
+	for i, day := range w.Weekend {
+		weekend[i], err = weekdayNumber("weekend", day)
+		if err != nil {
+			return weekInfoJSON{}, err
+		}
+	}
+	return weekInfoJSON{FirstDay: first, Weekend: weekend}, nil
+}
+
+func weekdayNumber(field string, day time.Weekday) (isoWeekday, error) {
 	if day < time.Sunday || day > time.Saturday {
-		return nil, intl.NewError(intl.InvalidValue, "locale", field, strconv.Itoa(int(day)), "", "a time.Weekday from 0 through 6", nil)
+		return 0, intl.NewError(intl.InvalidValue, "locale", field, strconv.Itoa(int(day)), "", "a time.Weekday from 0 through 6", nil)
 	}
 	if day == time.Sunday {
-		day = 7
+		return 7, nil
 	}
-	return strconv.AppendInt(buf, int64(day), 10), nil
+	return isoWeekday(day), nil
 }
 
-type weekInfoJSON WeekInfo
+// Validate each day while the decoder still points to its field or array index.
+func (d *isoWeekday) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	null := dec.PeekKind() == jsontext.KindNull
+	var day time.Weekday
+	if err := json.UnmarshalDecode(dec, &day); err != nil {
+		return err
+	}
+	if day < 1 || day > 7 || null {
+		field := "firstDay"
+		if kind, _ := dec.StackIndex(dec.StackDepth()); kind == jsontext.KindBeginArray {
+			field = "weekend"
+		}
+		value := strconv.Itoa(int(day))
+		if null {
+			value = "null"
+		}
+		return invalidLocaleValue(field, value, nil)
+	}
+	*d = isoWeekday(day)
+	return nil
+}
 
 // UnmarshalJSON restores Go weekdays from the Monday=1 through Sunday=7
 // numbers emitted by MarshalJSON. Invalid data leaves w unchanged.
 func (w *WeekInfo) UnmarshalJSON(data []byte) error {
 	var v weekInfoJSON
 	if err := json.Unmarshal(data, &v); err != nil {
+		if errors.Is(err, intl.ErrInvalidValue) {
+			return err
+		}
 		return invalidLocaleValue("weekInfo", "", err)
 	}
 	return w.setWeekdays(v)
@@ -89,8 +130,11 @@ func (w *WeekInfo) UnmarshalJSON(data []byte) error {
 func (w *WeekInfo) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	var v weekInfoJSON
 	if err := json.UnmarshalDecode(dec, &v); err != nil {
+		if errors.Is(err, intl.ErrInvalidValue) || errors.Is(err, json.ErrUnknownName) {
+			return err
+		}
 		// Keep the decoder's full field path and the existing Intl error kind.
-		if e, ok := errors.AsType[*json.SemanticError](err); ok && !errors.Is(err, json.ErrUnknownName) {
+		if e, ok := errors.AsType[*json.SemanticError](err); ok {
 			detail := *e
 			detail.Err = invalidLocaleValue("weekInfo", "", e.Err)
 			return &detail
@@ -101,19 +145,17 @@ func (w *WeekInfo) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 func (w *WeekInfo) setWeekdays(v weekInfoJSON) error {
-	if v.FirstDay < 1 || v.FirstDay > 7 {
-		return invalidLocaleValue("firstDay", strconv.Itoa(int(v.FirstDay)), nil)
+	if v.FirstDay == 0 {
+		return invalidLocaleValue("firstDay", "", nil)
 	}
 	if v.Weekend == nil {
 		return invalidLocaleValue("weekend", "", nil)
 	}
+	weekend := make([]time.Weekday, len(v.Weekend))
 	for i, day := range v.Weekend {
-		if day < 1 || day > 7 {
-			return invalidLocaleValue("weekend", strconv.Itoa(int(day)), nil)
-		}
-		v.Weekend[i] = day % 7
+		weekend[i] = time.Weekday(day % 7)
 	}
-	*w = WeekInfo{FirstDay: v.FirstDay % 7, Weekend: v.Weekend}
+	*w = WeekInfo{FirstDay: time.Weekday(v.FirstDay % 7), Weekend: weekend}
 	return nil
 }
 
@@ -124,7 +166,7 @@ var supportedCalendars = [...]string{"gregory", "iso8601"}
 // regional preferences, falling back to "gregory".
 func (l Locale) Calendars() []string {
 	if value, present := l.ext.keyword("ca"); present {
-		return []string{value}
+		return []string{l.compactValue(value)}
 	}
 	preference := l.regionPreference()
 	region, _ := preference.lookupRegion(cldrlocale.HasCalendarPreference)
@@ -143,14 +185,14 @@ func (l Locale) Calendars() []string {
 
 func (l Locale) Collations() []string {
 	if value, present := l.ext.keyword("co"); present {
-		return []string{value}
+		return []string{l.compactValue(value)}
 	}
 	return []string{"emoji", "eor"}
 }
 
 func (l Locale) HourCycles() []string {
 	if value, present := l.ext.keyword("hc"); present {
-		return []string{value}
+		return []string{l.compactValue(value)}
 	}
 	preference := l.regionPreference()
 	return cldrlocale.HourCyclePreference(l.Language(), preference.regionOverride, preference.region)
@@ -167,7 +209,7 @@ var numberingSystemMatcher = sync.OnceValue(func() *localematcher.Matcher {
 // default as a single entry. Missing default data falls back to "latn".
 func (l Locale) NumberingSystems() []string {
 	if value, present := l.ext.keyword("nu"); present {
-		return []string{value}
+		return []string{l.compactValue(value)}
 	}
 	match := numberingSystemMatcher().Match([]string{l.tag.String()}, "", localematcher.AlgorithmLookup)
 	if resolved, ok := cldrlocale.ResolveLocale(match.DataLocale); ok {

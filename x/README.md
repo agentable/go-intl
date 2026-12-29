@@ -50,10 +50,19 @@ tag from `Locale.String()`. For example, `iw` and `he` share the key `he`.
 The [catalog example](localematcher/example_test.go) keeps the first entry
 for each key.
 
+Build separate matchers for production and test catalogs. Best fit can select a
+pseudolocale for an ordinary request. With `en-psaccent` and `en-US` in that
+order, a request for `en` selects `en-psaccent` because the two resources tie.
+
 `Options{}` selects best fit. With `fr-CH` and `es` available, a `de-CH`
-request can select `fr-CH` because the script and region match. Best fit
-scores at most 21 distinct preferences. To require prefix matches across
-the whole list, import the root `intl` package and pass
+request can select `fr-CH` because the script and region match. Best fit can
+also cross scripts. The rule from Uyghur (`ug`) to Chinese (`zh`) works in
+one direction. With only `zh` available, `fr, de, es, ug` selects `zh`.
+In `fr, de, es, en, ug`, the extra preference pushes the score past the
+threshold and `Match` returns `ok=false`.
+
+Best fit scores at most 21 distinct preferences. To require prefix matches
+across the whole list, import the root `intl` package and pass
 `localematcher.Options{Algorithm: intl.Lookup}`.
 
 Best fit matches `und` and `und-x-*` only to the same identifier. For

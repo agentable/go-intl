@@ -135,15 +135,18 @@ func TestDublinTimeZoneNames(t *testing.T) {
 func TestTimeZoneLocationFallback(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		tag, zone      string
-		form           TimeZoneName
-		winter, summer string
+		tag, zone     string
+		form          TimeZoneName
+		january, july string
 	}{
 		{"zh", "America/Indiana/Vincennes", ShortGenericTimeZoneName, "印第安纳州温森斯时间", "印第安纳州温森斯时间"},
 		{"zh", "America/Indiana/Vincennes", ShortTimeZoneName, "GMT-5", "GMT-4"},
 		{"en-US", "America/Indiana/Vincennes", ShortGenericTimeZoneName, "ET", "ET"},
 		{"en-US", "America/Argentina/Rio_Gallegos", ShortGenericTimeZoneName, "Río Gallegos Time", "Río Gallegos Time"},
 		{"zh", "America/Argentina/Rio_Gallegos", ShortGenericTimeZoneName, "里奥加耶戈斯时间", "里奥加耶戈斯时间"},
+		{"en-US", "America/Argentina/Buenos_Aires", ShortGenericTimeZoneName, "GMT-3", "GMT-3"},
+		{"en-US", "America/Buenos_Aires", ShortGenericTimeZoneName, "GMT-3", "GMT-3"},
+		{"en-US", "Australia/Sydney", ShortGenericTimeZoneName, "GMT+11", "GMT+10"},
 		{"en-US", "Europe/London", LongGenericTimeZoneName, "United Kingdom Time", "United Kingdom Time"},
 		{"zh", "Europe/London", LongGenericTimeZoneName, "英国时间", "英国时间"},
 		{"en-US", "Asia/Tokyo", ShortGenericTimeZoneName, "Japan Time", "Japan Time"},
@@ -155,8 +158,8 @@ func TestTimeZoneLocationFallback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertZoneNameMethods(t, f, time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC), tc.winter)
-			assertZoneNameMethods(t, f, time.Date(2025, time.July, 15, 12, 0, 0, 0, time.UTC), tc.summer)
+			assertZoneNameMethods(t, f, time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC), tc.january)
+			assertZoneNameMethods(t, f, time.Date(2025, time.July, 15, 12, 0, 0, 0, time.UTC), tc.july)
 		})
 	}
 }

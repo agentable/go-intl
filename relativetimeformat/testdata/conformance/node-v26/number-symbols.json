@@ -1,0 +1,20 @@
+[
+  {
+    "id": "relativetimeformat-node-v26-15-0-sv-arab-group",
+    "source": "node:v26.15.0:relativetimeformat:number-symbols",
+    "locale": "sv",
+    "options": {"numberingSystem": "arab"},
+    "input": {"value": 1234.5, "unit": "days"},
+    "expected": "om ١\u00a0٢٣٤٫٥ dagar",
+    "expectedParts": [
+      {"type": "literal", "value": "om "},
+      {"type": "integer", "value": "١", "unit": "day"},
+      {"type": "group", "value": "\u00a0", "unit": "day"},
+      {"type": "integer", "value": "٢٣٤", "unit": "day"},
+      {"type": "decimal", "value": "٫", "unit": "day"},
+      {"type": "fraction", "value": "٥", "unit": "day"},
+      {"type": "literal", "value": " dagar"}
+    ],
+    "expectedResolvedOptions": {"locale": "sv", "style": "long", "numeric": "always", "numberingSystem": "arab"}
+  }
+]

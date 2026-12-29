@@ -17,7 +17,10 @@ Maximize and minimize the language, script and region through the generated like
 Canonicalize each result, preserving unrelated variants, extensions and private use. Inferring Chinese activates the `zh-guoyu` alias, so `und-CN-guoyu` maximizes to `zh-Hans-CN` and minimizes to `zh`. Both results retain their identity through text and JSON round trips.
 
 When sharing locale keys across runtimes, generate all keys from the original
-tags with the same canonicalizer.
+tags with the same canonicalizer. Go keeps the first value of a repeated
+transformed key. Sorting `en-t-m0-ungegn-m0-alaloc` before parsing can
+change that value. Rewriting `en-US-posix` as `en-US-u-va-posix` also
+moves the variant into an extension that survives a `Variants` override.
 The bundled CLDR aliases map `sgn-NO` to `nsi` and `en-u-tz-cst6cdt` to
 `en-u-tz-uschi`. See the [Node observations](../locale/testdata/divergences.md)
 for differences in these aliases and in maximization.

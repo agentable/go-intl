@@ -135,6 +135,25 @@ func TestInstantBoundaryUnixSeconds(t *testing.T) {
 	}
 }
 
+func TestParisMetazoneStart(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		form              TimeZoneName
+		historical, epoch string
+	}{
+		{LongTimeZoneName, "Central European Standard Time", "Central European Standard Time"},
+		{LongOffsetTimeZoneName, "GMT+00:09:21", "GMT+01:00"},
+	} {
+		f, err := New("en-US", Options{TimeZone: "Europe/Paris", Hour: NumericFieldStyle, TimeZoneName: tc.form})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertZoneNameMethods(t, f, time.Date(1900, time.January, 15, 12, 0, 0, 0, time.UTC), tc.historical)
+		assertZoneNameMethods(t, f, time.UnixMilli(-1), tc.epoch)
+		assertZoneNameMethods(t, f, time.UnixMilli(0), tc.epoch)
+	}
+}
+
 func TestLisbonMetazoneBoundaries(t *testing.T) {
 	t.Parallel()
 	f, err := New("en-US", Options{TimeZone: "Europe/Lisbon", TimeZoneName: LongTimeZoneName})

@@ -618,6 +618,35 @@ removal_path: replay
 	check(nil)
 }
 
+func TestDisplayNamesDivergenceRequiresNameAndPresence(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "displaynames")
+	writeDivergenceFile(t, root, `id: original
+source: node:v26.15.0:displaynames
+owner: displaynames
+status: accepted
+reason: empty name
+adopted_fixture: adopted
+review_after: 2999-01-01
+removal_path: replay
+`)
+	const lookup = `"locale":"en","feature":"of","options":{"type":"language","fallback":"none"},"input":"zz"`
+	writeCoverageFixtureFile(t, root, "node/name.json", `[{"id":"original","source":"node:v26.15.0:displaynames",`+lookup+`,"expected":"","expectedOk":false}]`)
+	const prefix = `[{"id":"adopted","source":"manual",` + lookup
+	for _, result := range []string{`"expected":"name"`, `"expectedOk":true`, `"expected":"","expectedOk":false`} {
+		writeCoverageFixtureFile(t, root, "manual/name.json", prefix+","+result+"}]")
+		if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) {
+			t.Errorf("incomplete or identical result %s = %v", result, err)
+		}
+	}
+	// A present empty name differs from an absent name.
+	writeCoverageFixtureFile(t, root, "manual/name.json", prefix+`,"expected":"","expectedOk":true}]`)
+	if err := ValidateDivergences(root); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTextDivergenceRequiresIndependentResult(t *testing.T) {
 	t.Parallel()
 	for _, owner := range []string{"locale", "pluralrules", "displaynames"} {

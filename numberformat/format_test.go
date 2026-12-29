@@ -58,6 +58,7 @@ func TestNumberFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 		{name: "decimal", locale: "en", opts: Options{}, value: 1234.5},
 		{name: "german grouping", locale: "de-DE", opts: Options{}, value: 1234.5},
 		{name: "non latin digits", locale: "en", opts: Options{NumberingSystem: "arab"}, value: 1234.5},
+		{name: "localized carry", locale: "en", opts: Options{NumberingSystem: "hanidec", SignDisplay: AlwaysSignDisplay}, value: 999.9999},
 		{name: "percent", locale: "en", opts: Options{Style: PercentStyle}, value: 0.5},
 		{name: "currency", locale: "en", opts: Options{Style: CurrencyStyle, Currency: "USD"}, value: 1234.5},
 		{name: "currency accounting", locale: "en-US", opts: Options{Style: CurrencyStyle, Currency: "USD", CurrencySign: AccountingCurrencySign}, value: -12},
@@ -65,6 +66,7 @@ func TestNumberFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 		{name: "currency name accounting", locale: "en-US", opts: Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName, CurrencySign: AccountingCurrencySign}, value: -12},
 		{name: "unit", locale: "en", opts: Options{Style: UnitStyle, Unit: "meter"}, value: 2},
 		{name: "scientific", locale: "en", opts: Options{Notation: ScientificNotation, MaximumFractionDigits: new(2)}, value: 0.0123},
+		{name: "localized negative exponent", locale: "en", opts: Options{Notation: ScientificNotation, NumberingSystem: "mathbold"}, value: 0.0123},
 		{name: "engineering", locale: "en", opts: Options{Notation: EngineeringNotation, MaximumFractionDigits: new(2)}, value: 12345},
 		{name: "compact", locale: "en", opts: Options{Notation: CompactNotation, MaximumFractionDigits: new(1)}, value: 1500},
 		{name: "compact long", locale: "en", opts: Options{Notation: CompactNotation, CompactDisplay: LongCompactDisplay, MaximumFractionDigits: new(1)}, value: 1500},
@@ -89,8 +91,14 @@ func TestNumberFormatFormatEqualsFormatToPartsJoin(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New(%s) error = %v", tc.name, err)
 			}
-			if got, want := format.Format(pubdecimal.Float(tc.value)), joinNumberParts(format.FormatToParts(pubdecimal.Float(tc.value))); got != want {
+			value := pubdecimal.Float(tc.value)
+			want := joinNumberParts(format.FormatToParts(value))
+			if got := format.Format(value); got != want {
 				t.Fatalf("Format(%v) = %q, want joined FormatToParts %q", tc.value, got, want)
+			}
+			dst := append(make([]byte, 0, 128), "n="...)
+			if got := string(format.AppendFormat(dst, value)); got != "n="+want {
+				t.Fatalf("AppendFormat(%v) = %q, want %q", tc.value, got, "n="+want)
 			}
 		})
 	}
@@ -352,6 +360,39 @@ func TestNumberFormatToPartsLocalizesDigitsWithoutMutatingSource(t *testing.T) {
 	next := format.FormatToParts(pubdecimal.Int(1234))
 	if next[0].Value != "١" {
 		t.Fatalf("FormatToParts reused mutable backing data, got %#v", next)
+	}
+}
+
+func TestNumberFormatLocalizedGroups(t *testing.T) {
+	t.Parallel()
+
+	// Exercise every digit across group boundaries and a final fraction.
+	const repeats = 5
+	value, err := pubdecimal.Parse(strings.Repeat("102345678912", repeats) + ".34")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, system := range SupportedNumberingSystems() {
+		f, err := New("en", Options{NumberingSystem: system})
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups := [...]string{f.FormatInt(102), f.FormatInt(345), f.FormatInt(678), f.FormatInt(912)}
+		count := repeats * len(groups)
+		parts := f.FormatToParts(value)
+		if len(parts) != 2*count+1 || parts[2*count].Value != f.FormatInt(34) {
+			t.Fatalf("%s: expected %d groups and a fraction, got %v", system, count, parts)
+		}
+		for i := range count {
+			if got, want := parts[2*i].Value, groups[i%len(groups)]; got != want {
+				t.Fatalf("%s group %d = %q, want %q", system, i, got, want)
+			}
+		}
+		want := "n=" + joinNumberParts(parts)
+		dst := append(make([]byte, 0, len(want)), "n="...)
+		if got := string(f.AppendFormat(dst, value)); got != want {
+			t.Fatalf("%s AppendFormat = %q, want %q", system, got, want)
+		}
 	}
 }
 

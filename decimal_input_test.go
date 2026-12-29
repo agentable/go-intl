@@ -148,6 +148,30 @@ func decimalRoundTrips(t *testing.T, v decimal.Value) []decimal.Value {
 	return []decimal.Value{v, restored, decoded}
 }
 
+func TestDecimalJSONPreservesOptionalAmounts(t *testing.T) {
+	t.Parallel()
+
+	type row struct {
+		Total   *decimal.Value   `json:"total,omitzero"`
+		Amounts []*decimal.Value `json:"amounts"`
+	}
+	for _, zero := range []decimal.Value{decimal.Int(0), decimal.Uint(0)} {
+		input := row{&zero, []*decimal.Value{nil, &zero, new(decimal.Float(math.Copysign(0, -1)))}}
+		data, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded row
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		const want = `{"total":"0","amounts":[null,"0","-0"]}`
+		if got, err := json.Marshal(decoded); err != nil || string(data) != want || string(got) != want {
+			t.Errorf("optional amounts round trip = %s -> %s, %v", data, got, err)
+		}
+	}
+}
+
 func TestDecimalParseScientificRoundTrip(t *testing.T) {
 	t.Parallel()
 	nf, err := numberformat.New("en", numberformat.Options{

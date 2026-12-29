@@ -22,8 +22,9 @@ rejected value and leaves the locale empty.
 
 Roll smaller fractional units into the selected larger unit in exact
 decimal arithmetic. Decide whether to display seconds before truncating
-to the selected final precision. Keep zero minutes between displayed hours
-and seconds even when `MinutesDisplay` is `auto`. The first displayed
+to the selected final precision. Choose the [plural form](40-pluralrules.md)
+of the unit from the truncated decimal. Keep zero minutes between displayed
+hours and seconds even when `MinutesDisplay` is `auto`. The first displayed
 component owns the sign, including when leading zero components are present.
 When a unit word expresses the count without digits, keep the minus sign
 before the word. Its sign and direction marks carry the same unit. For
@@ -37,7 +38,7 @@ give `3 min, 4` with `Seconds: NumericUnitStyle` and `3:04` with
 `Minutes: NumericUnitStyle`. All fields use the resolved numbering system.
 In `ar-EG`, a digital clock displays `١:٠٢:٠٣` by default and `1:02:03` with
 `NumberingSystem: "latn"`. The [Node observations](../durationformat/testdata/divergences.md)
-record differences in signs, digits and clock separators.
+record differences in signs, digits, clock separators, precision and unit forms.
 
 Share the pure decimal formatting kernel (`internal/ecma402/numberformat`) and unit/list data without pulling in currency data. A service locale requires unit, number, list and plural data.
 

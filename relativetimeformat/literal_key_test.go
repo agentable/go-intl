@@ -3,6 +3,8 @@ package relativetimeformat
 import (
 	"math"
 	"testing"
+
+	cldrrelative "github.com/agentable/go-intl/internal/cldr/relativetime"
 )
 
 func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
@@ -39,6 +41,33 @@ func TestNumericAutoLiteralKeyCanonicalization(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNumericAutoFractionalLiteral(t *testing.T) {
+	t.Parallel()
+
+	f, err := New("en", Options{Numeric: NumericAuto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	field, err := compileField(cldrrelative.RelativeTimeField{
+		Future:   map[string]string{"other": "in {0} days"},
+		Past:     map[string]string{"other": "{0} days ago"},
+		Relative: map[string]string{"1.25": "tomorrow {morning}"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, day, _ := singularUnit(Day)
+	fields := *f.fields
+	fields[day] = field
+	f.fields = &fields
+
+	assertDayParts(t, f, 1.25, []Part{{PartLiteral, "tomorrow {morning}", ""}})
+	assertDayParts(t, f, math.Nextafter(1.25, 2), []Part{
+		{PartLiteral, "in ", ""}, {PartInteger, "1", Day}, {PartDecimal, ".", Day},
+		{PartFraction, "25", Day}, {PartLiteral, " days", ""},
+	})
 }
 
 func TestNumericAutoTwoDayLiterals(t *testing.T) {

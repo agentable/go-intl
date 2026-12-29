@@ -52,5 +52,32 @@
     "options": {},
     "input": "und-CN-guoyu-t-iw-u-kn-x-keep",
     "expected": "zh-Hans-CN-t-he-u-kn-x-keep"
+  },
+  {
+    "id": "locale-manual-transformed-key",
+    "source": "manual",
+    "locale": "en-t-m0-ungegn-m0-alaloc",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "en-t-m0-ungegn-m0-alaloc",
+    "expected": "en-t-m0-ungegn"
+  },
+  {
+    "id": "locale-manual-posix-variant",
+    "source": "manual",
+    "locale": "en-US-posix",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "en-US-posix",
+    "expected": "en-US-posix"
+  },
+  {
+    "id": "locale-manual-keyed-yes",
+    "source": "manual",
+    "locale": "en-u-ca-islamicc-co-yes-kn-yes-nu-yes",
+    "feature": "canonicalize",
+    "options": {},
+    "input": "en-u-ca-islamicc-co-yes-kn-yes-nu-yes",
+    "expected": "en-u-ca-islamic-civil-co-yes-kn-nu-yes"
   }
 ]

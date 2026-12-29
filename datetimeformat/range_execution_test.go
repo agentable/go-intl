@@ -42,6 +42,44 @@ func TestDateTimeRangeClockLiterals(t *testing.T) {
 	}
 }
 
+func TestDateTimeRangeHourSuffix(t *testing.T) {
+	t.Parallel()
+
+	a := time.Date(2024, time.January, 15, 10, 15, 0, 0, time.UTC)
+	b := a.Add(90 * time.Minute)
+	for _, tc := range []struct {
+		tag                       string
+		cycle                     HourCycle
+		period                    FieldStyle
+		prefix, separator, suffix string
+		source                    intl.RangeSource
+	}{
+		{"ko", H23HourCycle, "", "", " ~ ", "시", intl.Shared},
+		{"zh-Hant-HK", H12HourCycle, LongFieldStyle, "上午", "–", "時", intl.Shared},
+		{"ja", H23HourCycle, "", "", "時～", "時", intl.EndRange},
+		{"hy", H12HourCycle, LongFieldStyle, "առավոտյան ", "–ից ", "-ը", intl.EndRange},
+	} {
+		f, err := New(tc.tag, Options{
+			TimeZone: "UTC", Hour: NumericFieldStyle, HourCycle: tc.cycle, DayPeriod: tc.period,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pair := range [][2]time.Time{{a, b}, {b, a}} {
+			start, end := pair[0], pair[1]
+			want := tc.prefix + start.Format("15") + tc.separator + end.Format("15") + tc.suffix
+			parts := f.FormatRangeToParts(start, end)
+			if got := f.FormatRange(start, end); got != want || joinRangePartValues(parts) != want {
+				t.Errorf("%s: range = %q, parts %v, want %q", tc.tag, got, parts, want)
+			}
+			suffix := RangePart{Type: PartLiteral, Value: tc.suffix, Source: tc.source}
+			if len(parts) == 0 || parts[len(parts)-1] != suffix {
+				t.Errorf("%s: parts = %v, want suffix %v", tc.tag, parts, suffix)
+			}
+		}
+	}
+}
+
 func TestDateTimeRangeTextAndPartsShareExecutionDecisions(t *testing.T) {
 	t.Parallel()
 

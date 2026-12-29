@@ -77,6 +77,10 @@ each original endpoint and share only the range separator. In Nepali
 with long mile units, 2 to 1 displays as `२ माइल–माइल`. The final word
 represents one mile and belongs to `endRange`.
 
+Use the range plural form only for a shared unit. Repeated units keep
+each endpoint's original form and position. In Swahili, long years
+display as `mwaka 2–1` for 2 to 1 and `miaka -2–mwaka 1` for −2 to 1.
+
 When only one endpoint needs a space next to its currency code, repeat
 the complete currency affixes, including any accounting parentheses.
 If the separator would touch an identical minus sign, surround the

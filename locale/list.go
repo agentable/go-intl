@@ -1,5 +1,7 @@
 package locale
 
+import "github.com/agentable/go-intl/internal/localematcher"
+
 // List is an ordered Intl locale request list.
 //
 // A nil or empty List represents omitted locales at constructor boundaries.
@@ -49,7 +51,7 @@ func Canonicalize(locales List) List {
 		seen[tag] = struct{}{}
 		out = append(out, loc)
 	}
-	return out
+	return localematcher.TrimExcessCapacity(out)
 }
 
 // Strings returns the canonical locale identifiers in list order.

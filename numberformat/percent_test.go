@@ -42,6 +42,44 @@ func TestPercentPatterns(t *testing.T) {
 	}
 }
 
+func TestPercentUnitAndStyle(t *testing.T) {
+	t.Parallel()
+
+	percent := Options{Style: PercentStyle}
+	unit := Options{Style: UnitStyle, Unit: "percent"}
+	for _, tc := range []struct {
+		locale string
+		opts   Options
+		value  int64
+		parts  []Part
+	}{
+		{"tr", percent, -1, []Part{{PartMinusSign, "-"}, {PartPercentSign, "%"}, {PartInteger, "100"}}},
+		{"tr", unit, -1, []Part{{PartUnit, "%"}, {PartMinusSign, "-"}, {PartInteger, "1"}}},
+		{"ar-EG", percent, 1, []Part{{PartInteger, "١٠٠"}, {PartPercentSign, "٪"}, {PartLiteral, "\u061c"}}},
+		{"ar-EG", unit, 1, []Part{{PartInteger, "١"}, {PartUnit, "٪"}}},
+		{"sw", unit, 1, []Part{{PartUnit, "asilimia"}, {PartLiteral, " "}, {PartInteger, "1"}}},
+	} {
+		t.Run(tc.locale+"/"+string(tc.opts.Style), func(t *testing.T) {
+			t.Parallel()
+			f, err := New(tc.locale, tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := pubdecimal.Int(tc.value)
+			if got := f.FormatToParts(v); !reflect.DeepEqual(got, tc.parts) {
+				t.Errorf("FormatToParts() = %#v, want %#v", got, tc.parts)
+			}
+			want := joinNumberParts(tc.parts)
+			if got := f.FormatInt(tc.value); got != want {
+				t.Errorf("FormatInt() = %q, want %q", got, want)
+			}
+			if got := string(f.AppendFormat([]byte("p="), v)); got != "p="+want {
+				t.Errorf("AppendFormat() = %q, want %q", got, "p="+want)
+			}
+		})
+	}
+}
+
 func TestPercentPatternNotationAndSpecials(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

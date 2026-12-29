@@ -5,7 +5,29 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	ecma402nf "github.com/agentable/go-intl/internal/ecma402/numberformat"
 )
+
+func TestEmbeddedNumberLiteralCarriesUnit(t *testing.T) {
+	t.Parallel()
+
+	pat, err := compilePattern("in {0} days")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := patternParts(pat, Day, []ecma402nf.Part{
+		{Type: "literal", Value: "\u200e"},
+		{Type: "integer", Value: "1"},
+	})
+	want := []Part{
+		{PartLiteral, "in ", ""}, {PartLiteral, "\u200e", Day},
+		{PartInteger, "1", Day}, {PartLiteral, " days", ""},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("patternParts = %#v, want %#v", got, want)
+	}
+}
 
 func TestFormatAmountPlaceholders(t *testing.T) {
 	t.Parallel()

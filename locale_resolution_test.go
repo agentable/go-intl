@@ -2,19 +2,61 @@ package intl_test
 
 import (
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/datetimeformat"
+	"github.com/agentable/go-intl/locale"
 	"github.com/agentable/go-intl/numberformat"
 )
+
+func TestLocaleValuesReleaseLongTags(t *testing.T) {
+	t.Parallel()
+
+	tail := strings.Repeat("-abcdefgh", 1024)
+	for _, prefix := range []string{"en-Latn-US-x", "en-Latn-US-u-zz"} {
+		tag := prefix + tail
+		loc := locale.MustParse(tag)
+		assertDetachedValues(t, tag, []string{loc.BaseName(), loc.Language(), loc.Script(), loc.Region()},
+			"en-Latn-US", "en", "Latn", "US")
+	}
+
+	tag := "en-u-ca-gregory-co-phonebk-fw-mon-hc-h23-kf-upper-nu-arab-x" + tail
+	loc := locale.MustParse(tag)
+	assertDetachedValues(t, tag, []string{
+		loc.Calendar(), loc.Collation(), loc.FirstDayOfWeek(), loc.HourCycle(), loc.CaseFirst(), loc.NumberingSystem(),
+	}, "gregory", "phonebk", "mon", "h23", "upper", "arab")
+	assertDetachedValues(t, tag, loc.Calendars(), "gregory")
+	assertDetachedValues(t, tag, loc.Collations(), "phonebk")
+	assertDetachedValues(t, tag, loc.HourCycles(), "h23")
+	assertDetachedValues(t, tag, loc.NumberingSystems(), "arab")
+}
+
+func assertDetachedValues(t *testing.T, tag string, values []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(values, want) {
+		t.Fatalf("values = %q, want %q", values, want)
+	}
+	// Each value occurs once. A substring would keep the discarded suffix alive.
+	for _, value := range values {
+		i := strings.Index(tag, value)
+		if i < 0 {
+			t.Fatalf("tag missing %q", value)
+		}
+		if reflect.ValueOf(value).Pointer() == reflect.ValueOf(tag[i:]).Pointer() {
+			t.Errorf("%q retains the original request", value)
+		}
+	}
+}
 
 func TestResolvedExtensionsReleasePrivateUse(t *testing.T) {
 	t.Parallel()
 
-	const locale = "en-u-ca-gregory-hc-h23-nu-arab"
-	tag := locale + "-x" + strings.Repeat("-abcdefgh", 1024)
+	const resolved = "en-u-ca-gregory-hc-h23-nu-arab"
+	tag := resolved + "-x" + strings.Repeat("-abcdefgh", 1024)
 	for _, matcher := range []intl.LocaleMatcher{intl.BestFit, intl.Lookup} {
 		f, err := datetimeformat.New(tag, datetimeformat.Options{
 			LocaleMatcher: matcher, TimeZone: "UTC", Hour: datetimeformat.NumericFieldStyle,
@@ -23,20 +65,39 @@ func TestResolvedExtensionsReleasePrivateUse(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := f.ResolvedOptions()
-		if got.Locale.String() != locale || got.Calendar != "gregory" || got.HourCycle != "h23" || got.NumberingSystem != "arab" {
+		if got.Locale.String() != resolved {
 			t.Fatalf("%s: resolved options = %+v", matcher, got)
 		}
-		// Each value occurs once. A substring would keep the discarded suffix alive.
-		for _, value := range []string{got.Calendar, string(got.HourCycle), got.NumberingSystem} {
-			i := strings.Index(tag, value)
-			if i < 0 {
-				t.Fatalf("tag missing %q", value)
-			}
-			input := tag[i:]
-			if reflect.ValueOf(value).Pointer() == reflect.ValueOf(input).Pointer() {
-				t.Errorf("%s: %q retains the original request", matcher, value)
-			}
+		assertDetachedValues(t, tag, []string{got.Calendar, string(got.HourCycle), got.NumberingSystem}, "gregory", "h23", "arab")
+	}
+}
+
+func TestSparseLocaleLists(t *testing.T) {
+	t.Parallel()
+
+	want := locale.MustParseList("fr-u-ca-gregory", "en-u-nu-arab")
+	duplicates := slices.Repeat(want, 128)
+	requested := make(locale.List, len(duplicates))
+	copy(requested, want)
+	for i := len(want); i < len(requested); i++ {
+		requested[i] = locale.MustParse("qaa-x-" + strconv.Itoa(i))
+	}
+	matched, err := numberformat.SupportedLocalesOf(requested, intl.Lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []locale.List{locale.Canonicalize(duplicates), matched} {
+		if !slices.Equal(got.Strings(), want.Strings()) || cap(got) > len(requested)/2 {
+			t.Errorf("sparse result = %v, capacity %d", got, cap(got))
 		}
+		clear(got)
+	}
+	if !duplicates[0].Equal(want[0]) || !requested[0].Equal(want[0]) {
+		t.Fatal("clearing a result changed its input")
+	}
+	empty, err := numberformat.SupportedLocalesOf(requested[len(want):], intl.Lookup)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("unsupported locales = %v, %v", empty, err)
 	}
 }
 

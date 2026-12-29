@@ -82,6 +82,10 @@ func TestCompareGeneratedDataAcceptsIdenticalOwnedPathsAndIgnoresHandwrittenFile
 	}
 	writeGeneratedTestFile(t, committed, "cldr/number/decode.go", "package number\n")
 	writeGeneratedTestFile(t, generated, "cldr/number/decode.go", "package number\n// fresh handwritten difference\n")
+	for _, path := range []string{"cldr/number/sample.bin", "cldr/testdata/data.bin", "cldr/codec/testdata/data.bin", "other/number/data.bin"} {
+		writeGeneratedTestFile(t, committed, path, "GICL sample")
+	}
+	writeGeneratedTestFile(t, committed, "cldr/other/data.bin", "handwritten")
 
 	if err := compareGeneratedData(committed, generated); err != nil {
 		t.Fatalf("compareGeneratedData() error = %v, want nil", err)

@@ -57,7 +57,15 @@ in `en-US`, March 8 to May 11 at 3 AM reads `M 8, 3 AM – M 11, 3 AM`.
 
 Mark a clock unit that applies to both times as `shared`. In the German
 interval `03:05–03:06 Uhr`, each colon belongs to its own endpoint and
-the final ` Uhr` applies to both.
+the final ` Uhr` applies to both. The same rule covers `시` in Korean
+`10 ~ 11시` and `時` in `上午10–11時` for `zh-Hant-HK`. Mark the final
+suffix as `endRange` if it repeats the first unit or expresses an
+inflection specific to the second time.
+
+When the fallback pattern inserts two complete endpoints, each keeps
+its own punctuation. In Persian long times such as `۱۰:۱۵:۰۰ (UTC)`,
+the closing parenthesis belongs to the endpoint. Node v26.15.0 marks
+it as `shared`.
 
 Share a date field only when its local calendar value matches at both
 endpoints. If the interval pattern would share different values, use the

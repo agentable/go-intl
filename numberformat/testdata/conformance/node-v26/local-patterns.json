@@ -1,0 +1,31 @@
+[
+  {
+    "id": "numberformat-node-v26-tr-percent-unit",
+    "source": "node:v26.15.0:numberformat:edge",
+    "locale": "tr",
+    "options": {"style": "unit", "unit": "percent"},
+    "input": -1,
+    "expected": "-%1",
+    "expectedParts": [
+      {"type": "minusSign", "value": "-"},
+      {"type": "unit", "value": "%"},
+      {"type": "integer", "value": "1"}
+    ]
+  },
+  {
+    "id": "numberformat-node-v26-tr-lira-name",
+    "source": "node:v26.15.0:numberformat:edge",
+    "locale": "tr",
+    "options": {"style": "currency", "currency": "TRY", "currencyDisplay": "name"},
+    "input": 1,
+    "expected": "₺1,00 Türk lirası",
+    "expectedParts": [
+      {"type": "currency", "value": "₺"},
+      {"type": "integer", "value": "1"},
+      {"type": "decimal", "value": ","},
+      {"type": "fraction", "value": "00"},
+      {"type": "literal", "value": " "},
+      {"type": "currency", "value": "Türk lirası"}
+    ]
+  }
+]

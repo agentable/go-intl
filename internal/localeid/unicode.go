@@ -297,16 +297,7 @@ func CanonicalUnicodeType(key, value string) (string, bool) {
 	if !IsUnicodeType(value) {
 		return "", false
 	}
-	value = canonicalUnicodeTypeAlias(key, value)
-	if key == "rg" || key == "sd" {
-		if replacement, ok := lookupAliasPair(subdivisionAlias[:], value); ok {
-			value, _, _ = strings.Cut(strings.ToLower(replacement), " ")
-			if len(value) == 2 {
-				value += "zzzz"
-			}
-		}
-	}
-	return value, true
+	return canonicalUnicodeTypeValue(key, value), true
 }
 
 // CalendarDisplayNameKey maps ECMA-402 calendar identifiers (Unicode BCP 47 `u-ca`

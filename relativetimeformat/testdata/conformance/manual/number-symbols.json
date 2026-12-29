@@ -53,5 +53,23 @@
       "numeric": "always",
       "numberingSystem": "arab"
     }
+  },
+  {
+    "id": "relativetimeformat-manual-sv-arab-group",
+    "source": "manual:cldr-48.1.0:number-symbols",
+    "locale": "sv",
+    "options": {"numberingSystem": "arab"},
+    "input": {"value": 1234.5, "unit": "days"},
+    "expected": "om ١\u066c٢٣٤٫٥ dagar",
+    "expectedParts": [
+      {"type": "literal", "value": "om "},
+      {"type": "integer", "value": "١", "unit": "day"},
+      {"type": "group", "value": "\u066c", "unit": "day"},
+      {"type": "integer", "value": "٢٣٤", "unit": "day"},
+      {"type": "decimal", "value": "٫", "unit": "day"},
+      {"type": "fraction", "value": "٥", "unit": "day"},
+      {"type": "literal", "value": " dagar"}
+    ],
+    "expectedResolvedOptions": {"locale": "sv", "style": "long", "numeric": "always", "numberingSystem": "arab"}
   }
 ]

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "durationformat-node-v26-15-0-milliseconds-and-nanosecond",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "en",
+    "options": {"style": "digital"},
+    "input": {"milliseconds": 9007199254, "nanoseconds": 1},
+    "expected": "0:00:9007199.254000001"
+  },
+  {
+    "id": "durationformat-node-v26-15-0-lost-nanosecond",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "en",
+    "options": {"style": "digital"},
+    "input": {"milliseconds": -10000000000, "nanoseconds": -1},
+    "expected": "-0:00:10000000"
+  },
+  {
+    "id": "durationformat-node-v26-15-0-be-fractional-seconds",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "be",
+    "options": {"style": "long", "milliseconds": "numeric"},
+    "input": {"seconds": 9007199254740991, "nanoseconds": 999},
+    "expected": "9\u00a0007\u00a0199\u00a0254\u00a0740\u00a0991,000000999 секунда"
+  },
+  {
+    "id": "durationformat-node-v26-15-0-be-truncated-seconds",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "be",
+    "options": {"style": "long", "milliseconds": "numeric", "fractionalDigits": 0},
+    "input": {"seconds": 9007199254740991, "nanoseconds": 999},
+    "expected": "9\u00a0007\u00a0199\u00a0254\u00a0740\u00a0991 секунда"
+  }
+]

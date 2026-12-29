@@ -84,3 +84,21 @@ adopted_fixture: numberformat-manual-adopted-half-degree
 reason: Hebrew long degrees select the one category for 0.5. Node renders the phrase for exactly one degree, making 0.5 and 1 indistinguishable. Use the numeric other pattern for the fraction so both endpoints remain visible in a range.
 review_after: 2027-06-30
 removal_path: Replay the half-degree fixture after a Node or CLDR upgrade and resolve when both the number and the unit agree.
+
+id: numberformat-node-v26-tr-percent-unit
+source: node:v26.15.0:numberformat:edge
+owner: numberformat
+status: accepted
+adopted_fixture: numberformat-manual-adopted-tr-percent-unit
+reason: ICU 78.3 places the minus before the percent sign in -%1. The Turkish short unit pattern %{0} in CLDR 48.1.0 places the signed quantity after the unit, giving %-1.
+review_after: 2027-06-30
+removal_path: Replay after a Node or CLDR upgrade and resolve when the unit and minus sign appear in the same order.
+
+id: numberformat-node-v26-tr-lira-name
+source: node:v26.15.0:numberformat:edge
+owner: numberformat
+status: accepted
+adopted_fixture: numberformat-manual-adopted-tr-lira-name
+reason: ICU 78.3 applies the TRY symbol pattern before adding the currency name. The Turkish currency name pattern {0} {1} in CLDR 48.1.0 gives 1,00 Türk lirası with one currency part.
+review_after: 2027-06-30
+removal_path: Replay after a Node or CLDR upgrade and resolve when both the text and currency parts agree.

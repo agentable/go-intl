@@ -259,6 +259,8 @@ func TestPluralRulesNotationAffectsOperands(t *testing.T) {
 			{"visible zeros", "en", "1", 1, 2, 3, Other},
 			{"source rounding", "ru", "1001", 1001, 0, 0, One},
 			{"negative exponent", "en", "0.001", 0.001, 2, 3, Other},
+			{"rounded exponent zero", "ca", "0.00049", 0.00049, 3, 3, Other},
+			{"rounded negative exponent", "ca", "0.00050", 0.00050, 3, 3, Many},
 			{"source rounded zero", "ar", "0.001", 0.001, 0, 0, Zero},
 		} {
 			t.Run(string(notation)+"/"+tc.name, func(t *testing.T) {

@@ -20,6 +20,12 @@ represents `und`. With English and French data, `und, fr` selects French and
 `SupportedLocalesOf` returns only `fr`. An explicit script or region, as in
 `und-Arab`, still participates in maximization.
 
+Service constructors match pseudolocales such as `en-XA` and `en-psaccent`
+using the ordinary locale rules. For `en-XA, fr`, DateTimeFormat lists both
+requests as supported. With the bundled data and UTC, best fit selects
+`en-GB` and formats May 8, 2026 as `08/05/2026` by default. Lookup selects
+`en` and formats the same date as `5/8/2026`.
+
 Deduplicate canonical tags before removing Unicode extensions. Two tags
 that differ only in their `u` extensions still count as distinct preferences.
 Each preceding distinct preference adds 40 to the score. A score must be

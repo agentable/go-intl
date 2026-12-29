@@ -283,7 +283,7 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 	switch entry.Owner {
 	case "datetimeformat":
 		field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
-	case "numberformat", "relativetimeformat", "durationformat", "listformat", "locale":
+	case "numberformat", "relativetimeformat", "durationformat", "listformat", "locale", "displaynames":
 		// These packages record the adopted behavior in independent manual fixtures.
 	default:
 		return fmt.Errorf("no witness rule for %s: %w", entry.Owner, errInvalidDivergenceWitness)
@@ -320,6 +320,7 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 // A witness may include more observations than the original reference.
 func matchesOriginalExpectations(original, witness Fixture) bool {
 	return (original.Expected == nil || witness.Expected != nil && *original.Expected == *witness.Expected) &&
+		(original.ExpectedOK == nil || witness.ExpectedOK != nil && *original.ExpectedOK == *witness.ExpectedOK) &&
 		(original.ExpectedParts == nil || slices.Equal(original.ExpectedParts, witness.ExpectedParts)) &&
 		(original.ExpectedRange == nil || witness.ExpectedRange != nil && *original.ExpectedRange == *witness.ExpectedRange) &&
 		(original.ExpectedRangeParts == nil || slices.Equal(original.ExpectedRangeParts, witness.ExpectedRangeParts)) &&
@@ -327,6 +328,9 @@ func matchesOriginalExpectations(original, witness Fixture) bool {
 }
 
 func coversOperation(owner string, original, witness Fixture) bool {
+	if owner == "displaynames" {
+		return original.hasDisplayNameLookup() && witness.hasDisplayNameLookup()
+	}
 	if owner == "locale" {
 		return original.Expected != nil && witness.Expected != nil &&
 			slices.Contains([]string{"canonicalize", "maximize", "minimize"}, original.Feature)

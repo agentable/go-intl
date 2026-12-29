@@ -52,4 +52,6 @@ from `ca-generic.json` in the same pinned date package. Check that the
 two calendars share names before storing one copy. Deduplicate identical
 ISO patterns while preserving locale-specific interval formats.
 
-Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Identify owned generated paths from their provenance. Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. An I/O failure during installation can leave a partially written set. Surface the path and retain the candidate for recovery.
+Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Both comparison and installation skip `testdata` directories. Identify generated Go files by their generator headers and binary payloads by both the `internal/cldr/<domain>/data.bin` path and the `GICL` prefix.
+
+Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. An I/O failure during installation can leave a partially written set. Surface the path and retain the candidate for recovery.

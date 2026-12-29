@@ -2,6 +2,7 @@ package datetimeformat
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,6 +20,9 @@ func TestDateTimeFormatLocalizedFieldWidths(t *testing.T) {
 		date    time.Time
 		want    string
 	}{
+		{"standalone Roman month", "mn", Options{Month: TwoDigitMonthStyle, TimeZone: "UTC"}, friday, "V"},
+		{"Roman month with day", "mn", Options{Month: TwoDigitMonthStyle, Day: NumericFieldStyle, TimeZone: "UTC"}, friday, "V/08"},
+		{"numeric date", "mn", Options{Year: NumericFieldStyle, Month: TwoDigitMonthStyle, Day: NumericFieldStyle, TimeZone: "UTC"}, friday, "2026.05.08"},
 		{"standalone weekday", "fi", Options{Weekday: LongFieldStyle, TimeZone: "UTC"}, friday, "perjantai"},
 		{"full date", "fi", Options{DateStyle: FullStyle, TimeZone: "UTC"}, friday, "perjantai 8. toukokuuta 2026"},
 		{"weekday with hour", "fi", Options{Weekday: LongFieldStyle, Hour: NumericFieldStyle, TimeZone: "UTC"}, friday, "perjantai klo 9"},
@@ -131,6 +135,40 @@ func TestDateWithZonePreservesPrecision(t *testing.T) {
 				}
 				assertRangePartsShared(t, f.FormatRangeToParts(start, end))
 			})
+		}
+	}
+}
+
+func TestClockWithZonePreservesSeconds(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 8, 1, 3, 4, 0, time.UTC)
+	end := start.Add(time.Second)
+	for _, matcher := range []FormatMatcher{BestFitFormatMatcher, BasicFormatMatcher} {
+		for _, zone := range []TimeZoneName{
+			ShortTimeZoneName, LongTimeZoneName, ShortOffsetTimeZoneName,
+			LongOffsetTimeZoneName, ShortGenericTimeZoneName, LongGenericTimeZoneName,
+		} {
+			for _, hour := range []NumericStyle{NumericFieldStyle, TwoDigitFieldStyle} {
+				opts := Options{
+					FormatMatcher: matcher, TimeZone: "UTC", NumberingSystem: "latn",
+					Hour: hour, Minute: TwoDigitFieldStyle, Second: TwoDigitFieldStyle, TimeZoneName: zone,
+				}
+				f, err := New("fa", opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := f.ResolvedOptions()
+				if r.Second != TwoDigitFieldStyle || r.TimeZoneName == "" ||
+					!slices.Contains(f.FormatToParts(start), Part{Type: PartSecond, Value: "04"}) {
+					t.Errorf("%s %s %s resolved to %+v, formatted %q", matcher, zone, hour, r, f.Format(start))
+				}
+				parts := f.FormatRangeToParts(start, end)
+				if !slices.Contains(parts, RangePart{Type: PartSecond, Value: "04", Source: intl.StartRange}) ||
+					!slices.Contains(parts, RangePart{Type: PartSecond, Value: "05", Source: intl.EndRange}) ||
+					f.FormatRange(start, end) != joinRangePartValues(parts) {
+					t.Errorf("%s %s %s range lost seconds: %v", matcher, zone, hour, parts)
+				}
+			}
 		}
 	}
 }

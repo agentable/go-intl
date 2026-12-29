@@ -7,7 +7,7 @@ import (
 	pubdecimal "github.com/agentable/go-intl/decimal"
 )
 
-func TestCurrencyNamePatternMatchesNative(t *testing.T) {
+func TestCurrencyNamePatterns(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -19,6 +19,16 @@ func TestCurrencyNamePatternMatchesNative(t *testing.T) {
 		want     string
 		parts    []Part
 	}{
+		{
+			name: "tr signed lira name", locale: "tr", currency: "TRY", value: pubdecimal.Int(-1),
+			want:  "-1,00 Türk lirası",
+			parts: []Part{{PartMinusSign, "-"}, {PartInteger, "1"}, {PartDecimal, ","}, {PartFraction, "00"}, {PartLiteral, " "}, {PartCurrency, "Türk lirası"}},
+		},
+		{
+			name: "my name before Myanmar digits", locale: "my", value: pubdecimal.Int(1),
+			want:  "အမေရိကန် ဒေါ်လာ ၁.၀၀",
+			parts: []Part{{PartCurrency, "အမေရိကန် ဒေါ်လာ"}, {PartLiteral, " "}, {PartInteger, "၁"}, {PartDecimal, "."}, {PartFraction, "၀၀"}},
+		},
 		{
 			name: "sw positive name before number", locale: "sw", value: pubdecimal.Int(123),
 			want:  "dola za Marekani 123.00",

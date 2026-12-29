@@ -63,6 +63,32 @@ func BenchmarkNumberFormat_AppendFormat_Cached(b *testing.B) {
 	}
 }
 
+func BenchmarkNumberFormat_LocalizedDigits(b *testing.B) {
+	f, err := New("en", Options{NumberingSystem: "mathbold"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, digits := range []int{7, 4096} {
+		var v pubdecimal.Value
+		if err := v.UnmarshalText([]byte(strings.Repeat("1", digits))); err != nil {
+			b.Fatal(err)
+		}
+		b.Run("append/"+strconv.Itoa(digits), func(b *testing.B) {
+			dst := make([]byte, 0, len(f.Format(v)))
+			b.ReportAllocs()
+			for b.Loop() {
+				dst = f.AppendFormat(dst[:0], v)
+			}
+		})
+		b.Run("parts/"+strconv.Itoa(digits), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = f.FormatToParts(v)
+			}
+		})
+	}
+}
+
 func BenchmarkNumberFormat_AppendFormat_Currency(b *testing.B) {
 	for _, display := range []CurrencyDisplay{CurrencyDisplayCode, CurrencyDisplaySymbol} {
 		f, err := New("en-US", Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: display})

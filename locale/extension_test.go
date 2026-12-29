@@ -69,6 +69,12 @@ func TestParseAllowsDuplicateTransformedKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := loc.String(); got != "en-t-m0-ungegn" {
+		t.Errorf("first transformed value = %q", got)
+	}
+	if _, err := Parse("en-t-m0-ungegn-m0"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Errorf("missing repeated value error = %v", err)
+	}
 	again, err := Parse(loc.String())
 	if err != nil || !again.Equal(loc) {
 		t.Fatalf("round trip = %v, %v", again, err)

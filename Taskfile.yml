@@ -187,7 +187,7 @@ tasks:
         -timezone-out ../.tmp/generated/internal/tz/registry/registry_data.go
         -plural-out ../.tmp/generated/internal/cldr/plural
       - go run ./tools/check-generated-data -committed internal -generated .tmp/generated/internal
-      - GO_INTL_REQUIRE_CLDR_SOURCE=1 go -C tools test -count=1 ./gen-cldr/...
+      - GO_INTL_REQUIRE_CLDR_SOURCE=1 go -C tools test -count=1 ./gen-cldr/... ./generate-data
       - task: data:contract
 
   data:verify:

@@ -1,6 +1,7 @@
 package cldr
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 func TestDisplayNamesPatternValidation(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"localePattern", "localeSeparator"} {
-		for _, value := range []string{"{0}", "{1}", "{0}/{2}", "{0}/{1", "{0}/{{1}", "{0} ({literal}{1})", "}{0} {1}", "{0}} {1}", "{0} ({1})}"} {
+		for _, value := range []string{"", "{0}", "{1}", "{0}/{2}", "{0}/{1", "{0}/{{1}", "{0} ({literal}{1})", "}{0} {1}", "{0}} {1}", "{0} ({1})}"} {
 			t.Run(field+"/"+value, func(t *testing.T) {
 				t.Parallel()
 				root := t.TempDir()
@@ -44,14 +45,16 @@ func TestDisplayNamesPatternDefaultsAndRepeatedArguments(t *testing.T) {
 	if data["en-US"].LocalePattern != "{0}（{1}、{1}）" || data["en-US"].LocaleSeparator != "{1}／{0}／{1}" {
 		t.Errorf("inherited patterns = %#v", data["en-US"])
 	}
-	changeDisplayPattern(t, root, "localeSeparator", "")
-	data, err = loadDisplayNames(root, []string{"en"}, testCalendarKeys, nil)
-	if err != nil || data["en"].LocaleSeparator != "" {
-		t.Errorf("missing separator default = %#v, %v", data, err)
+	for _, value := range []any{nil, jsontext.Value("null")} {
+		changeDisplayPattern(t, root, "localeSeparator", value)
+		data, err = loadDisplayNames(root, []string{"en"}, testCalendarKeys, nil)
+		if err != nil || data["en"].LocaleSeparator != "" {
+			t.Errorf("separator %v default = %#v, %v", value, data, err)
+		}
 	}
 }
 
-func changeDisplayPattern(t *testing.T, root, field, value string) string {
+func changeDisplayPattern(t *testing.T, root, field string, value any) string {
 	t.Helper()
 	path := filepath.Join(root, "cldr-localenames-full", "main", "en", "localeDisplayNames.json")
 	raw, err := os.ReadFile(path)
@@ -63,7 +66,7 @@ func changeDisplayPattern(t *testing.T, root, field, value string) string {
 		t.Fatal(err)
 	}
 	patterns := doc["main"].(map[string]any)["en"].(map[string]any)["localeDisplayNames"].(map[string]any)["localeDisplayPattern"].(map[string]any)
-	if value == "" {
+	if value == nil {
 		delete(patterns, field)
 	} else {
 		patterns[field] = value

@@ -1,5 +1,7 @@
 package localematcher
 
+import "slices"
+
 type localeIdentifier interface {
 	String() string
 }
@@ -15,5 +17,14 @@ func FilterLocales[T localeIdentifier](compiled *Matcher, requested []T, matcher
 			out = append(out, loc)
 		}
 	}
-	return out
+	return TrimExcessCapacity(out)
+}
+
+// TrimExcessCapacity releases large, mostly empty arrays after deduplication
+// or filtering. Short and dense lists keep their original allocation.
+func TrimExcessCapacity[T localeIdentifier](locales []T) []T {
+	if cap(locales) > 64 && len(locales) < cap(locales)/4 {
+		return slices.Clone(locales)
+	}
+	return locales
 }

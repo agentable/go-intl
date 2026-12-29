@@ -19,7 +19,7 @@ func TestFractionalCandidatesOnDemand(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
-			selected := matchBestFit(skeletonOptions{FractionalSecondDigits: 2}, data.timePatternCandidates(2))
+			selected, _ := matchComponentPattern(BestFitFormatMatcher, skeletonOptions{FractionalSecondDigits: 2}, data.timePatternCandidates(2), nil)
 			if selected.Pattern != "SS" {
 				t.Errorf("two-digit pattern = %q, want SS", selected.Pattern)
 			}
@@ -37,14 +37,14 @@ func TestAvailableFormatCandidatesPreserveLocalizedTies(t *testing.T) {
 	t.Parallel()
 	g := &cldrdate.Patterns{AvailableFormats: map[string]string{"y": "y 'localized'", "Hms": "HH:mm:ss"}}
 	candidates := availableFormatCandidates(g)
-	selected := matchBestFit(skeletonOptions{Year: NumericFieldStyle}, candidates)
+	selected, _ := matchComponentPattern(BestFitFormatMatcher, skeletonOptions{Year: NumericFieldStyle}, candidates, nil)
 	if selected.Pattern != "y 'localized'" {
 		t.Fatalf("selected pattern = %q", selected.Pattern)
 	}
 	for _, opts := range []skeletonOptions{
 		{Minute: NumericFieldStyle}, {Second: NumericFieldStyle}, {DayPeriod: LongFieldStyle},
 	} {
-		format := matchBestFit(opts, candidates)
+		format, _ := matchComponentPattern(BestFitFormatMatcher, opts, candidates, nil)
 		if format.Hour != "" || format.Year != "" {
 			t.Errorf("sparse request added fields: %#v", format)
 		}

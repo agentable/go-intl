@@ -71,6 +71,9 @@ func newRangePatternRecord(selected selectedPattern, patterns *patternData, form
 		record.dateEnd = dateRangeDay
 	}
 	record.addTimePatterns(selected.timeFormat, formats.IntervalFormats)
+	for _, program := range record.timeFields {
+		program.shareClockUnit(selected.timeProgram)
+	}
 	record.addDateFallbackPatterns(selected, patterns, formatMatcher)
 	return record
 }
@@ -83,7 +86,7 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 			Month: NumericMonthStyle,
 			Day:   NumericFieldStyle,
 		}
-		dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, formats.AppendItems)
+		dateFormat, ok := patterns.matchDate(formatMatcher, dateOptions)
 		if !ok {
 			return
 		}
@@ -93,7 +96,7 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 			r.dateFallbacks[field] = fallback
 		}
 		dateOptions.Era = ShortFieldStyle
-		if eraFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, formats.AppendItems); ok {
+		if eraFormat, ok := patterns.matchDate(formatMatcher, dateOptions); ok {
 			r.dateFallbacks[dateRangeEra] = compilePatternProgram(combineRangeEndpointPattern(dateTimePattern, eraFormat.Pattern, selected.time))
 		}
 		return
@@ -123,7 +126,7 @@ func (r *rangePatternRecord) addDateFallbackPatterns(selected selectedPattern, p
 		dateOptions.Month == NarrowMonthStyle && selected.fields&(localFieldClock|localFieldNano) != 0
 	for field := startField; ; field-- {
 		if addMissingDateRangeField(&dateOptions, field) {
-			if dateFormat, ok := matchComponentPattern(formatMatcher, dateOptions, patterns.dateCandidates, formats.AppendItems); ok {
+			if dateFormat, ok := patterns.matchDate(formatMatcher, dateOptions); ok {
 				endpoint := dateFormat.Pattern
 				if selected.kind == patternDateTime {
 					endpoint = combineRangeEndpointPattern(selected.dateTime, endpoint, selected.time)

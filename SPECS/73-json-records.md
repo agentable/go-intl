@@ -16,6 +16,12 @@ spelling, including `-0`, `NaN`, `Infinity` and `-Infinity`.
 `UnmarshalText` restores the value. It discards input scale and the
 `Int` or `Uint` constructor identity.
 
+Use `*decimal.Value` for optional amounts with `omitzero`. An integer zero
+stored by value can appear as `"0"` on the first write and disappear after
+decoding. Use `[]*decimal.Value` to preserve `null` entries. Decoding into
+`[]decimal.Value` turns `null` into zero. If a blank string is invalid for
+your application, check the original text before parsing it as a number.
+
 ### Large integer compatibility
 
 For 10⁴⁰⁰, `decimal.BigInt` produces a string of 401 digits. The
@@ -174,8 +180,11 @@ requires `firstDay` and a `weekend` array, maps every 7 to `time.Sunday`
 and leaves the receiver unchanged if any day is invalid. When encoding,
 supply Go weekdays from `time.Sunday` (0) through `time.Saturday` (6).
 A Go value of 7 is invalid, even though Sunday is 7 on the wire.
-Decoding honors the caller's JSON options, including rejection of unknown
-members.
+With `json.StringifyNumbers(true)`, both encoding and decoding use quoted
+weekday numbers, including `"7"` for Sunday. Use `json.RejectUnknownMembers(true)`
+to reject extra fields. Invalid weekdays report the JSON path, including
+the array index for a weekend day. For `null` and integers that fit in
+`time.Weekday` but fall outside 1–7, the error also identifies the value.
 
 Each `pluralCategories` entry must name a [category](40-pluralrules.md).
 JSON `null` is invalid even though `"zero"` is a valid category.

@@ -149,7 +149,7 @@ func conformanceNumberOptions(t testing.TB, fixture conformance.Fixture) Options
 
 	fixture.CheckDigitOptions(t)
 	var options struct {
-		Style                    Style               `json:"style"`
+		Style                    jsontext.Value      `json:"style"`
 		Currency                 string              `json:"currency"`
 		CurrencyDisplay          CurrencyDisplay     `json:"currencyDisplay"`
 		CurrencySign             CurrencySign        `json:"currencySign"`
@@ -174,8 +174,12 @@ func conformanceNumberOptions(t testing.TB, fixture conformance.Fixture) Options
 	if err := json.Unmarshal(fixture.Options, &options); err != nil {
 		t.Fatal(err)
 	}
+	var style Style
+	if options.Style != nil {
+		style = Style(testcontract.StringOption(t, fixture.ID, "style", options.Style))
+	}
 	return Options{
-		Style:                    options.Style,
+		Style:                    style,
 		Currency:                 options.Currency,
 		CurrencyDisplay:          options.CurrencyDisplay,
 		CurrencySign:             options.CurrencySign,

@@ -33,16 +33,33 @@ func TestValidateNodeWitnessCoverageRequiresMatrixTopics(t *testing.T) {
 		t.Fatalf("ValidateNodeWitnessCoverage() error = %v, want missing edge coverage", err)
 	}
 
-	writeCoverageFixtureFile(t, packageDir, "node-v26/edge.json", `[
+	const edges = `[
 		{"id":"numberformat-node-v26-negative-zero-sign","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"signDisplay":"auto"},"input":"-0","expected":"-0","expectedParts":[{"type":"minusSign","value":"-"},{"type":"integer","value":"0"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-rounding-increment","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"minimumFractionDigits":2,"maximumFractionDigits":2,"roundingIncrement":5},"input":1.234,"expected":"1.25","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-rounding-priority-more-precision","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"minimumSignificantDigits":2,"maximumFractionDigits":0,"roundingPriority":"morePrecision"},"input":1.234,"expected":"1.2","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-compact-plural-few","source":"node:v26.0.0:numberformat:edge","locale":"ru","options":{"notation":"compact","compactDisplay":"long"},"input":2000,"expected":"2 тысячи","expectedParts":[{"type":"integer","value":"2"},{"type":"compact","value":"тысячи"}],"expectedResolvedOptions":{"locale":"ru"}},
-		{"id":"numberformat-node-v26-range-collapse","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"maximumFractionDigits":0},"input":{"start":1.2,"end":1.4},"expectedRange":"1","expectedRangeParts":[{"type":"integer","value":"1","source":"shared"}],"expectedResolvedOptions":{"locale":"en-US"}},
+		{"id":"numberformat-node-v26-range-collapse","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"maximumFractionDigits":0},"input":{"start":1.2,"end":1.4},"expectedRange":"~1","expectedRangeParts":[{"type":"approximatelySign","value":"~","source":"shared"},{"type":"integer","value":"1","source":"shared"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-czech-plural-range-unit","source":"node:v26.0.0:numberformat:edge","locale":"cs","options":{"style":"unit","unit":"meter","unitDisplay":"long"},"input":{"start":2,"end":1},"expectedRange":"2–1 metrů","expectedRangeParts":[{"type":"integer","value":"2","source":"startRange"},{"type":"literal","value":"–","source":"shared"},{"type":"integer","value":"1","source":"endRange"},{"type":"literal","value":" ","source":"shared"},{"type":"unit","value":"metrů","source":"shared"}],"expectedResolvedOptions":{"locale":"cs"}},
 		{"id":"numberformat-node-v26-czech-plural-range-currency-name","source":"node:v26.0.0:numberformat:edge","locale":"cs","options":{"style":"currency","currency":"USD","currencyDisplay":"name","maximumFractionDigits":0},"input":{"start":2,"end":1},"expectedRange":"2–1 amerických dolarů","expectedRangeParts":[{"type":"integer","value":"2","source":"startRange"},{"type":"literal","value":"–","source":"shared"},{"type":"integer","value":"1","source":"endRange"},{"type":"literal","value":" ","source":"shared"},{"type":"currency","value":"amerických dolarů","source":"shared"}],"expectedResolvedOptions":{"locale":"cs"}},
 		{"id":"numberformat-node-v26-negative-percent-range-affixes","source":"node:v26.0.0:numberformat:edge","locale":"en","options":{"style":"percent","maximumFractionDigits":0},"input":{"start":-0.01,"end":-0.02},"expectedRange":"-1–2%","expectedRangeParts":[{"type":"minusSign","value":"-","source":"shared"},{"type":"integer","value":"1","source":"startRange"},{"type":"literal","value":"–","source":"shared"},{"type":"integer","value":"2","source":"endRange"},{"type":"percentSign","value":"%","source":"shared"}],"expectedResolvedOptions":{"locale":"en"}}
-	]`)
+	]`
+	for _, tc := range []struct{ topic, before, after string }{
+		{"rounding increment edge", `"roundingIncrement":5`, `"roundingIncrement":1`},
+		{"rounding priority edge", `"morePrecision"`, `"auto"`},
+		{"compact plural edge", `"input":2000`, `"input":1`},
+		{"range collapse edge", `"end":1.4`, `"end":1.2`},
+		{"range collapse edge", `"approximatelySign"`, `"literal"`},
+		{"Czech plural-range unit", `"unitDisplay":"long"`, `"unitDisplay":"short"`},
+		{"Czech plural-range currency name", `"currencyDisplay":"name"`, `"currencyDisplay":"code"`},
+		{"negative percent range affixes", `"end":-0.02`, `"end":0.02`},
+	} {
+		writeCoverageFixtureFile(t, packageDir, "node-v26/edge.json", strings.Replace(edges, tc.before, tc.after, 1))
+		err := ValidateNodeWitnessCoverage([]string{packageDir})
+		if !errors.Is(err, errMissingNodeWitnessCoverage) || !strings.Contains(err.Error(), tc.topic) {
+			t.Errorf("replacing %s with %s: got %v, want missing %s", tc.before, tc.after, err, tc.topic)
+		}
+	}
+	writeCoverageFixtureFile(t, packageDir, "node-v26/edge.json", edges)
 	if err := ValidateNodeWitnessCoverage([]string{packageDir}); err != nil {
 		t.Fatalf("ValidateNodeWitnessCoverage() error = %v, want nil", err)
 	}
@@ -108,6 +125,8 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 	resolved := jsontext.Value(`{"locale":"en-US"}`)
 	parts := []Part{{Type: "integer", Value: "1"}}
 	rangeParts := []RangePart{{Type: "integer", Value: "1", Source: "shared"}}
+	collapsedInput := jsontext.Value(`{"start":1.2,"end":1.4}`)
+	collapsedParts := []RangePart{{Type: "approximatelySign", Value: "~", Source: "shared"}, rangeParts[0]}
 
 	tests := []struct {
 		name     string
@@ -187,11 +206,11 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		{
 			name:  "number range edge",
 			match: nodeWitnessTopicMatch(t, "numberformat", "range collapse edge"),
-			valid: Fixture{ID: "numberformat-node-v26-range-collapse", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), ExpectedRange: &expected, ExpectedRangeParts: rangeParts},
+			valid: Fixture{Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Input: collapsedInput, ExpectedRange: new("~1"), ExpectedRangeParts: collapsedParts},
 			invalids: []Fixture{
-				{ID: "numberformat-node-v26-range-collapse", Source: "manual", ExpectedRange: &expected, ExpectedRangeParts: rangeParts},
-				{ID: "numberformat-node-v26-range-collapse", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), ExpectedRangeParts: rangeParts},
-				{ID: "numberformat-node-v26-range-collapse", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), ExpectedRange: &expected},
+				{Source: "manual", Input: collapsedInput, ExpectedRange: new("~1"), ExpectedRangeParts: collapsedParts},
+				{Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Input: collapsedInput, ExpectedRangeParts: collapsedParts},
+				{Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Input: collapsedInput, ExpectedRange: new("~1")},
 			},
 		},
 		{

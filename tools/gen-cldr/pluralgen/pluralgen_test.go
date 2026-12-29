@@ -76,6 +76,21 @@ func TestParsePluralRulesRejectsMissingActiveOrdinalLocale(t *testing.T) {
 	}
 }
 
+func TestParsePluralRulesRejectsBlankLocale(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []pluralRuleKind{cardinalRuleKind, ordinalRuleKind} {
+		path := filepath.Join(t.TempDir(), string(kind)+".json")
+		writeTestFile(t, path, `{"supplemental":{"`+kind.cldrTypeKey()+`":{
+			"en":{"pluralRule-count-other":""},
+			"":{"pluralRule-count-one":"n = 1"}
+		}}}`)
+		if _, err := parsePluralRulesJSON(path, kind); err == nil || !containsAll(err.Error(), path, kind.cldrTypeKey(), "locale") {
+			t.Errorf("parsePluralRulesJSON(%s) error = %v, want blank locale with source context", kind, err)
+		}
+	}
+}
+
 func TestParsePluralRangesJSON(t *testing.T) {
 	t.Parallel()
 
@@ -226,6 +241,21 @@ func TestParsePluralRangesRejectsIncompleteKey(t *testing.T) {
 	_, err := parsePluralRanges(path, []string{"de"})
 	if err == nil || !containsAll(err.Error(), path, "pluralRanges de", "pluralRange-start-other-en-one") {
 		t.Fatalf("parsePluralRanges() error = %v, want path, locale and incomplete key", err)
+	}
+}
+
+func TestParsePluralRangesRejectsBlankLocale(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "pluralRanges.json")
+	for _, loc := range []string{"", "  "} {
+		writeTestFile(t, path, `{"supplemental":{"plurals":{
+			"fr":{"pluralRange-start-one-end-one":"one"},
+			"`+loc+`":{"pluralRange-start-one-end-other":"one"}
+		}}}`)
+		if _, err := parsePluralRanges(path, []string{"en"}); err == nil || !containsAll(err.Error(), path, "pluralRanges", "locale") {
+			t.Errorf("parsePluralRanges with locale %q error = %v, want blank locale with source context", loc, err)
+		}
 	}
 }
 
@@ -389,6 +419,7 @@ func TestCompileCondition(t *testing.T) {
 		want string
 	}{
 		{in: "i = 1 and v = 0", want: "o.I.Equal(1) && o.V == 0"},
+		{in: "i = 1  and  v = 0  or  n = 2", want: "(o.I.Equal(1) && o.V == 0) || (o.N.Equal(2))"},
 		{in: "v % 010 = 0 and n % 0010 = 1", want: "(o.V % 10) == 0 && o.N.Mod(10).Equal(1)"},
 		{in: "i = 010,012..019", want: "(o.I.Equal(10) || o.I.Between(12, 19))"},
 		{in: "v != 000..010", want: "(o.V < 0 || o.V > 10)"},
@@ -464,6 +495,7 @@ func TestRenderRuleFileRejectsInvalidComparison(t *testing.T) {
 	t.Parallel()
 
 	for _, expr := range []string{
+		"i = 1 and  and v = 0", "n = 1 or  or n = 2",
 		"i = 1,,2", "f = -1", "v = 1.5", "v = 2147483648", "n = 9223372036854775808",
 		"i = 3..1", "i != 1..", "w = ..2", "t = 1..2..3", "e = 0..2147483648",
 	} {

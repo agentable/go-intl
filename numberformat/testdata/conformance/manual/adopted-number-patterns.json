@@ -368,5 +368,49 @@
       "roundingPriority": "auto",
       "trailingZeroDisplay": "auto"
     }
+  },
+  {
+    "id": "numberformat-manual-adopted-tr-percent-unit",
+    "source": "manual:cldr:adopted-number-patterns",
+    "locale": "tr",
+    "options": {"style": "unit", "unit": "percent"},
+    "input": -1,
+    "expected": "%-1",
+    "expectedParts": [
+      {"type": "unit", "value": "%"},
+      {"type": "minusSign", "value": "-"},
+      {"type": "integer", "value": "1"}
+    ],
+    "expectedResolvedOptions": {
+      "locale": "tr", "numberingSystem": "latn", "style": "unit",
+      "unit": "percent", "unitDisplay": "short",
+      "minimumIntegerDigits": 1, "minimumFractionDigits": 0, "maximumFractionDigits": 3,
+      "useGrouping": "auto", "notation": "standard", "roundingIncrement": 1,
+      "signDisplay": "auto", "roundingMode": "halfExpand", "roundingPriority": "auto",
+      "trailingZeroDisplay": "auto"
+    }
+  },
+  {
+    "id": "numberformat-manual-adopted-tr-lira-name",
+    "source": "manual:cldr:adopted-number-patterns",
+    "locale": "tr",
+    "options": {"style": "currency", "currency": "TRY", "currencyDisplay": "name"},
+    "input": 1,
+    "expected": "1,00 Türk lirası",
+    "expectedParts": [
+      {"type": "integer", "value": "1"},
+      {"type": "decimal", "value": ","},
+      {"type": "fraction", "value": "00"},
+      {"type": "literal", "value": " "},
+      {"type": "currency", "value": "Türk lirası"}
+    ],
+    "expectedResolvedOptions": {
+      "locale": "tr", "numberingSystem": "latn", "style": "currency",
+      "currency": "TRY", "currencyDisplay": "name", "currencySign": "standard",
+      "minimumIntegerDigits": 1, "minimumFractionDigits": 2, "maximumFractionDigits": 2,
+      "useGrouping": "auto", "notation": "standard", "roundingIncrement": 1,
+      "signDisplay": "auto", "roundingMode": "halfExpand", "roundingPriority": "auto",
+      "trailingZeroDisplay": "auto"
+    }
   }
 ]

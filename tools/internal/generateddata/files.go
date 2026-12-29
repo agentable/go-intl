@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 )
 
 const (
@@ -26,13 +27,16 @@ func Read(root string) (map[string][]byte, error) {
 			return err
 		}
 		if entry.IsDir() {
+			if entry.Name() == "testdata" {
+				return fs.SkipDir
+			}
 			return nil
 		}
 		data, err := dir.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if !isGeneratedFile(data) {
+		if !isGeneratedFile(path, data) {
 			return nil
 		}
 		files[path] = data
@@ -48,8 +52,11 @@ func Read(root string) (map[string][]byte, error) {
 	return files, nil
 }
 
-func isGeneratedFile(data []byte) bool {
-	return bytes.HasPrefix(data, []byte(genCLDRHeaderPrefix)) ||
-		bytes.HasPrefix(data, []byte(genPluralHeaderPrefix)) ||
-		bytes.HasPrefix(data, []byte(genBinaryMagic))
+func isGeneratedFile(name string, data []byte) bool {
+	if path.Ext(name) == ".go" {
+		return bytes.HasPrefix(data, []byte(genCLDRHeaderPrefix)) ||
+			bytes.HasPrefix(data, []byte(genPluralHeaderPrefix))
+	}
+	payload, _ := path.Match("cldr/*/data.bin", name)
+	return payload && bytes.HasPrefix(data, []byte(genBinaryMagic))
 }

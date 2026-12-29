@@ -1,0 +1,45 @@
+[
+  {
+    "id": "durationformat-manual-retained-nanosecond",
+    "source": "manual:durationformat/precision",
+    "locale": "en",
+    "options": {"style": "digital"},
+    "input": {"milliseconds": -10000000000, "nanoseconds": -1},
+    "expected": "-0:00:10000000.000000001",
+    "expectedParts": [
+      {"type": "minusSign", "value": "-", "unit": "hour"},
+      {"type": "integer", "value": "0", "unit": "hour"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "00", "unit": "minute"},
+      {"type": "literal", "value": ":"},
+      {"type": "integer", "value": "10000000", "unit": "second"},
+      {"type": "decimal", "value": ".", "unit": "second"},
+      {"type": "fraction", "value": "000000001", "unit": "second"}
+    ]
+  },
+  {
+    "id": "durationformat-manual-be-fractional-seconds",
+    "source": "manual:durationformat/precision",
+    "locale": "be",
+    "options": {"style": "long", "milliseconds": "numeric"},
+    "input": {"seconds": 9007199254740991, "nanoseconds": 999},
+    "expected": "9\u00a0007\u00a0199\u00a0254\u00a0740\u00a0991,000000999 секунды",
+    "expectedParts": [
+      {"type": "integer", "value": "9", "unit": "second"},
+      {"type": "group", "value": "\u00a0", "unit": "second"},
+      {"type": "integer", "value": "007", "unit": "second"},
+      {"type": "group", "value": "\u00a0", "unit": "second"},
+      {"type": "integer", "value": "199", "unit": "second"},
+      {"type": "group", "value": "\u00a0", "unit": "second"},
+      {"type": "integer", "value": "254", "unit": "second"},
+      {"type": "group", "value": "\u00a0", "unit": "second"},
+      {"type": "integer", "value": "740", "unit": "second"},
+      {"type": "group", "value": "\u00a0", "unit": "second"},
+      {"type": "integer", "value": "991", "unit": "second"},
+      {"type": "decimal", "value": ",", "unit": "second"},
+      {"type": "fraction", "value": "000000999", "unit": "second"},
+      {"type": "literal", "value": " ", "unit": "second"},
+      {"type": "unit", "value": "секунды", "unit": "second"}
+    ]
+  }
+]

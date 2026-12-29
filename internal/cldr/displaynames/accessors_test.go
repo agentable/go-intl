@@ -103,6 +103,32 @@ func TestLanguageCompositionKeepsComponents(t *testing.T) {
 	}
 }
 
+func TestDialectWithoutBaseLanguage(t *testing.T) {
+	t.Parallel()
+	// Model the ksh dialect entry for nds-NL without a bare nds name.
+	rec := languageRecord{display: styledNames{long: map[string]string{
+		"nds-NL":  "Low Saxon",
+		"hi-Latn": "",
+	}}}
+	for _, tc := range []struct {
+		code              string
+		fallback, dialect bool
+		want              string
+		ok                bool
+	}{
+		{"nds-NL-1901", false, true, "Low Saxon (Traditional German orthography)", true},
+		{"nds-NL-1901", true, true, "Low Saxon (Traditional German orthography)", true},
+		{"nds-NL-abcde", false, true, "", false},
+		{"nds-NL-1901", false, false, "", false},
+		{"hi-Latn-US", false, true, " (United States)", true},
+	} {
+		got, ok := rec.composeLanguage("en", "long", tc.code, tc.fallback, tc.dialect)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s fallback=%t dialect=%t: got %q, %t, want %q, %t", tc.code, tc.fallback, tc.dialect, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
 // TestCurrencyKindDelegates confirms the currency kind still routes through the
 // shared currency name accessors rather than local name blobs or NumberFormat
 // symbols.

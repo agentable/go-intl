@@ -16,10 +16,6 @@ const (
 	offsetPenalty               = 1
 )
 
-func matchBestFit(opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
-	return adjustFieldTypes(selectFormat(BestFitFormatMatcher, opts, formats), opts)
-}
-
 func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
 	var best skeletonFormat
 	bestScore := math.MinInt
@@ -69,7 +65,7 @@ func matchesClock(opts skeletonOptions, format skeletonFormat) bool {
 //  4. Prefer exact era and dayPeriod width matches.
 func bestFitTieBreakRank(opts skeletonOptions, format skeletonFormat) int {
 	rank := 0
-	if opts.Month != "" && !isNumericMonthStyle(opts.Month) && format.Month != "" && canAdjustMonthStyle(format.Pattern, monthPatternFields, opts.Month) {
+	if opts.Month != "" && !isNumericMonthStyle(opts.Month) && format.Month != "" && canAdjustMonthStyle(format, opts.Month) {
 		rank |= 1 << 4
 	}
 	if opts.Weekday != "" && format.Weekday == opts.Weekday {
@@ -90,7 +86,7 @@ func bestFitTieBreakRank(opts skeletonOptions, format skeletonFormat) int {
 func adjustFieldTypes(format skeletonFormat, opts skeletonOptions) skeletonFormat {
 	adjustNumericField(&format, &format.Year, opts.Year, 'y')
 	if opts.Month != "" && format.Month != opts.Month {
-		if canAdjustMonthStyle(format.Pattern, monthPatternFields, opts.Month) {
+		if canAdjustMonthStyle(format, opts.Month) {
 			format.Pattern = adjustNameWidth(format.Pattern, monthPatternFields, opts.Month)
 			format.Month = opts.Month
 		}
@@ -203,13 +199,17 @@ func repeatedField(char byte, length int) string {
 	return strings.Repeat(string(char), length)
 }
 
-func canAdjustMonthStyle(pattern, chars string, requested MonthStyle) bool {
-	width, ok := firstPatternFieldWidth(pattern, chars)
+func canAdjustMonthStyle(format skeletonFormat, requested MonthStyle) bool {
+	width, ok := firstPatternFieldWidth(format.Pattern, monthPatternFields)
 	if !ok {
 		return true
 	}
-	have := monthWidthStyle(width)
-	return !isNumericMonthStyle(have) || isNumericMonthStyle(requested)
+	if isNumericMonthStyle(monthWidthStyle(width)) {
+		return isNumericMonthStyle(requested)
+	}
+	// A numeric skeleton can use a local month name, such as Roman
+	// numerals in Mongolian. Preserve it across numeric width changes.
+	return !isNumericMonthStyle(format.Month) || !isNumericMonthStyle(requested)
 }
 
 func firstPatternFieldWidth(pattern, chars string) (int, bool) {

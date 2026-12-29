@@ -3,6 +3,7 @@ package locale
 import (
 	"encoding/json/jsontext"
 	"errors"
+	"strings"
 
 	cldrlocale "github.com/agentable/go-intl/internal/cldr/locale"
 	"github.com/agentable/go-intl/internal/localeid"
@@ -51,10 +52,16 @@ func Parse(s string) (Locale, error) {
 	}, nil
 }
 
-// Duplicate keys and option overrides can leave short subtags pointing into
-// a much larger input. Reparse the compact text only after a substantial edit.
-func needsCompaction(input, canonical string) bool {
-	return len(input) > 64 && len(canonical) < len(input)/2
+// A short result can keep a much larger input alive after parsing or projection.
+func needsCompaction(input, result string) bool {
+	return len(input) > 64 && len(result) < len(input)/2
+}
+
+func (l Locale) compactValue(value string) string {
+	if needsCompaction(l.canonical, value) {
+		return strings.Clone(value)
+	}
+	return value
 }
 
 // MustParse parses a BCP 47 language tag and panics on invalid input.
@@ -110,23 +117,29 @@ func (l *Locale) freeze() {
 // BaseName returns the language identifier, including variants but excluding
 // extensions and private-use subtags.
 func (l Locale) BaseName() string {
-	return localeid.BaseName(l.tag)
+	base := localeid.BaseName(l.tag)
+	// BaseName already copies when it removes a suffix. A sole Unicode
+	// extension was stripped during parsing and can leave a borrowed prefix.
+	if len(base) == len(l.tag) {
+		return l.compactValue(base)
+	}
+	return base
 }
 
 func (l Locale) Calendar() string {
-	return l.ext.keywordValue("ca")
+	return l.compactValue(l.ext.keywordValue("ca"))
 }
 
 func (l Locale) Collation() string {
-	return l.ext.keywordValue("co")
+	return l.compactValue(l.ext.keywordValue("co"))
 }
 
 func (l Locale) HourCycle() string {
-	return l.ext.keywordValue("hc")
+	return l.compactValue(l.ext.keywordValue("hc"))
 }
 
 func (l Locale) CaseFirst() string {
-	return l.ext.keywordValue("kf")
+	return l.compactValue(l.ext.keywordValue("kf"))
 }
 
 // Numeric reports whether the Unicode kn keyword enables numeric collation.
@@ -137,26 +150,26 @@ func (l Locale) Numeric() bool {
 }
 
 func (l Locale) NumberingSystem() string {
-	return l.ext.keywordValue("nu")
+	return l.compactValue(l.ext.keywordValue("nu"))
 }
 
 func (l Locale) FirstDayOfWeek() string {
-	return l.ext.keywordValue("fw")
+	return l.compactValue(l.ext.keywordValue("fw"))
 }
 
 func (l Locale) Language() string {
 	lang, _, _ := localeid.Parts(l.tag)
-	return lang
+	return l.compactValue(lang)
 }
 
 func (l Locale) Script() string {
 	_, script, _ := localeid.Parts(l.tag)
-	return script
+	return l.compactValue(script)
 }
 
 func (l Locale) Region() string {
 	_, _, region := localeid.Parts(l.tag)
-	return region
+	return l.compactValue(region)
 }
 
 func (l Locale) Variants() []string {

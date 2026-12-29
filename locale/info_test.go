@@ -415,14 +415,33 @@ func TestWeekInfoJSONMarshalWeekdays(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		week WeekInfo
-		want string
+		week         WeekInfo
+		want, quoted string
 	}{
-		{WeekInfo{}, `{"firstDay":7,"weekend":[]}`},
-		{WeekInfo{FirstDay: time.Saturday, Weekend: []time.Weekday{time.Saturday, time.Sunday}}, `{"firstDay":6,"weekend":[6,7]}`},
+		{WeekInfo{}, `{"firstDay":7,"weekend":[]}`, `{"firstDay":"7","weekend":[]}`},
+		{
+			WeekInfo{FirstDay: time.Saturday, Weekend: []time.Weekday{time.Saturday, time.Sunday}},
+			`{"firstDay":6,"weekend":[6,7]}`, `{"firstDay":"6","weekend":["6","7"]}`,
+		},
 	} {
-		if got, err := json.Marshal(tc.week); err != nil || string(got) != tc.want {
-			t.Errorf("Marshal(%v) = %s, %v, want %s", tc.week, got, err, tc.want)
+		before := slices.Clone(tc.week.Weekend)
+		if got, err := tc.week.MarshalJSON(); err != nil || string(got) != tc.want {
+			t.Errorf("MarshalJSON(%v) = %s, %v, want %s", tc.week, got, err, tc.want)
+		}
+		for i, want := range []string{tc.want, tc.quoted} {
+			opt := json.StringifyNumbers(i == 1)
+			data, err := json.Marshal(tc.week, opt)
+			if err != nil || string(data) != want {
+				t.Errorf("Marshal(%v) = %s, %v, want %s", tc.week, data, err, want)
+			}
+			var got WeekInfo
+			err = json.Unmarshal(data, &got, opt)
+			if err != nil || got.FirstDay != tc.week.FirstDay || got.Weekend == nil || !slices.Equal(got.Weekend, before) {
+				t.Errorf("Unmarshal(%s) = %v, %v, want %v", data, got, err, tc.week)
+			}
+		}
+		if !slices.Equal(tc.week.Weekend, before) {
+			t.Errorf("Marshal changed weekend from %v to %v", before, tc.week.Weekend)
 		}
 	}
 
@@ -450,19 +469,34 @@ func TestWeekInfoJSONMarshalWeekdays(t *testing.T) {
 
 func TestWeekInfoJSONRejectsInvalidDay(t *testing.T) {
 	t.Parallel()
-	for _, data := range []string{
-		`{"firstDay":0,"weekend":[6,7]}`,
-		`{"firstDay":8,"weekend":[6,7]}`,
-		`{"firstDay":1,"weekend":[2,0]}`,
-		`{"firstDay":1,"weekend":[7,8]}`,
-		`{"firstDay":1,"weekend":null}`,
+	for _, tc := range []struct {
+		data, path, field, value string
+	}{
+		{`{"weekend":[]}`, "/week", "firstDay", ""},
+		{`{"firstDay":null,"weekend":[]}`, "/week/firstDay", "firstDay", "null"},
+		{`{"firstDay":0,"weekend":[6,7]}`, "/week/firstDay", "firstDay", "0"},
+		{`{"firstDay":8,"weekend":[6,7]}`, "/week/firstDay", "firstDay", "8"},
+		{`{"firstDay":1,"weekend":[6,null]}`, "/week/weekend/1", "weekend", "null"},
+		{`{"firstDay":1,"weekend":[2,0]}`, "/week/weekend/1", "weekend", "0"},
+		{`{"firstDay":1,"weekend":[7,8]}`, "/week/weekend/1", "weekend", "8"},
+		{`{"firstDay":1,"weekend":null}`, "/week", "weekend", ""},
 	} {
-		got := WeekInfo{FirstDay: time.Friday, Weekend: []time.Weekday{time.Saturday}}
-		if err := json.Unmarshal([]byte(data), &got); err == nil {
-			t.Errorf("accepted %s", data)
-		}
-		if got.FirstDay != time.Friday || !slices.Equal(got.Weekend, []time.Weekday{time.Saturday}) {
-			t.Errorf("%s changed receiver to %v", data, got)
-		}
+		t.Run(tc.data, func(t *testing.T) {
+			var row struct {
+				Week WeekInfo `json:"week"`
+			}
+			row.Week = WeekInfo{FirstDay: time.Friday, Weekend: []time.Weekday{time.Saturday}}
+			err := row.Week.UnmarshalJSON([]byte(tc.data))
+			testcontract.AssertIntlError(t, err, intl.InvalidValue, "locale", tc.field, tc.value, "")
+			err = json.Unmarshal([]byte(`{"week":`+tc.data+`}`), &row)
+			if e, ok := errors.AsType[*json.SemanticError](err); !ok || string(e.JSONPointer) != tc.path || !errors.Is(err, intl.ErrInvalidValue) {
+				t.Errorf("%s error = %v, want invalid value at %s", tc.data, err, tc.path)
+			}
+			testcontract.AssertIntlError(t, err, intl.InvalidValue, "locale", tc.field, tc.value, "")
+			got := row.Week
+			if got.FirstDay != time.Friday || !slices.Equal(got.Weekend, []time.Weekday{time.Saturday}) {
+				t.Errorf("%s changed receiver to %v", tc.data, got)
+			}
+		})
 	}
 }

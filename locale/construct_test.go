@@ -32,7 +32,7 @@ func TestUnicodeTypeAliasesAreCanonicalizedByKey(t *testing.T) {
 		{name: "deprecated calendar", in: "en-u-ca-islamicc", want: "en-u-ca-islamic-civil"},
 		{name: "canonical calendar", in: "en-u-ca-islamic-civil", want: "en-u-ca-islamic-civil"},
 		{name: "measurement system", in: "en-u-ms-imperial", want: "en-u-ms-uksystem"},
-		{name: "calendar value under collation key", in: "en-u-co-islamic-civil", want: "en-u-co-islamic-civil"},
+		{name: "calendar value under collation key", in: "en-u-co-islamicc", want: "en-u-co-islamicc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -45,6 +45,16 @@ func TestUnicodeTypeAliasesAreCanonicalizedByKey(t *testing.T) {
 				t.Fatalf("Parse(%q).String() = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+
+	loc, err := New("en-u-kn-yes", Options{Calendar: "ISLAMICC", Collation: "yes", NumberingSystem: "yes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc.String() != "en-u-ca-islamic-civil-co-yes-kn-nu-yes" || !loc.Numeric() ||
+		loc.Collation() != "yes" || loc.NumberingSystem() != "yes" {
+		t.Errorf("key-specific aliases = %s, numeric %t, collation %q, numbering system %q",
+			loc, loc.Numeric(), loc.Collation(), loc.NumberingSystem())
 	}
 }
 
@@ -486,6 +496,15 @@ func TestVariantsOption(t *testing.T) {
 				t.Fatalf("got %s, want %s", loc, want)
 			}
 		})
+	}
+	for _, tc := range []struct{ input, want string }{
+		{"en-US-posix", "en-US-fonipa"},
+		{"en-US-u-va-posix", "en-US-fonipa-u-va-posix"},
+	} {
+		loc, err := New(tc.input, Options{Variants: "fonipa"})
+		if err != nil || loc.String() != tc.want || loc.BaseName() != "en-US-fonipa" {
+			t.Errorf("override variants in %s = %s (base %s), %v", tc.input, loc, loc.BaseName(), err)
+		}
 	}
 	for _, value := range []string{"abcd", "1996-1996", "POSIX-posix", "1996-", "1996-u-ca-gregory"} {
 		if _, err := New("de", Options{Variants: value}); !errors.Is(err, intl.ErrInvalidOption) {

@@ -95,6 +95,8 @@ func TestDurationFormatSubsecondMathValueWitnesses(t *testing.T) {
 		want     string
 	}{
 		{name: "milliseconds", duration: Duration{Seconds: 2, Milliseconds: 712}, want: "0:00:02.712"},
+		{name: "first millisecond beyond int64 nanoseconds", duration: Duration{Milliseconds: 9_223_372_036_855}, want: "0:00:9223372036.855"},
+		{name: "next millisecond beyond int64 nanoseconds", duration: Duration{Milliseconds: 9_223_372_036_856}, want: "0:00:9223372036.856"},
 		{name: "seconds nanoseconds", duration: Duration{Seconds: 17_179_869_194, Nanoseconds: 712}, want: "0:00:17179869194.000000712"},
 		{name: "seconds microseconds", duration: Duration{Seconds: 17_179_869_194, Microseconds: 712}, want: "0:00:17179869194.000712"},
 		{name: "seconds milliseconds", duration: Duration{Seconds: 17_179_869_194, Milliseconds: 712}, want: "0:00:17179869194.712"},

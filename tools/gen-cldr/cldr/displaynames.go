@@ -220,8 +220,8 @@ func readLocaleDisplayNamesFile(root, locale string, calendarKeys map[string]boo
 		Main map[string]struct {
 			LocaleDisplayNames *struct {
 				LocaleDisplayPattern *struct {
-					LocalePattern   string `json:"localePattern"`
-					LocaleSeparator string `json:"localeSeparator"`
+					LocalePattern   string  `json:"localePattern"`
+					LocaleSeparator *string `json:"localeSeparator"`
 				} `json:"localeDisplayPattern"`
 				Types *struct {
 					Calendar rawDisplayNames `json:"calendar"`
@@ -243,7 +243,7 @@ func readLocaleDisplayNamesFile(root, locale string, calendarKeys map[string]boo
 	if data == nil {
 		return StyledNames{}, "", "", fmt.Errorf("localeDisplayNames data missing for %s", locale)
 	}
-	if data.LocaleDisplayPattern == nil || data.LocaleDisplayPattern.LocalePattern == "" {
+	if data.LocaleDisplayPattern == nil {
 		return StyledNames{}, "", "", fmt.Errorf("locale display pattern missing for %s", locale)
 	}
 	if data.Types != nil {
@@ -253,18 +253,17 @@ func readLocaleDisplayNamesFile(root, locale string, calendarKeys map[string]boo
 	if !calendars.hasNames() {
 		return StyledNames{}, "", "", fmt.Errorf("calendar display-name data missing for %s", locale)
 	}
-	for _, field := range [...]struct{ name, value string }{
-		{"localePattern", data.LocaleDisplayPattern.LocalePattern},
-		{"localeSeparator", data.LocaleDisplayPattern.LocaleSeparator},
-	} {
-		if field.value == "" {
-			continue
-		}
-		if err := validateDisplayNamesPattern(field.value); err != nil {
-			return StyledNames{}, "", "", fmt.Errorf("parse %s locale %s %s: %w", path, locale, field.name, err)
+	pattern = data.LocaleDisplayPattern.LocalePattern
+	if err := validateDisplayNamesPattern(pattern); err != nil {
+		return StyledNames{}, "", "", fmt.Errorf("parse %s locale %s localePattern: %w", path, locale, err)
+	}
+	if sep := data.LocaleDisplayPattern.LocaleSeparator; sep != nil {
+		separator = *sep
+		if err := validateDisplayNamesPattern(separator); err != nil {
+			return StyledNames{}, "", "", fmt.Errorf("parse %s locale %s localeSeparator: %w", path, locale, err)
 		}
 	}
-	return calendars, data.LocaleDisplayPattern.LocalePattern, data.LocaleDisplayPattern.LocaleSeparator, nil
+	return calendars, pattern, separator, nil
 }
 
 func validateDisplayNamesPattern(text string) error {
