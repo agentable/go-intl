@@ -47,48 +47,35 @@ type weekInfoJSON struct {
 
 type isoWeekday int
 
+// Use the encoder's current field or array position for weekday errors.
+type weekInfoOutput WeekInfo
+
+var encodeWeekdays = json.WithMarshalers(json.MarshalToFunc(func(enc *jsontext.Encoder, day time.Weekday) error {
+	if day < time.Sunday || day > time.Saturday {
+		field := "firstDay"
+		if kind, _ := enc.StackIndex(enc.StackDepth()); kind == jsontext.KindBeginArray {
+			field = "weekend"
+		}
+		return intl.NewError(intl.InvalidValue, "locale", field, strconv.Itoa(int(day)), "", "a time.Weekday from 0 through 6", nil)
+	}
+	if day == time.Sunday {
+		day = 7
+	}
+	return json.MarshalEncode(enc, int(day))
+}))
+
 // MarshalJSON emits ECMA-402 weekday numbers, Monday=1 through Sunday=7.
 // It rejects Go weekdays outside [time.Sunday] through [time.Saturday].
 func (w WeekInfo) MarshalJSON() ([]byte, error) {
-	v, err := w.jsonWeekdays()
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(v)
+	return json.Marshal(weekInfoOutput(w), encodeWeekdays)
 }
 
 // MarshalJSONTo encodes the record with the caller's JSON options.
 func (w WeekInfo) MarshalJSONTo(enc *jsontext.Encoder) error {
-	v, err := w.jsonWeekdays()
-	if err != nil {
-		return err
+	if w.Weekend == nil {
+		w.Weekend = []time.Weekday{}
 	}
-	return json.MarshalEncode(enc, v)
-}
-
-func (w WeekInfo) jsonWeekdays() (weekInfoJSON, error) {
-	first, err := weekdayNumber("firstDay", w.FirstDay)
-	if err != nil {
-		return weekInfoJSON{}, err
-	}
-	weekend := make([]isoWeekday, len(w.Weekend))
-	for i, day := range w.Weekend {
-		weekend[i], err = weekdayNumber("weekend", day)
-		if err != nil {
-			return weekInfoJSON{}, err
-		}
-	}
-	return weekInfoJSON{FirstDay: first, Weekend: weekend}, nil
-}
-
-func weekdayNumber(field string, day time.Weekday) (isoWeekday, error) {
-	if day < time.Sunday || day > time.Saturday {
-		return 0, intl.NewError(intl.InvalidValue, "locale", field, strconv.Itoa(int(day)), "", "a time.Weekday from 0 through 6", nil)
-	}
-	if day == time.Sunday {
-		return 7, nil
-	}
-	return isoWeekday(day), nil
+	return json.MarshalEncode(enc, weekInfoOutput(w), encodeWeekdays)
 }
 
 // Validate each day while the decoder still points to its field or array index.

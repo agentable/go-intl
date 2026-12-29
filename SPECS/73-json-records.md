@@ -86,7 +86,9 @@ limits use `int` with `omitzero`. The same digit rules apply to PluralRules.
 `false`. Enabled strategies marshal as `"auto"`, `"min2"`, or `"always"`.
 Encoding and decoding accept exactly these four values. The string `"false"`
 is invalid. Encoding an empty or unknown strategy returns `intl.ErrInvalidValue`.
-A failed decode leaves the grouping strategy unchanged. For settings that
+Rejecting an invalid strategy leaves that value unchanged. A later error
+in the surrounding JSON can occur after a valid value was assigned.
+Decode into a fresh record when the entire update must succeed. For settings that
 use the default, omit `useGrouping` with the `omitzero` tag. Remove legacy
 `"useGrouping":""` entries from settings and regenerate incomplete resolved
 records with `ResolvedOptions`.
@@ -182,8 +184,8 @@ supply Go weekdays from `time.Sunday` (0) through `time.Saturday` (6).
 A Go value of 7 is invalid, even though Sunday is 7 on the wire.
 With `json.StringifyNumbers(true)`, both encoding and decoding use quoted
 weekday numbers, including `"7"` for Sunday. Use `json.RejectUnknownMembers(true)`
-to reject extra fields. Invalid weekdays report the JSON path, including
-the array index for a weekend day. For `null` and integers that fit in
+to reject extra fields. Encoding and decoding errors for invalid weekdays
+include the JSON path down to the weekend element, such as `/1/Week/weekend/1`. For `null` and integers that fit in
 `time.Weekday` but fall outside 1–7, the error also identifies the value.
 
 Each `pluralCategories` entry must name a [category](40-pluralrules.md).

@@ -17,6 +17,11 @@ Use [Go 1.27.5](go.mod) or later.
 go get github.com/agentable/go-intl
 ```
 
+When upgrading from v0.5.24, use `*locale.Locale` for a nullable JSON
+field. With `encoding/json/v2`, a `locale.Locale` value rejects `null`.
+Encoding also rejects unknown grouping strategies and plural categories.
+See [JSON records](SPECS/73-json-records.md) for the accepted values.
+
 ## Show a receipt in the customer's locale
 
 Choose the customer's locale, the transaction currency, and the time zone

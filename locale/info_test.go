@@ -463,6 +463,15 @@ func TestWeekInfoJSONMarshalWeekdays(t *testing.T) {
 			continue
 		}
 		testcontract.AssertIntlError(t, err, intl.InvalidValue, "locale", tc.field, tc.value, "")
+		type row struct{ Week WeekInfo }
+		wantPath := "/1/Week/firstDay"
+		if tc.field == "weekend" {
+			wantPath = "/1/Week/weekend/1"
+		}
+		_, nestedErr := json.Marshal([]row{{}, {Week: week}}, json.StringifyNumbers(true))
+		if e, ok := errors.AsType[*json.SemanticError](nestedErr); !ok || string(e.JSONPointer) != wantPath {
+			t.Errorf("nested Marshal(%v) = %v, want %s", week, nestedErr, wantPath)
+		}
 		testcontract.AssertErrorExpected(t, err, "a time.Weekday from 0 through 6")
 	}
 }
