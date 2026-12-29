@@ -610,18 +610,20 @@ func TestSupportedLocalesOfRecognizesDerivedAvailableLocale(t *testing.T) {
 func TestBestFitSkipsUndeterminedLanguage(t *testing.T) {
 	t.Parallel()
 
-	requested := intltest.LocaleList(t, "und", "fr")
-	supported, err := SupportedLocalesOf(requested, intl.BestFit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", supported, []string{"fr"})
-	f, err := NewForLocales(requested, Options{LocaleMatcher: intl.BestFit})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tag, text := f.ResolvedOptions().Locale.String(), f.FormatFloat(12345); tag != "fr" || text != "12\u202f345" {
-		t.Fatalf("got %s %q, want fr 12\u202f345", tag, text)
+	for _, first := range []string{"und", "und-x-shop", "und-t-fr-u-nu-thai", "und-a-foo-u-nu-thai"} {
+		requested := intltest.LocaleList(t, first, "fr-u-nu-deva")
+		supported, err := SupportedLocalesOf(requested, intl.BestFit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", supported, []string{"fr-u-nu-deva"})
+		f, err := NewForLocales(requested, Options{LocaleMatcher: intl.BestFit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tag, text := f.ResolvedOptions().Locale.String(), f.FormatInt(12345); tag != "fr-u-nu-deva" || text != "१२\u202f३४५" {
+			t.Errorf("%s: got %s %q, want French with Devanagari digits", first, tag, text)
+		}
 	}
 }
 

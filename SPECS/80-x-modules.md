@@ -13,8 +13,9 @@ rules. It tries each exact request first. After a truncation, skip all consecuti
 trailing singletons before the next lookup. For example, `en-x-shop-a-b-app`
 falls back to `en-x-shop` in one step. Given only de-DE, a request for de cannot fabricate a German parent resource. Requested Unicode extensions never become part of the returned resource tag. Best fit reuses the same CLDR language-matching profile and rejection threshold as service negotiation. Only service availability may expand derived locale aliases. The resource matcher compiles the exact supplied set.
 
-Best fit treats `und` and `und-x-*` as exact resource identifiers after
-removing the Unicode extension. For example, `und-x-archive` matches
+After removing the Unicode extension, best fit requires an exact resource
+match for `und` alone or with only extensions or private use, including
+`und-t-fr` and `und-x-archive`. For example, `und-x-archive` matches
 `und-u-nu-thai-x-archive`, while `en` and `und-x-app` both miss that resource.
 A supplied `und` can match `und` with a true presence flag. Lookup retains
 its usual prefix behavior, so it can also match `und-x-app` to `und`.

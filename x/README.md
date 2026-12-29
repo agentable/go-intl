@@ -65,9 +65,9 @@ Best fit scores at most 21 distinct preferences. To require prefix matches
 across the whole list, import the root `intl` package and pass
 `localematcher.Options{Algorithm: intl.Lookup}`.
 
-Best fit matches `und` and `und-x-*` only to the same identifier. For
-example, a zero-valued `locale.Locale` followed by `fr` now selects French
-when your application ships English and French.
+After removing the Unicode extension, best fit matches `und`, `und-t-fr`
+and `und-x-shop` only to the same identifier. If your application ships
+English and French, a request for `und-t-fr` followed by `fr` selects French.
 
 When two translations score equally for one preference, best fit chooses
 the exact requested tag first, then uses the available order. For example,

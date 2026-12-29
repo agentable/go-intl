@@ -54,7 +54,7 @@ func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
 		m.addExact(noExtensionLocale, loc.locale)
 		m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
-		if isBareOrPrivateUnd(noExtensionLocale) {
+		if isUndWithoutBaseSubtags(noExtensionLocale) {
 			continue
 		}
 		i := len(m.supported)
@@ -183,7 +183,7 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 		if basePenalty >= lowestDistance || basePenalty >= threshold {
 			break
 		}
-		if isBareOrPrivateUnd(requested[i]) {
+		if isUndWithoutBaseSubtags(requested[i]) {
 			if exact, ok := m.exact[requested[i]]; ok {
 				// The order penalty alone already beats every earlier choice.
 				return bestMatchResult{matchedDesiredIndex: i, matchedSupported: exact, distance: basePenalty}

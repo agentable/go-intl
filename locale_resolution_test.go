@@ -101,6 +101,33 @@ func TestSparseLocaleLists(t *testing.T) {
 	}
 }
 
+func TestNumberFormatBestFitRequestIsolation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ tag, option, wantLocale, system, text string }{
+		{"qaa-FR-u-nu-thai", "", "fr-u-nu-thai", "thai", "๑๒๓"},
+		{"qaa-FR-u-nu-arab", "", "fr-u-nu-arab", "arab", "١٢٣"},
+		{"qaa-FR", "", "fr", "latn", "123"},
+		{"qaa-FR-u-nu-thai", "latn", "fr", "latn", "123"},
+		{"qaa-FR-u-nu-arab", "arab", "fr-u-nu-arab", "arab", "١٢٣"},
+		{"qaa-FR-u-nu-thai", "foobar", "fr-u-nu-thai", "thai", "๑๒๓"},
+		{"ar-EG", "", "ar-EG", "arab", "١٢٣"},
+		{"ar-EG-x-shop", "", "ar", "latn", "123"},
+	} {
+		requested := locale.MustParseList(tc.tag)
+		digits := 0
+		f, err := numberformat.NewForLocales(requested, numberformat.Options{NumberingSystem: tc.option, MaximumFractionDigits: &digits})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clear(requested)
+		digits = 2
+		opts := f.ResolvedOptions()
+		if text := f.FormatFloat(123.125); opts.Locale.String() != tc.wantLocale || opts.NumberingSystem != tc.system || text != tc.text {
+			t.Errorf("%s with nu=%q resolved %s, %s, %q, want %s, %s, %q", tc.tag, tc.option, opts.Locale, opts.NumberingSystem, text, tc.wantLocale, tc.system, tc.text)
+		}
+	}
+}
+
 func TestNumberFormatLocaleExtensionOption(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

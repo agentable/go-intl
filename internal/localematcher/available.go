@@ -12,10 +12,10 @@ type availableLocale struct {
 	derived    bool
 }
 
-// A bare und or und with only private use supplies no language, script or
-// region for best fit. Keep its exact identity instead of inferring English.
-func isBareOrPrivateUnd(tag string) bool {
-	return tag == "und" || strings.HasPrefix(tag, "und-x-")
+// On a canonical tag, a singleton immediately after und starts an extension.
+// Match such tags exactly so extensions alone cannot imply English.
+func isUndWithoutBaseSubtags(tag string) bool {
+	return tag == "und" || strings.HasPrefix(tag, "und-") && len(tag) > 5 && tag[5] == '-'
 }
 
 func availableLocalesFor(supported []string, maximizer Maximizer) []availableLocale {
@@ -30,7 +30,7 @@ func availableLocalesFor(supported []string, maximizer Maximizer) []availableLoc
 	for _, loc := range supported {
 		noExtensionLocale, _ := removeUnicodeExtension(loc)
 		out = appendAvailableLocale(out, seen, noExtensionLocale, noExtensionLocale, false)
-		if isBareOrPrivateUnd(noExtensionLocale) {
+		if isUndWithoutBaseSubtags(noExtensionLocale) {
 			continue
 		}
 		if alias, ok := languageRegionAlias(maximizer(noExtensionLocale)); ok && alias != noExtensionLocale {
@@ -56,7 +56,7 @@ func appendFallbackLocales(out []availableLocale, seen, backed map[string]struct
 			return out
 		}
 		loc = loc[:pos]
-		if isBareOrPrivateUnd(loc) {
+		if isUndWithoutBaseSubtags(loc) {
 			return out
 		}
 		if _, backedLocale := backed[loc]; backedLocale {

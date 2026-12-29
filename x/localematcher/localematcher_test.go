@@ -120,6 +120,8 @@ func TestMatcherMatch(t *testing.T) {
 		{"und differs from no match", []string{"und"}, []string{"und"}, intl.Lookup, "und"},
 		{"skip und", []string{"en", "fr"}, []string{"und", "fr"}, "", "fr"},
 		{"skip und with extension", []string{"en", "fr"}, []string{"und-u-nu-thai", "fr"}, "", "fr"},
+		{"exact transformed und", []string{"en", "und-t-fr"}, []string{"und-t-fr"}, "", "und-t-fr"},
+		{"unrelated transformed und", []string{"und-t-fr", "fr"}, []string{"en"}, "", ""},
 		{"und with explicit script", []string{"en", "ar"}, []string{"und-Arab"}, "", "ar"},
 		{"exact und resource", []string{"und", "en"}, []string{"und"}, "", "und"},
 		{"und resource alone", []string{"und"}, []string{"en"}, "", ""},

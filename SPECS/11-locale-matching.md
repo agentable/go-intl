@@ -13,9 +13,9 @@ Static `SupportedLocalesOf` returns the canonical requested entries supported by
 
 Best fit compiles the available locales and their maximized identities once. An exact match for the first request wins immediately. Score other candidates by maximized identity using generated CLDR written-language matching rules, including directional rules, region variables and paradigm preferences. A zero distance can still tie. Apply the request-order and derived-alias penalties and the rejection threshold. Keep memoization bounded even when every incoming language list is new.
 
-After stripping the Unicode extension, best fit accepts `und` and `und-x-*`
-only on an exact match. These identifiers supply no language, script or
-region for distance scoring. This also applies to the zero Go locale, which
+After stripping the Unicode extension, best fit requires an exact match
+for `und` alone or followed only by extensions or private use. For example,
+`und-t-fr` supplies no language, script or region for distance scoring. This also applies to the zero Go locale, which
 represents `und`. With English and French data, `und, fr` selects French and
 `SupportedLocalesOf` returns only `fr`. An explicit script or region, as in
 `und-Arab`, still participates in maximization.
@@ -47,5 +47,8 @@ Break remaining ties by availability order. A derived alias retains its
 distance penalty during scoring. For example, PluralRules resolves
 `qaa, en-US-u-nu-thai` to `en-US`. Both `en` and `en-US` have their own
 data, and PluralRules ignores the numbering system extension.
+NumberFormat selects `ar-EG` with Arabic digits for `ar-EG`. With
+`ar-EG-x-shop` the tie goes to `ar` with Latin digits. Specify
+`ar-EG-u-nu-arab-x-shop` to request Arabic digits explicitly.
 
 Resolve only Unicode keys relevant to the constructor. Start from the available data locale's default for each key. A supported request extension can replace the default. An equal explicit option preserves the extension, a different supported option supersedes it and removes its addition, and a well-formed unsupported value leaves the negotiated choice intact. Malformed option syntax fails at the owning validation step. Reinsert retained extensions in canonical order before private use. For a set of actual application resources, see [resource matching](80-x-modules.md).
