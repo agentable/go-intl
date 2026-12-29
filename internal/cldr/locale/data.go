@@ -24,6 +24,6 @@ var (
 	_directionBlob       = codec.Span{Data: &_payload, Start: 42425, End: 43489}
 	_numberingBlob       = codec.Span{Data: &_payload, Start: 43489, End: 43541}
 	_hourCycleBlob       = codec.Span{Data: &_payload, Start: 43541, End: 46691}
-	_weekBlob            = codec.Span{Data: &_payload, Start: 46691, End: 47805}
-	_calendarBlob        = codec.Span{Data: &_payload, Start: 47805, End: 49960}
+	_weekBlob            = codec.Span{Data: &_payload, Start: 46691, End: 48526}
+	_calendarBlob        = codec.Span{Data: &_payload, Start: 48526, End: 50681}
 )

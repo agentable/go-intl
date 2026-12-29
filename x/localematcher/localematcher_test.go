@@ -100,6 +100,12 @@ func TestMatcherMatch(t *testing.T) {
 		{"lookup truncates private use", []string{"en-US", "en"}, []string{"en-x-shop"}, intl.Lookup, "en"},
 		{"tie without exact resource", []string{"en-US", "en"}, []string{"ko", "en-x-shop"}, "", "en-US"},
 		{"tie across requests", []string{"fr", "en"}, []string{"fr-CA", "en"}, "", "fr"},
+		{"tie with a language rule", []string{"es-US", "en-Brai-US"}, []string{"sw-US"}, "", "es-US"},
+		{"reversed language rule tie", []string{"en-Brai-US", "es-US"}, []string{"sw-US"}, "", "en-Brai-US"},
+		{"tie above threshold", []string{"es-US", "en-Brai-US"}, []string{"sw-CA"}, "", ""},
+		{"closer script", []string{"es-US", "en-Brai-US"}, []string{"sw-Brai-US"}, "", "en-Brai-US"},
+		{"duplicate preference", []string{"en", "fr"}, []string{"en-AU", "EN-au", "fr"}, "", "fr"},
+		{"distinct Unicode extensions", []string{"en", "fr"}, []string{"en-AU-u-nu-thai", "en-AU-u-nu-latn", "fr"}, "", "en"},
 		{"later lower score", []string{"en", "fr"}, []string{"en-AU", "fr"}, "", "fr"},
 		{"canonical case", []string{"EN-us"}, []string{"en-us"}, intl.Lookup, "en-US"},
 		{"canonical aliases", []string{"he"}, []string{"iw"}, intl.Lookup, "he"},
@@ -151,6 +157,13 @@ func TestMatcherRequestPenalty(t *testing.T) {
 		misses[i] = locale.MustParse("qaa-Qaaa-ZZ-x-" + strconv.Itoa(i))
 	}
 	fr := locale.MustParse("fr-FR-u-nu-thai")
+	lookup, err := localematcher.New(locale.MustParseList("fr-FR"), localematcher.Options{Algorithm: intl.Lookup})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := lookup.Match(slices.Concat(misses, locale.List{fr})); !ok || got.String() != "fr-FR" {
+		t.Errorf("lookup choice 22 = (%s, %v), want (fr-FR, true)", got, ok)
+	}
 	for _, tc := range []struct {
 		name      string
 		requested locale.List
@@ -188,6 +201,7 @@ func TestMatcherSnapshotsInputs(t *testing.T) {
 func TestMatcherPerKeyCatalog(t *testing.T) {
 	t.Parallel()
 	requested := intltest.LocaleList(t, "zh-SG")
+	priority := intltest.LocaleList(t, "en", "zh-Hans", "zh-Hant")
 	for _, tc := range []struct {
 		name         string
 		translations map[string]string
@@ -199,8 +213,10 @@ func TestMatcherPerKeyCatalog(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			available := make(locale.List, 0, len(tc.translations))
-			for tag := range tc.translations {
-				available = append(available, intltest.LocaleList(t, tag)[0])
+			for _, loc := range priority {
+				if _, exists := tc.translations[loc.String()]; exists {
+					available = append(available, loc)
+				}
 			}
 			matcher, err := localematcher.New(available, localematcher.Options{})
 			if err != nil {

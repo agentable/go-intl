@@ -284,7 +284,7 @@ func HasCalendarPreference(region string) bool {
 	return ok
 }
 
-// HasWeekPreference reports whether the region has explicit week data.
+// HasWeekPreference reports whether the region can override the locale's week data.
 func HasWeekPreference(region string) bool {
 	preferenceOnce.Do(loadPreferenceData)
 	_, ok := weekPreferenceByRegion[region]

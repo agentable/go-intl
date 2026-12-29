@@ -142,7 +142,9 @@ func reuseResolvedLocale(resolved string, requested locale.List, fallback locale
 	if resolved == "" {
 		return locale.Locale{}, false
 	}
-	for _, loc := range requested {
+	// Reuse the first two choices without scanning a long list when
+	// extension filtering changed the matched tag.
+	for _, loc := range requested[:min(len(requested), 2)] {
 		if loc.String() == resolved {
 			return loc, true
 		}

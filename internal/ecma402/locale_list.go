@@ -1,6 +1,8 @@
 package ecma402
 
 import (
+	"slices"
+
 	intl "github.com/agentable/go-intl"
 	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
@@ -25,26 +27,45 @@ func CanonicalLocaleList(locales locale.List) locale.List {
 	return locale.Canonicalize(locales)
 }
 
-// RequestedLocaleStrings returns the canonical requested locale identifiers.
-func RequestedLocaleStrings(locales locale.List) []string {
+// Deduplicate full canonical tags before best fit removes Unicode extensions.
+func bestFitRequests(locales locale.List) []string {
 	if len(locales) == 0 {
 		return nil
 	}
-	return CanonicalLocaleList(locales).Strings()
+	tags := make([]string, 0, min(len(locales), localematcher.MaxBestFitRequests))
+	for _, loc := range locales {
+		tag := loc.String()
+		if slices.Contains(tags, tag) {
+			continue
+		}
+		tags = append(tags, tag)
+		if len(tags) == localematcher.MaxBestFitRequests {
+			break
+		}
+	}
+	return tags
 }
 
-// MatchLocales negotiates a parsed list. Only an exact first choice can
-// bypass deduplication and scoring of the remaining preferences.
+// MatchLocales negotiates an already parsed list in preference order.
 func MatchLocales(m *localematcher.Matcher, locales locale.List, fallback string, algorithm localematcher.Algorithm) localematcher.Result {
 	if len(locales) == 1 {
 		return m.Match([]string{locales[0].String()}, fallback, algorithm)
+	}
+	if algorithm == localematcher.AlgorithmLookup {
+		// A repeated miss cannot change the first prefix match.
+		for _, loc := range locales {
+			if match := m.Match([]string{loc.String()}, "", algorithm); match.Locale != "" {
+				return match
+			}
+		}
+		return m.Match(nil, fallback, algorithm)
 	}
 	if len(locales) > 1 {
 		if exact, ok := m.MatchExact(locales[0].String()); ok {
 			return exact
 		}
 	}
-	return m.Match(RequestedLocaleStrings(locales), fallback, algorithm)
+	return m.Match(bestFitRequests(locales), fallback, algorithm)
 }
 
 // ValidationLocale returns the locale used when option validation needs a

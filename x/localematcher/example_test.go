@@ -44,3 +44,32 @@ func ExampleMatcher_Match() {
 	fmt.Println(tag.String(), ok)
 	// Output: en-US true
 }
+
+func ExampleMatcher_Match_catalog() {
+	entries := []struct{ tag, text string }{
+		{"en", "Hello"}, {"en-US", "Hi"}, {"iw", "שלום"}, {"he", "היי"},
+	}
+	var available locale.List
+	texts := make(map[string]string)
+	for _, entry := range entries {
+		loc := locale.MustParse(entry.tag)
+		key := loc.String()
+		if _, exists := texts[key]; exists {
+			continue
+		}
+		available = append(available, loc)
+		texts[key] = entry.text
+	}
+	matcher, err := localematcher.New(available, localematcher.Options{})
+	if err != nil {
+		panic(err)
+	}
+	for _, request := range []string{"en-x-shop", "iw"} {
+		if tag, ok := matcher.Match(locale.MustParseList(request)); ok {
+			fmt.Println(tag, texts[tag.String()])
+		}
+	}
+	// Output:
+	// en Hello
+	// he שלום
+}

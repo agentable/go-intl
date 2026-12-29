@@ -170,7 +170,7 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 	bestSupportedIdx := 0
 	rules := m.distanceProfile.rules
 	for i := range requested {
-		basePenalty := i * 40
+		basePenalty := i * requestOrderPenalty
 		if basePenalty >= lowestDistance || basePenalty >= threshold {
 			break
 		}
@@ -209,7 +209,9 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 					checkCandidate(j)
 				}
 			}
-			if rules.langDefault-1+basePenalty >= min(threshold, lowestDistance) {
+			// At equal distance an earlier available locale can still win.
+			lowerBound := rules.langDefault - 1 + basePenalty
+			if lowerBound >= threshold || lowerBound > lowestDistance {
 				continue
 			}
 		}

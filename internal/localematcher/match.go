@@ -8,7 +8,13 @@ const (
 	AlgorithmBestFit
 )
 
-const DefaultMatchingThreshold = 838
+const (
+	DefaultMatchingThreshold = 838
+	requestOrderPenalty      = 40
+
+	// MaxBestFitRequests counts the positions whose penalty alone is below the threshold.
+	MaxBestFitRequests = 1 + (DefaultMatchingThreshold-1)/requestOrderPenalty
+)
 
 type Result struct {
 	Locale     string

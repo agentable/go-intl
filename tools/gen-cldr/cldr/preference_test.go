@@ -43,6 +43,12 @@ func TestLoadPreferenceData(t *testing.T) {
 				WeekendEnd:   "sun",
 				MinDays:      4,
 			},
+			"MA": {
+				FirstDay:     "mon",
+				WeekendStart: "sat",
+				WeekendEnd:   "sun",
+				MinDays:      1,
+			},
 			"US": {
 				FirstDay:     "sun",
 				WeekendStart: "sat",
@@ -220,6 +226,8 @@ func TestLoadWeekDataCanonicalizesRegions(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
+	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "territoryInfo.json"),
+		`{"supplemental":{"territoryInfo":{"US":{}}}}`)
 	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "weekData.json"), `{
 		"supplemental": {
 			"weekData": {
@@ -242,6 +250,7 @@ func TestLoadWeekDataCanonicalizesRegions(t *testing.T) {
 			WeekendEnd:   "sun",
 			MinDays:      1,
 		},
+		"US": {FirstDay: "mon", WeekendStart: "sat", WeekendEnd: "sun", MinDays: 1},
 		"US-POSIX": {
 			FirstDay:     "sun",
 			WeekendStart: "sat",
@@ -333,6 +342,8 @@ func TestLoadCalendarPreferenceRejectsInvalidShape(t *testing.T) {
 func mustWritePreferenceFixtures(t *testing.T, root string) {
 	t.Helper()
 
+	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "territoryInfo.json"),
+		`{"supplemental":{"territoryInfo":{"US":{},"MA":{},"ZZ":{}}}}`)
 	mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", "timeData.json"), `{
 		"supplemental": {
 			"timeData": {

@@ -13,7 +13,7 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-func TestRequestedLocaleStringsTreatsNilAndEmptyAsOmitted(t *testing.T) {
+func TestBestFitRequestsTreatsNilAndEmptyAsOmitted(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -26,27 +26,27 @@ func TestRequestedLocaleStringsTreatsNilAndEmptyAsOmitted(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := RequestedLocaleStrings(tc.locales); got != nil {
-				t.Fatalf("RequestedLocaleStrings(%s) = %v, want nil", tc.name, got)
+			if got := bestFitRequests(tc.locales); got != nil {
+				t.Fatalf("bestFitRequests(%s) = %v, want nil", tc.name, got)
 			}
 		})
 	}
 }
 
-func TestRequestedLocaleStringsDedupesCanonicalLocalesAndClones(t *testing.T) {
+func TestBestFitRequestsDedupesCanonicalLocalesAndClones(t *testing.T) {
 	t.Parallel()
 
 	locales := locale.List{intltest.Locale(t, "en-us"), intltest.Locale(t, "fr"), intltest.Locale(t, "en-US")}
-	got := RequestedLocaleStrings(locales)
+	got := bestFitRequests(locales)
 	want := []string{"en-US", "fr"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("RequestedLocaleStrings() = %v, want %v", got, want)
+		t.Fatalf("bestFitRequests() = %v, want %v", got, want)
 	}
 
 	got[0] = "mutated"
-	next := RequestedLocaleStrings(locales)
+	next := bestFitRequests(locales)
 	if !slices.Equal(next, want) {
-		t.Fatalf("RequestedLocaleStrings() after caller mutation = %v, want %v", next, want)
+		t.Fatalf("bestFitRequests() after caller mutation = %v, want %v", next, want)
 	}
 }
 
@@ -198,6 +198,32 @@ func TestExactFirstPreferenceKeepsDataAndExtension(t *testing.T) {
 		}
 		if !slices.Equal(got.Strings(), []string{"fr-FR-u-nu-thai", "en"}) {
 			t.Errorf("%s: SupportedLocalesOf = %v, want [fr-FR-u-nu-thai en]", algorithm, got)
+		}
+	}
+}
+
+func TestConstructorNumberingSystemPreferences(t *testing.T) {
+	t.Parallel()
+	matcher := localematcher.NewMatcher([]string{"en", "fr"}, cldrlocale.Maximize)
+	for _, tc := range []struct {
+		tags                           []string
+		option, wantLocale, wantSystem string
+	}{
+		{[]string{"fr-u-ca-gregory-nu-thai", "en"}, "", "fr-u-nu-thai", "thai"},
+		{[]string{"fr-u-ca-gregory-nu-thai", "en"}, "latn", "fr", "latn"},
+		{[]string{"und", "fr-u-nu-thai"}, "", "fr-u-nu-thai", "thai"},
+		{[]string{"und", "und-x-shop", "fr-u-nu-thai"}, "", "fr-u-nu-thai", "thai"},
+	} {
+		var buf [1]UnicodeExtensionOption
+		got := ResolveConstructorLocale(ConstructorLocaleOptions{
+			Matcher:               matcher,
+			Locales:               locale.MustParseList(tc.tags...),
+			RelevantExtensionKeys: NumberingSystemExtensionKeys(),
+			OptionValues:          NumberingSystemExtensionOptions(&buf, tc.option),
+			LocaleData:            cldrnumber.NumberLocaleData{},
+		})
+		if system := got.Extension(UnicodeExtensionKeyNumberingSystem); got.Locale.String() != tc.wantLocale || system != tc.wantSystem {
+			t.Errorf("ResolveConstructorLocale(%v, %q) = (%s, %s), want (%s, %s)", tc.tags, tc.option, got.Locale, system, tc.wantLocale, tc.wantSystem)
 		}
 	}
 }

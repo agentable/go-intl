@@ -20,4 +20,12 @@ Canonicalize each result, preserving unrelated variants, extensions and private 
 
 Locale info getters derive preferences from generated regional/script data and honor explicit Unicode keywords in their own domain. If the tag, subdivision and likely subtags supply no region, use world region `001`. For example, `qaa` starts its week on Monday and has no known text direction, while `qaa-Arab` has right-to-left direction. Return caller-owned collections. A regionless locale and a region with an empty zone set carry different information. Week information uses Monday=1 through Sunday=7 at the JSON boundary. Unknown script direction omits the direction field. [Record shapes](73-json-records.md)
 
+`WeekInfo` uses the first day and weekend of a known `rg` region, even when
+that region inherits both from `001`. For example, `ar-EG-u-rg-mazzzz` has
+the same Monday start and Saturday–Sunday weekend as `ar-MA`. An unknown
+region override leaves the base preferences intact. Without a recognized
+`rg` override, the ISO 8601 calendar starts the week on Monday. A recognized
+`fw` weekday always takes precedence. Neither the calendar nor `fw` changes
+the weekend.
+
 Calendar preference uses region then world fallback, intersects preferences with supported calendars, and returns gregory when empty. An explicit ca selects a singleton. For hour cycles prefer language-region time data before region time data at each regional candidate. Consider rg override then base, subdivision or likely region. An explicit hc selects a singleton, and the final fallback is h23. Treat no and nb as distinct locale identities.

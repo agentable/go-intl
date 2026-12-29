@@ -25,6 +25,14 @@ func TestGetWeekInfo(t *testing.T) {
 		{name: "US default", in: "en-US", firstDay: time.Sunday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "German default", in: "de-DE", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "tag keyword", in: "en-US-u-fw-mon", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "Morocco inherits world week data", in: "ar-EG-u-rg-mazzzz", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "weekday preserves Nigerian weekend", in: "ar-EG-u-fw-fri-rg-ngzzzz", firstDay: time.Friday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "unknown region preserves Egyptian week", in: "ar-EG-u-rg-zzzzzz", firstDay: time.Saturday, weekend: []time.Weekday{time.Friday, time.Saturday}},
+		{name: "ISO calendar preserves Egyptian weekend", in: "ar-EG-u-ca-iso8601", firstDay: time.Monday, weekend: []time.Weekday{time.Friday, time.Saturday}},
+		{name: "ISO calendar before subdivision", in: "en-u-ca-iso8601-sd-usca", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "same region override before ISO calendar", in: "en-US-u-ca-iso8601-rg-uszzzz", firstDay: time.Sunday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "weekday before region and ISO calendar", in: "ar-EG-u-ca-iso8601-fw-fri-rg-uszzzz", firstDay: time.Friday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "unknown weekday and region leave ISO calendar in effect", in: "en-US-u-ca-iso8601-fw-xyz-rg-qqzzzz", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "numeric option 2", in: "en-US", firstDayOption: "2", firstDay: time.Tuesday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "numeric option 3", in: "en-US", firstDayOption: "3", firstDay: time.Wednesday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "numeric option 4", in: "en-US", firstDayOption: "4", firstDay: time.Thursday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
@@ -375,6 +383,31 @@ func TestWeekInfoJSONRoundTrip(t *testing.T) {
 		if got.FirstDay != want.FirstDay || !slices.Equal(got.Weekend, want.Weekend) {
 			t.Errorf("%s: %s decoded to %v, want %v", tag, data, got, want)
 		}
+	}
+}
+
+func TestWeekInfoJSONDecoderOptions(t *testing.T) {
+	t.Parallel()
+
+	var row struct {
+		Week WeekInfo `json:"week"`
+	}
+	row.Week.FirstDay = time.Friday
+	extra := []byte(`{"week":{"firstDay":7,"weekend":[],"extra":1}}`)
+	err := json.Unmarshal(extra, &row, json.RejectUnknownMembers(true))
+	if !errors.Is(err, json.ErrUnknownName) || row.Week.FirstDay != time.Friday {
+		t.Errorf("strict decode = %v, %v", row, err)
+	}
+	if err := json.Unmarshal(extra, &row); err != nil || row.Week.FirstDay != time.Sunday || row.Week.Weekend == nil {
+		t.Errorf("default decode = %v, %v", row, err)
+	}
+	err = json.Unmarshal([]byte(`{"week":{"FirstDay":1,"Weekend":[6,7]}}`), &row, json.MatchCaseInsensitiveNames(true))
+	if err != nil || row.Week.FirstDay != time.Monday || !slices.Equal(row.Week.Weekend, []time.Weekday{time.Saturday, time.Sunday}) {
+		t.Errorf("case-insensitive decode = %v, %v", row, err)
+	}
+	err = json.Unmarshal([]byte(`{"week":{"firstDay":1,"weekend":[6,"7"]}}`), &row)
+	if e, ok := errors.AsType[*json.SemanticError](err); !ok || e.JSONPointer != "/week/weekend/1" || !errors.Is(err, intl.ErrInvalidValue) {
+		t.Errorf("weekend element error = %v", err)
 	}
 }
 

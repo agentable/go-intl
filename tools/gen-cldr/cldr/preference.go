@@ -104,6 +104,34 @@ func hourCycles(raw string) ([]string, error) {
 	return out, nil
 }
 
+// A region can override the locale's week even if every field inherits from 001.
+func loadWeekRegions(root string, week rawWeekData) (map[string]struct{}, error) {
+	path := filepath.Join(root, "cldr-core", "supplemental", "territoryInfo.json")
+	raw, err := readRequiredFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Supplemental struct {
+			TerritoryInfo map[string]struct{} `json:"territoryInfo"`
+		} `json:"supplemental"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	regions := doc.Supplemental.TerritoryInfo
+	if len(regions) == 0 {
+		return nil, fmt.Errorf("%s: missing territoryInfo", path)
+	}
+	for _, field := range []map[string]string{week.FirstDay, week.WeekendStart, week.WeekendEnd, week.MinDays} {
+		for region := range field {
+			regions[region] = struct{}{}
+		}
+	}
+	delete(regions, "ZZ") // An unknown region cannot override the locale.
+	return regions, nil
+}
+
 func loadWeekData(root string) (map[string]WeekData, error) {
 	path := filepath.Join(root, "cldr-core", "supplemental", "weekData.json")
 	raw, err := readRequiredFile(path)
@@ -121,22 +149,13 @@ func loadWeekData(root string) (map[string]WeekData, error) {
 	if err := validateWeekDataShape(doc.Supplemental.WeekData); err != nil {
 		return nil, err
 	}
-	regions := make(map[string]bool)
-	for region := range doc.Supplemental.WeekData.FirstDay {
-		regions[region] = true
-	}
-	for region := range doc.Supplemental.WeekData.WeekendStart {
-		regions[region] = true
-	}
-	for region := range doc.Supplemental.WeekData.WeekendEnd {
-		regions[region] = true
-	}
-	for region := range doc.Supplemental.WeekData.MinDays {
-		regions[region] = true
-	}
 	worldMinDays, err := strconv.Atoi(doc.Supplemental.WeekData.MinDays[worldRegion])
 	if err != nil {
 		return nil, fmt.Errorf("parse minDays %q: %w", doc.Supplemental.WeekData.MinDays[worldRegion], err)
+	}
+	regions, err := loadWeekRegions(root, doc.Supplemental.WeekData)
+	if err != nil {
+		return nil, err
 	}
 	world := WeekData{
 		FirstDay:     doc.Supplemental.WeekData.FirstDay[worldRegion],

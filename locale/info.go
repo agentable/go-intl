@@ -1,7 +1,9 @@
 package locale
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"strconv"
 	"sync"
@@ -71,14 +73,34 @@ func appendWeekday(buf []byte, field string, day time.Weekday) ([]byte, error) {
 	return strconv.AppendInt(buf, int64(day), 10), nil
 }
 
+type weekInfoJSON WeekInfo
+
 // UnmarshalJSON restores Go weekdays from the Monday=1 through Sunday=7
 // numbers emitted by MarshalJSON. Invalid data leaves w unchanged.
 func (w *WeekInfo) UnmarshalJSON(data []byte) error {
-	type record WeekInfo
-	var v record
+	var v weekInfoJSON
 	if err := json.Unmarshal(data, &v); err != nil {
 		return invalidLocaleValue("weekInfo", "", err)
 	}
+	return w.setWeekdays(v)
+}
+
+// UnmarshalJSONFrom decodes the record with the caller's JSON options.
+func (w *WeekInfo) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v weekInfoJSON
+	if err := json.UnmarshalDecode(dec, &v); err != nil {
+		// Keep the decoder's full field path and the existing Intl error kind.
+		if e, ok := errors.AsType[*json.SemanticError](err); ok && !errors.Is(err, json.ErrUnknownName) {
+			detail := *e
+			detail.Err = invalidLocaleValue("weekInfo", "", e.Err)
+			return &detail
+		}
+		return err
+	}
+	return w.setWeekdays(v)
+}
+
+func (w *WeekInfo) setWeekdays(v weekInfoJSON) error {
 	if v.FirstDay < 1 || v.FirstDay > 7 {
 		return invalidLocaleValue("firstDay", strconv.Itoa(int(v.FirstDay)), nil)
 	}
@@ -105,7 +127,8 @@ func (l Locale) Calendars() []string {
 		return []string{value}
 	}
 	preference := l.regionPreference()
-	calendars := cldrlocale.CalendarPreference(preference.lookupRegion(cldrlocale.HasCalendarPreference))
+	region, _ := preference.lookupRegion(cldrlocale.HasCalendarPreference)
+	calendars := cldrlocale.CalendarPreference(region)
 	out := make([]string, 0, len(calendars))
 	for _, calendar := range calendars {
 		if slices.Contains(supportedCalendars[:], calendar) && !slices.Contains(out, calendar) {
@@ -170,16 +193,18 @@ func (l Locale) TimeZones() []string {
 	return zones
 }
 
-// WeekInfo returns regional week data. A recognized Unicode fw keyword
-// overrides the first day of the week without changing the weekend.
+// WeekInfo returns regional week data. ISO 8601 weeks start on Monday unless
+// a recognized rg or fw keyword overrides the first day.
 func (l Locale) WeekInfo() WeekInfo {
 	preference := l.regionPreference()
-	region := preference.lookupRegion(cldrlocale.HasWeekPreference)
+	region, overridden := preference.lookupRegion(cldrlocale.HasWeekPreference)
 	start, end := cldrlocale.Weekend(region)
 	weekend := weekdaysBetween(start, end)
 	first := cldrlocale.FirstDayOfWeek(region)
 	if day := slices.Index(weekdayTypes[:], l.ext.keywordValue("fw")); day >= 0 {
 		first = time.Weekday(day)
+	} else if !overridden && l.Calendar() == "iso8601" {
+		first = time.Monday
 	}
 	return WeekInfo{FirstDay: first, Weekend: weekend}
 }
@@ -221,11 +246,11 @@ func (l Locale) regionPreference() regionPreference {
 	return regionPreference{region: region, regionOverride: l.canonicalUnicodeSubdivision("rg")}
 }
 
-func (p regionPreference) lookupRegion(hasData func(string) bool) string {
+func (p regionPreference) lookupRegion(hasData func(string) bool) (region string, overridden bool) {
 	if p.regionOverride != "" && hasData(p.regionOverride) {
-		return p.regionOverride
+		return p.regionOverride, true
 	}
-	return p.region
+	return p.region, false
 }
 
 func (l Locale) canonicalUnicodeSubdivision(key string) string {

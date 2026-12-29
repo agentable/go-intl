@@ -2,11 +2,28 @@ package locale
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	intl "github.com/agentable/go-intl"
 )
+
+func TestParseRepeatedUnicodeKeys(t *testing.T) {
+	t.Parallel()
+
+	repeated := strings.Repeat("-kn", 2048)
+	for _, first := range []string{"-kn", "-kn-false"} {
+		tag := "en-u" + first
+		loc := MustParse(tag + repeated)
+		if loc.String() != tag || loc.Numeric() != (first == "-kn") {
+			t.Errorf("first key %s gave %s", first, loc)
+		}
+	}
+	if _, err := Parse("en-u" + repeated + "-!"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Fatalf("invalid trailing subtag error = %v", err)
+	}
+}
 
 func TestParseSimpleLocale(t *testing.T) {
 	t.Parallel()

@@ -160,6 +160,10 @@ func writeDateCLDRFixture(t *testing.T, root string) {
 	if err := os.WriteFile(filepath.Join(supp, "timeData.json"), []byte(timeData), 0o666); err != nil {
 		t.Fatalf("write timeData: %v", err)
 	}
+	territoryInfo := `{"supplemental":{"territoryInfo":{"US":{},"DE":{},"MA":{}}}}`
+	if err := os.WriteFile(filepath.Join(supp, "territoryInfo.json"), []byte(territoryInfo), 0o666); err != nil {
+		t.Fatalf("write territoryInfo: %v", err)
+	}
 	weekData := `{"supplemental":{"weekData":{"firstDay":{"001":"mon","US":"sun","DE":"mon"},"weekendStart":{"001":"sat","US":"sat"},"weekendEnd":{"001":"sun","US":"sun"},"minDays":{"001":"1","US":"1","DE":"4"}}}}`
 	if err := os.WriteFile(filepath.Join(supp, "weekData.json"), []byte(weekData), 0o666); err != nil {
 		t.Fatalf("write weekData: %v", err)

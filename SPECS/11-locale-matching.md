@@ -13,11 +13,19 @@ represents `und`. With English and French data, `und, fr` selects French and
 `SupportedLocalesOf` returns only `fr`. An explicit script or region, as in
 `und-Arab`, still participates in maximization.
 
+Deduplicate canonical tags before removing Unicode extensions. Two tags
+that differ only in their `u` extensions still count as distinct preferences.
 Each preceding distinct preference adds 40 to the score. A score must be
 below 838. An exact data match in position 21 can still win with 800, but
 the penalty alone reaches 840 in position 22. If no candidate qualifies,
 constructors use their default. `SupportedLocalesOf` tests each preference
 independently, so it can include a locale from any position.
+
+Best fit can match across languages when the script and region agree.
+For example, NumberFormat lists `qaa-FR-u-nu-thai` as supported and resolves
+it to `fr-u-nu-thai` with a score of 800. Prepending `und` leaves that
+support result unchanged, but raises the score to 840, so the constructor
+falls back to `en`. Use `intl.Lookup` to require a prefix match.
 
 Equal scores across requests favor the earlier request. For one request,
 when two directly backed locales tie, prefer the exact canonical tag after

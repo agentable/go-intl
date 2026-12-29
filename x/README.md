@@ -41,6 +41,12 @@ Available locales must omit Unicode `u` extensions. The matcher ignores
 these extensions on requested tags and returns only a canonical locale
 from the available set.
 
+Build the available list in priority order. Iterating over a Go map can
+change which translation wins a tie. Index translations by the canonical
+tag from `Locale.String()`. For example, `iw` and `he` share the key `he`.
+The [catalog example](localematcher/example_test.go) keeps the first entry
+for each key.
+
 `Options{}` selects best fit. With `fr-CH` and `es` available, a `de-CH`
 request can select `fr-CH` because the script and region match. Best fit
 scores at most 21 distinct preferences. To require prefix matches across

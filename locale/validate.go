@@ -46,6 +46,8 @@ func expectedLocaleValue(name string) string {
 		return "a weekday number from 1 through 7"
 	case "weekend":
 		return "an array of weekday numbers from 1 through 7"
+	case "weekInfo":
+		return "a week record with firstDay and weekend"
 	default:
 		return "a well-formed locale value"
 	}

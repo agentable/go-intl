@@ -41,6 +41,9 @@ func TestMinimize(t *testing.T) {
 		want string
 	}{
 		{in: "en-Latn-US", want: "en"},
+		{in: "en-Shaw-GB-fonipa-u-kn-x-keep", want: "en-Shaw-fonipa-u-kn-x-keep"},
+		{in: "en-Shaw-US", want: "en-Shaw-US"},
+		{in: "sr-Latn-RS", want: "sr-Latn"},
 		{in: "zh-Hans-CN", want: "zh"},
 		{in: "zh-Hant-TW", want: "zh-TW"},
 		{in: "zh-Hant", want: "zh-TW"},

@@ -27,6 +27,11 @@ func Parse(s string) (Locale, error) {
 		return Locale{}, invalidLocaleValue("languageTag", s, err)
 	}
 	canonicalStr := canonical.String()
+	// Duplicate Unicode keys can leave a tiny locale holding the entire input
+	// and a keyword array sized for every occurrence. Rebuild from the compact tag.
+	if len(s) > 64 && len(canonicalStr) < len(s)/2 {
+		return Parse(canonicalStr)
+	}
 	if len(attrs) == 0 && len(keywords) == 0 {
 		return Locale{tag: canonical, canonical: canonicalStr}, nil
 	}
