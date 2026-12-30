@@ -165,7 +165,7 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("datetimeformat", "hour12/hourCycle precedence", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatEdge, hourCyclePrecedence)),
 		requiredNodeTopic("datetimeformat", "dateStyle/timeStyle range parts", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatEdge, dateTimeStyleRange)),
 		requiredNodeTopic("datetimeformat", "range parts", nodeWitnessHasRangePartsResolved(nodeSourceDateTimeFormatDeepContract)),
-		requiredNodeTopic("datetimeformat", "time-zone name parts", nodeWitnessHasPartsResolvedForFeature(nodeSourceDateTimeFormatDeepContract, nodeFeatureTimeZoneName)),
+		requiredNodeTopic("datetimeformat", "time-zone name parts", nodeWitnessFixtureMatcherForFeature(nodeSourceDateTimeFormatDeepContract, nodeFeatureTimeZoneName, timeZoneNameParts)),
 		requiredNodeTopic("pluralrules", "smoke select", nodeWitnessHasExpectedForFeature(nodeSourcePluralRules, nodeFeatureSelect)),
 		requiredNodeTopic("pluralrules", "constructor error/refusal", constructorErrorWitness(nodeSourcePluralRulesErrors)),
 		requiredNodeTopic("listformat", "smoke format", nodeWitnessHasExpected(nodeSourceListFormat)),
@@ -260,8 +260,13 @@ func nodeWitnessHasPartsResolved(suffix nodeWitnessSourceSuffix) func(Fixture) b
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasPartsResolved)
 }
 
-func nodeWitnessHasPartsResolvedForFeature(suffix nodeWitnessSourceSuffix, feature nodeFixtureFeature) func(Fixture) bool {
-	return nodeWitnessFixtureMatcherForFeature(suffix, feature, nodeWitnessFixtureHasPartsResolved)
+func timeZoneNameParts(f Fixture) bool {
+	var options struct {
+		Name string `json:"timeZoneName"`
+	}
+	return f.ErrorCode == "" && nodeWitnessFixtureHasResolved(f) &&
+		json.Unmarshal(f.Options, &options) == nil && options.Name != "" &&
+		slices.ContainsFunc(f.ExpectedParts, func(p Part) bool { return p.Type == "timeZoneName" && p.Value != "" })
 }
 
 func nodeWitnessHasRangePartsResolved(suffix nodeWitnessSourceSuffix) func(Fixture) bool {

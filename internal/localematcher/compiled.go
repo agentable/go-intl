@@ -40,20 +40,24 @@ func NewMatcher(supported []string, maximizer Maximizer) *Matcher {
 
 func newMatcher(available []availableLocale, maximizer Maximizer) *Matcher {
 	m := &Matcher{
-		supported:             make([]string, 0, len(available)),
-		supportedMeta:         make([]localeDistanceMeta, 0, len(available)),
-		derived:               make([]bool, 0, len(available)),
-		byLanguage:            make(map[string][]int, len(available)),
-		exact:                 make(map[string]string, len(available)),
-		dataLocaleByAvailable: make(map[string]string, len(available)),
-		maximizedByLocale:     make(map[string]string, len(available)),
-		maximizer:             maximizer,
+		supported:         make([]string, 0, len(available)),
+		supportedMeta:     make([]localeDistanceMeta, 0, len(available)),
+		derived:           make([]bool, 0, len(available)),
+		byLanguage:        make(map[string][]int, len(available)),
+		exact:             make(map[string]string, len(available)),
+		maximizedByLocale: make(map[string]string, len(available)),
+		maximizer:         maximizer,
 	}
 	m.distanceProfile = compileDefaultLanguageMatchingProfile(m.maximizer)
 	for _, loc := range available {
 		noExtensionLocale, _ := removeUnicodeExtension(loc.locale)
 		m.addExact(noExtensionLocale, loc.locale)
-		m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
+		if loc.locale != loc.dataLocale {
+			if m.dataLocaleByAvailable == nil {
+				m.dataLocaleByAvailable = make(map[string]string, len(available))
+			}
+			m.dataLocaleByAvailable[loc.locale] = loc.dataLocale
+		}
 		if isUndWithoutBaseSubtags(noExtensionLocale) {
 			continue
 		}

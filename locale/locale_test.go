@@ -9,6 +9,19 @@ import (
 	intl "github.com/agentable/go-intl"
 )
 
+func TestParsePrivateUseTail(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{13, 14, 15, 2048} {
+		tag := "en-x" + strings.Repeat("-a", n)
+		if got := MustParse(tag).String(); got != tag {
+			t.Errorf("%d private subtags: got %q", n, got)
+		}
+		if _, err := Parse(tag + "-"); !errors.Is(err, intl.ErrInvalidValue) {
+			t.Errorf("%d private subtags: trailing separator error = %v", n, err)
+		}
+	}
+}
+
 func TestParseRepeatedUnicodeKeys(t *testing.T) {
 	t.Parallel()
 

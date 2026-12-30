@@ -9,6 +9,10 @@ import (
 func TestOffsetNameMinuteWidth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ locale, zone, form, want string }{
+		{"en-US", "-00", "short", "GMT"}, {"en-US", "-00", "long", "GMT+00:00"},
+		{"en-US", "+05:30", "longGeneric", "GMT+05:30"}, {"en-US", "-03:30", "shortGeneric", "GMT-3:30"},
+		{"en-US", "+23:59", "long", "GMT+23:59"}, {"fi", "+05:03", "longGeneric", "UTC+05.03"},
+		{"en-US-u-nu-arab", "+05:30", "longGeneric", "GMT+٠٥:٣٠"},
 		{"en-US", "+05:03", "shortOffset", "GMT+5:03"}, {"en-US", "-05:05", "shortOffset", "GMT-5:05"},
 		{"en-US", "+05:00", "shortOffset", "GMT+5"}, {"en-US", "+00:00", "shortOffset", "GMT+0"},
 		{"en-US", "+00:00", "longOffset", "GMT+00:00"}, {"en-US", "-05:03", "longOffset", "GMT-05:03"},

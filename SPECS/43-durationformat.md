@@ -4,6 +4,10 @@ Format a typed `Duration` with signed `int64` components from years through nano
 
 Resolve long, short, narrow or digital style and per-unit style/display from largest unit to smallest. Short is the default. Reject illegal numeric/non-numeric transitions and fractional display combinations. Fractional digits range from zero through nine, with omission distinct from explicit zero (`new(0)`). Digital clocks use the locale time separator and compatible hour/minute/second widths.
 
+In Node fixtures, `fractionalDigits: null` converts to zero. For a digital
+duration of −123456789 nanoseconds in English, both `null` and `0` produce
+`-0:00:00`. Omitting the option produces `-0:00:00.123456789`.
+
 `ResolveStyle(base, unit, style, display, previous)` checks a single unit
 before the caller reads the next. Use plural option names from `years` to
 `nanoseconds`. Start with an empty previous style and pass each result to

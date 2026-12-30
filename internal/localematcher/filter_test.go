@@ -1,13 +1,12 @@
 package localematcher_test
 
 import (
+	"reflect"
 	"slices"
-
 	"testing"
 
-	"github.com/agentable/go-intl/internal/localematcher"
-
 	"github.com/agentable/go-intl/internal/intltest"
+	"github.com/agentable/go-intl/internal/localematcher"
 	"github.com/agentable/go-intl/locale"
 )
 
@@ -60,6 +59,11 @@ func TestFilterLocales(t *testing.T) {
 			t.Parallel()
 
 			got := localematcher.FilterLocales(localematcher.NewMatcher(tc.supported, nil), tc.requested, tc.matcher)
+			for _, removed := range tc.requested[len(got):] {
+				if !reflect.DeepEqual(removed, locale.Locale{}) {
+					t.Errorf("filtered list retains %q beyond its length", removed)
+				}
+			}
 			if got := localesToStrings(got); !slices.Equal(got, tc.want) {
 				t.Fatalf("localematcher.FilterLocales() = %v, want %v", got, tc.want)
 			}

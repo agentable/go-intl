@@ -127,6 +127,25 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 	rangeParts := []RangePart{{Type: "integer", Value: "1", Source: "shared"}}
 	edge := nodeWitnessSource(nodeSourceDateTimeFormatEdge)
 	spaced := []Part{{Type: "dayPeriod", Value: "AM"}, {Type: "literal", Value: " "}, {Type: "timeZoneName", Value: "GMT"}}
+	zone := Fixture{
+		Source: nodeWitnessSource(nodeSourceDateTimeFormatDeepContract), Feature: string(nodeFeatureTimeZoneName),
+		Options: jsontext.Value(`{"timeZoneName":"short"}`), ExpectedParts: spaced, ExpectedResolved: resolved,
+	}
+	yearOnly := zone
+	yearOnly.Options = jsontext.Value(`{"timeZone":"UTC","year":"numeric"}`)
+	yearOnly.ExpectedParts = []Part{{Type: "year", Value: "2020"}}
+	missingName := zone
+	missingName.ExpectedParts = yearOnly.ExpectedParts
+	emptyName := zone
+	emptyName.ExpectedParts = []Part{{Type: "timeZoneName"}}
+	noOption := zone
+	noOption.Options = yearOnly.Options
+	noResolved := zone
+	noResolved.ExpectedResolved = nil
+	wrongFeature := zone
+	wrongFeature.Feature = string(nodeFeatureWeekInfo)
+	failed := zone
+	failed.ErrorCode = "invalid_option"
 	styles := jsontext.Value(`{"dateStyle":"medium","timeStyle":"short"}`)
 	dated := []RangePart{{Type: "year", Value: "2021", Source: "shared"}, {Type: "hour", Value: "12", Source: "startRange"}, {Type: "hour", Value: "3", Source: "endRange"}}
 	collapsedInput := jsontext.Value(`{"start":1.2,"end":1.4}`)
@@ -249,14 +268,10 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 			},
 		},
 		{
-			name:  "parts resolved feature",
-			match: nodeWitnessHasPartsResolvedForFeature(nodeSourceDateTimeFormatDeepContract, nodeFeatureTimeZoneName),
-			valid: Fixture{Source: nodeWitnessSource(nodeSourceDateTimeFormatDeepContract), Feature: string(nodeFeatureTimeZoneName), ExpectedParts: parts, ExpectedResolved: resolved},
-			invalids: []Fixture{
-				{Source: nodeWitnessSource(nodeSourceDateTimeFormatDeepContract), Feature: string(nodeFeatureWeekInfo), ExpectedParts: parts, ExpectedResolved: resolved},
-				{Source: nodeWitnessSource(nodeSourceDateTimeFormatDeepContract), Feature: string(nodeFeatureTimeZoneName), ExpectedResolved: resolved},
-				{Source: nodeWitnessSource(nodeSourceDateTimeFormatDeepContract), Feature: string(nodeFeatureTimeZoneName), ExpectedParts: parts},
-			},
+			name:     "time-zone name parts",
+			match:    nodeWitnessTopicMatch(t, "datetimeformat", "time-zone name parts"),
+			valid:    zone,
+			invalids: []Fixture{yearOnly, missingName, emptyName, noOption, noResolved, wrongFeature, failed},
 		},
 		{
 			name:  "range parts resolved",

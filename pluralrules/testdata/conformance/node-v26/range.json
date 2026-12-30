@@ -1,0 +1,20 @@
+[
+  {
+    "id": "pluralrules-node-v26-15-0-opposite-signs",
+    "source": "node:v26.15.0:pluralrules",
+    "locale": "en",
+    "feature": "selectRange",
+    "options": {},
+    "input": {"start": "-1", "end": "1"},
+    "expected": "other"
+  },
+  {
+    "id": "pluralrules-node-v26-15-0-distinct",
+    "source": "node:v26.15.0:pluralrules",
+    "locale": "en",
+    "feature": "selectRange",
+    "options": {},
+    "input": {"start": 1, "end": 2},
+    "expected": "other"
+  }
+]

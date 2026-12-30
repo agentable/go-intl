@@ -277,8 +277,8 @@ func containsPartType(parts []Part, typ PartType) bool {
 func compatibleCollapsibleSuffixCount(startParts, endParts []Part) int {
 	count := 0
 	for count < len(startParts) && count < len(endParts) {
-		start := startParts[len(startParts)-1-count]
-		end := endParts[len(endParts)-1-count]
+		i, j := len(startParts)-1-count, len(endParts)-1-count
+		start, end := startParts[i], endParts[j]
 		if isSignPart(start.Type) || isSignPart(end.Type) {
 			// Keep the whole affix, including direction marks, with its sign.
 			return 0
@@ -287,6 +287,12 @@ func compatibleCollapsibleSuffixCount(startParts, endParts []Part) int {
 			break
 		}
 		if start.Value != end.Value && start.Type != PartUnit && start.Type != PartCurrency {
+			break
+		}
+		// Keep each compact magnitude's direction mark with its endpoint.
+		if start.Type == PartLiteral && count > 0 &&
+			(i > 0 && startParts[i-1].Type == PartCompact || j > 0 && endParts[j-1].Type == PartCompact) &&
+			strings.TrimFunc(start.Value, isBidiSignMark) == "" && containsPartType(startParts[i+1:], PartUnit) {
 			break
 		}
 		count++

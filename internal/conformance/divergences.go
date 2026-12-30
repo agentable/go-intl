@@ -287,6 +287,10 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 		if fixtureSourceKindOf(original.Source) != fixtureSourceNode {
 			field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
 		}
+	case "pluralrules":
+		if fixtureSourceKindOf(original.Source) != fixtureSourceNode || original.Feature != "selectRange" {
+			return fmt.Errorf("expected Node selectRange observation: %w", errInvalidDivergenceWitness)
+		}
 	case "numberformat", "relativetimeformat", "durationformat", "listformat", "locale", "displaynames":
 		// These packages record the adopted behavior in independent manual fixtures.
 	default:
@@ -332,6 +336,9 @@ func matchesOriginalExpectations(original, witness Fixture) bool {
 }
 
 func coversOperation(owner string, original, witness Fixture) bool {
+	if owner == "pluralrules" {
+		return original.Expected != nil && witness.Expected != nil
+	}
 	if owner == "displaynames" {
 		return original.hasDisplayNameLookup() && witness.hasDisplayNameLookup()
 	}

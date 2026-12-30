@@ -601,6 +601,25 @@ func assertRangeField(t *testing.T, parts []RangePart, field PartType, first, la
 	}
 }
 
+func TestRangeMillisecondBoundaries(t *testing.T) {
+	t.Parallel()
+	f, err := New("en-US", Options{TimeZone: "UTC", Second: NumericFieldStyle, FractionalSecondDigits: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		a, b        int64
+		first, last string
+	}{{9, 10, "009", "010"}, {100, 99, "100", "099"}, {999, 1000, "999", "000"}} {
+		a, b := time.UnixMilli(tc.a), time.UnixMilli(tc.b)
+		parts := f.FormatRangeToParts(a, b)
+		assertRangeField(t, parts, PartFractionalSecond, tc.first, tc.last)
+		if got := f.FormatRange(a, b); joinRangePartValues(parts) != got || string(f.AppendFormatRange([]byte(">"), a, b)) != ">"+got {
+			t.Errorf("range = %q, parts %v", got, parts)
+		}
+	}
+}
+
 func TestRangeHundredths(t *testing.T) {
 	t.Parallel()
 	f, err := New("en-US", Options{TimeZone: "UTC", HourCycle: "h23", Hour: "2-digit", Minute: "2-digit", Second: "2-digit", FractionalSecondDigits: 2})

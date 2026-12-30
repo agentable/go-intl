@@ -63,7 +63,12 @@ text. Between a number and a unit, group direction marks and adjacent
 spaces into a single `literal` part. For Hebrew compact days the separator
 after `1K` is `"\u200f "`. In a range, first determine which affixes are shared.
 Combine only literals with the same source. From 1 to 2000 days the mark
-belongs to `endRange` and the space before the unit is `shared`.
+belongs to `endRange` and the space before the unit is `shared`. When both
+endpoints display compact magnitudes, keep each mark with its own magnitude.
+For 1000 to 2000000 days, `1K\u200f–2M\u200f ימים` has a `startRange` mark
+after `K` and an `endRange` mark after `M`. Only the space and unit form the
+shared suffix.
+
 Spaces within a phrase such as `fluid ounces`
 stay in the `unit` part. When applying a percent pattern, move only
 the direction marks belonging to the sign. Keep any leading mark from

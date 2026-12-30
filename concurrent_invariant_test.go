@@ -2,6 +2,7 @@ package intl_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,68 @@ import (
 	"github.com/agentable/go-intl/pluralrules"
 	"github.com/agentable/go-intl/relativetimeformat"
 )
+
+func TestConcurrentDecimalValue(t *testing.T) {
+	t.Parallel()
+	opts := numberformat.Options{UseGrouping: numberformat.UseGroupingFalse}
+	full, err := numberformat.New("en", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.MaximumFractionDigits = new(0)
+	rounded, err := numberformat.New("en", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := pluralrules.New("ru", pluralrules.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Cross the inline coefficient and rounding buffer boundaries.
+	for _, n := range []int{21, 22, 64, 65} {
+		raw := strings.Repeat("9", n) + ".501"
+		value, err := decimal.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		canonical := raw
+		if n > 24 {
+			canonical = "9." + strings.Repeat("9", n-1) + "501e" + strconv.Itoa(n-1)
+		}
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for _, tc := range []struct {
+			name, want string
+			read       func() string
+		}{
+			{"format", raw, func() string { return full.Format(value) }},
+			{"round", "1" + strings.Repeat("0", n), func() string { return rounded.Format(value) }},
+			{"plural", "other", func() string { return rules.Select(value).String() }},
+			{"append", ">" + canonical, func() string {
+				out, err := value.AppendText([]byte(">"))
+				if err != nil {
+					t.Error(err)
+				}
+				got := string(out)
+				clear(out)
+				return got
+			}},
+		} {
+			wg.Go(func() {
+				<-start
+				for range 100 {
+					if got := tc.read(); got != tc.want {
+						t.Errorf("%s (%d digits) = %q, want %q", tc.name, n, got, tc.want)
+						return
+					}
+				}
+			})
+		}
+		close(start)
+		wg.Wait()
+	}
+}
 
 func TestAllFormattersFormatMatchesJoinPartsAndAppendFormat(t *testing.T) {
 	t.Parallel()

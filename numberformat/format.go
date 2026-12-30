@@ -3,6 +3,7 @@ package numberformat
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	pubdecimal "github.com/agentable/go-intl/decimal"
 	cldrcurrency "github.com/agentable/go-intl/internal/cldr/currency"
@@ -475,13 +476,17 @@ func applySpecialSignDisplay(parts []Part, negative bool, nan bool, signDisplay 
 }
 
 func applySignDisplay(parts []Part, negative bool, signDisplay SignDisplay, symbols cldrnumber.NumberSymbols) []Part {
-	parts = withoutLeadingSign(parts)
-	zero := numericPartsAreZero(parts)
-	sign, ok := displaySign(signDisplay, negative, zero, false)
+	unsigned := withoutLeadingSign(parts)
+	sign, ok := displaySign(signDisplay, negative, numericPartsAreZero(unsigned), false)
 	if !ok {
+		return unsigned
+	}
+	// appendDecimalParts already emitted a plain minus sign. Direction
+	// marks still need separate literal parts.
+	if len(parts) > len(unsigned) && parts[0].Type == sign && strings.IndexFunc(parts[0].Value, isBidiSignMark) < 0 {
 		return parts
 	}
-	return prependBidiSymbol(Part{Type: sign, Value: signValue(sign, symbols)}, parts)
+	return prependBidiSymbol(Part{Type: sign, Value: signValue(sign, symbols)}, unsigned)
 }
 
 func displaySign(signDisplay SignDisplay, negative, zero, nan bool) (PartType, bool) {

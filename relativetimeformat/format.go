@@ -224,11 +224,11 @@ func compileField(field cldrrelativetime.RelativeTimeField) (compiledField, erro
 }
 
 func compilePatternSet(patterns map[string]string) (patternSet, error) {
-	text := patterns[pluralop.Other.String()]
-	if text == "" {
+	otherText := patterns[pluralop.Other.String()]
+	if otherText == "" {
 		return patternSet{}, fmt.Errorf("missing CLDR other pattern")
 	}
-	other, err := compilePattern(text)
+	other, err := compilePattern(otherText)
 	if err != nil {
 		return patternSet{}, err
 	}
@@ -236,7 +236,7 @@ func compilePatternSet(patterns map[string]string) (patternSet, error) {
 	out[pluralop.Other] = other
 	for _, category := range fallbackCategories {
 		text := patterns[category.String()]
-		if text == "" {
+		if text == "" || text == otherText {
 			out[category] = other
 			continue
 		}

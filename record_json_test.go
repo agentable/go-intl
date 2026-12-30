@@ -269,6 +269,50 @@ func TestECMA402RecordJSONShapes(t *testing.T) {
 	}
 }
 
+func TestFormattedPartUnitsJSON(t *testing.T) {
+	t.Parallel()
+	duration, err := durationformat.New("en", durationformat.Options{Style: durationformat.LongStyle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hours, err := duration.FormatToParts(durationformat.Duration{Hours: 1, Minutes: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	relative, err := relativetimeformat.New("en", relativetimeformat.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quarters, err := relative.FormatToParts(3, "quarters")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		parts any
+		units []string
+	}{
+		{hours, []string{"hour", "hour", "hour", "", "minute", "minute", "minute"}},
+		{quarters, []string{"", "quarter", ""}},
+	} {
+		data, err := json.Marshal(tc.parts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var records []map[string]string
+		if err := json.Unmarshal(data, &records); err != nil {
+			t.Fatal(err)
+		}
+		if len(records) != len(tc.units) {
+			t.Fatalf("unexpected parts: %s", data)
+		}
+		for i, want := range tc.units {
+			if unit, present := records[i]["unit"]; unit != want || present != (want != "") {
+				t.Errorf("part %d in %s: unit = %q, present = %t, want %q", i, data, unit, present, want)
+			}
+		}
+	}
+}
+
 func TestDurationJSONAcceptsCamelCaseRecord(t *testing.T) {
 	t.Parallel()
 

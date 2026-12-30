@@ -156,11 +156,34 @@ func BenchmarkNumberFormat_FormatToParts_Cached(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	v := pubdecimal.Float(1234.5)
+	for _, value := range []float64{1234567.89, -1234567.89} {
+		b.Run(strconv.FormatFloat(value, 'f', -1, 64), func(b *testing.B) {
+			v := pubdecimal.Float(value)
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = format.FormatToParts(v)
+			}
+		})
+	}
+}
 
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = format.FormatToParts(v)
+func BenchmarkNumberFormat_PrecisionChoice(b *testing.B) {
+	f, err := New("en-US", Options{MaximumSignificantDigits: 3, MaximumFractionDigits: new(2), RoundingPriority: "lessPrecision"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, input := range []string{"12345.678", strings.Repeat("1", 100) + ".678"} {
+		b.Run(strconv.Itoa(len(input)), func(b *testing.B) {
+			v, err := pubdecimal.Parse(input)
+			if err != nil {
+				b.Fatal(err)
+			}
+			var buf [256]byte
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = f.AppendFormat(buf[:0], v)
+			}
+		})
 	}
 }
 

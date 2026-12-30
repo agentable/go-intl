@@ -20,7 +20,11 @@ A zero `maximumFractionDigits` is valid. An explicit zero or null
 Keep each Node case under its matching major version directory, such as
 `node-v26/`. Replay visits nested directories and includes the original
 cases for recorded differences. Verify coverage from the operation, options
-and observed parts, even if a case is renamed. NumberFormat and PluralRules
+and observed parts, even if a case is renamed. For the time-zone name topic,
+request a name style and observe a nonempty `timeZoneName` part alongside
+the resolved options. A year alone cannot cover this topic.
+
+NumberFormat and PluralRules
 convert a JSON `null` input or range endpoint to zero. Require both keys in
 a range. Use the string `"NaN"` for a NaN input.
 

@@ -31,26 +31,53 @@ func BenchmarkDateTimeFormat_ColdPatterns(b *testing.B) {
 	})
 }
 
-func BenchmarkDateTimeFormat_DateStyleShort_PerCall(b *testing.B) {
-	date := benchmarkDate()
-
-	b.ReportAllocs()
-	for b.Loop() {
-		format, err := New("en-US", benchmarkDateOptions())
-		if err != nil {
-			b.Fatal(err)
-		}
-		_ = format.Format(date)
-	}
+func BenchmarkDateTimeFormat_DateStyleShort(b *testing.B) {
+	benchmarkDateRendering(b, Options{DateStyle: ShortStyle, TimeZone: "UTC"}, "5/8/26")
 }
 
-func BenchmarkDateTimeFormat_DateStyleShort_Cached(b *testing.B) {
-	format := benchmarkDateTimeFormat(b)
-	date := benchmarkDate()
+func BenchmarkDateTimeFormat_ShortMonthFields(b *testing.B) {
+	benchmarkDateRendering(b, benchmarkDateOptions(), "May 8, 2026")
+}
 
+func benchmarkDateRendering(b *testing.B, opts Options, want string) {
+	b.Helper()
+	date := benchmarkDate()
+	format, err := New("en-US", opts)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if got := format.Format(date); got != want {
+		b.Fatalf("Format() = %q, want %q", got, want)
+	}
+	b.Run("PerCall", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			f, err := New("en-US", opts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			_ = f.Format(date)
+		}
+	})
+	b.Run("Cached", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = format.Format(date)
+		}
+	})
+}
+
+func BenchmarkDateTimeFormat_FractionalRange(b *testing.B) {
+	f, err := New("en-US", Options{TimeZone: "UTC", Second: NumericFieldStyle, FractionalSecondDigits: 3})
+	if err != nil {
+		b.Fatal(err)
+	}
+	start, end := time.UnixMilli(1), time.UnixMilli(2)
+	var buf [128]byte
+	_ = f.AppendFormatRange(buf[:0], start, end)
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = format.Format(date)
+		_ = f.AppendFormatRange(buf[:0], start, end)
 	}
 }
 
@@ -58,6 +85,7 @@ func BenchmarkDateTimeFormat_DateTimeRange_Cached(b *testing.B) {
 	format := benchmarkDateTimeFormat(b)
 	start := benchmarkDate()
 	end := start.AddDate(0, 0, 2)
+	_ = format.FormatRange(start, end)
 
 	b.ReportAllocs()
 	for b.Loop() {
@@ -95,6 +123,7 @@ func BenchmarkDateTimeFormat_Options(b *testing.B) {
 	}{
 		{"day-only", "en-US", Options{Day: NumericFieldStyle, TimeZone: "UTC"}},
 		{"styles", "en-US", Options{DateStyle: ShortStyle, TimeStyle: LongStyle, TimeZone: "America/New_York"}},
+		{"date-clock", "en", Options{TimeZone: "UTC", HourCycle: H12HourCycle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Year: NumericFieldStyle, Month: NumericMonthStyle, Day: NumericFieldStyle}},
 		{"hour", "en", hour},
 		{"hour-extensions", "en-u-ca-gregory-hc-h23-nu-arab", hour},
 	} {
@@ -135,7 +164,7 @@ func benchmarkDateTimeFormat(b *testing.B) *DateTimeFormat {
 }
 
 func benchmarkDateOptions() Options {
-	return Options{Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle}
+	return Options{TimeZone: "UTC", Year: NumericFieldStyle, Month: ShortMonthStyle, Day: NumericFieldStyle}
 }
 
 func benchmarkDate() time.Time {

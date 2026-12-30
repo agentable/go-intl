@@ -3,6 +3,7 @@ package decimal
 import (
 	"math"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,9 @@ func (d Decimal) AppendCanonical(dst []byte) []byte {
 	}
 	digits := d.digits()
 	if int(d.exp) >= len(digits) && overflowsIntl(int64(d.exp), digits) {
+		if int(d.exp) > len(digits) {
+			dst = slices.Grow(dst, int(d.exp))
+		}
 		return d.AppendUnsigned(dst, 1, 0, false)
 	}
 	if d.exp > 0 && int(d.exp) <= 24 && len(digits) <= int(d.exp)+18 {

@@ -482,6 +482,22 @@ func TestLoadUnitsRejectsInvalidPluralPatterns(t *testing.T) {
 	}
 }
 
+func TestLoadUnitsRejectsDuplicateIdentifiers(t *testing.T) {
+	t.Parallel()
+	const speed = `"speed-meter-per-second":{"unitPattern-count-other":"{0} A","perUnitPattern":"{0} per A"}`
+	const other = `"x-meter-per-second":{"unitPattern-count-other":"{0} B"}`
+	root := t.TempDir()
+	path := filepath.Join(root, "cldr-units-full", "main", "en", "units.json")
+	for _, fields := range []string{speed + "," + other, other + "," + speed} {
+		body := unitCompositionFixture("{0}/{1}", "", `"unitPattern-count-other":"{0} meters"`)
+		mustWriteFile(t, path, strings.Replace(body, `"long":{`, `"long":{`+fields+",", 1))
+		_, err := loadUnits(root, []string{"en"})
+		if err == nil || !strings.Contains(err.Error(), "long x-meter-per-second: duplicate unit meter-per-second") {
+			t.Fatalf("loadUnits() error = %v, want duplicate compound unit", err)
+		}
+	}
+}
+
 func TestLoadUnitsAllowsMissingPerUnitPattern(t *testing.T) {
 	t.Parallel()
 

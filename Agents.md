@@ -21,13 +21,23 @@ formatting without rewriting Go files.
 | `task lint` | Check manifests and run the pinned linter on both modules |
 | `task modules:verify` | Check tidy diffs, vet, and test both modules. Run root checks with `GOWORK=off` and root tests with `-race` |
 | `task build:size` | Compare binary sizes for constructors, unit and time zone enumeration, and NumberFormat rendering |
-| `task conformance:verify` | Check fixture coverage, recorded differences, and Node v26 fixtures in Go |
+| `task conformance:verify` | Validate fixture metadata, recorded differences, and required Node observations |
 | `task conformance:witness` | Check files for the active Node major version without replaying Intl calls |
 | `task conformance:replay` | Run the original Node cases in UTC, including recorded differences |
 | `task data:contract` | Test the bundled data without regenerating it |
 | `task data:verify` | Regenerate data in a temporary directory and compare it byte for byte with committed files |
 | `task verify` | Format code, then run lint, module checks, conformance, data contracts, and vulnerability checks |
 | `task deps:update` | Tidy both modules and sync `go.work` |
+
+The coverage report counts all fixtures. Go tests skip originals with
+accepted differences and run their independent witnesses. Node replay
+also runs the original observations. Count Go passes and skips from the
+test results separately.
+
+For first-use costs, run one benchmark iteration per fresh process, for
+example `go test ./listformat -run '^$' -bench '^BenchmarkListFormat_New$' -benchmem -benchtime=1x -count=1`.
+For repeated construction, use `-benchtime=1000x -count=10` and report
+the first batch separately when it includes initial data loading.
 
 When updating Node fixtures, use `task conformance:replay` with Node 26.
 It reports the runtime versions and the source of any mismatch. Check the

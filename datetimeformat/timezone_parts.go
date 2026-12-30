@@ -13,7 +13,7 @@ func (f *DateTimeFormat) timeZonePatternName(width int, t time.Time) string {
 	if width >= 4 {
 		form = cldrtimezone.TimeZoneNameLong
 	}
-	return f.localizedTimeZonePatternName(form, width, t)
+	return f.localizedTimeZonePatternName(form, t)
 }
 
 func (f *DateTimeFormat) genericTimeZonePatternName(width int, t time.Time) string {
@@ -21,7 +21,7 @@ func (f *DateTimeFormat) genericTimeZonePatternName(width int, t time.Time) stri
 	if width >= 4 {
 		form = cldrtimezone.TimeZoneNameLongGeneric
 	}
-	return f.localizedTimeZonePatternName(form, width, t)
+	return f.localizedTimeZonePatternName(form, t)
 }
 
 func (f *DateTimeFormat) offsetTimeZonePatternName(t time.Time) string {
@@ -33,15 +33,16 @@ func (f *DateTimeFormat) offsetTimeZonePatternName(t time.Time) string {
 	return cldrtimezone.GMTOffsetName(cldrtimezone.Locale(f.cldrLoc), info.OffsetMs, form, f.resolved.NumberingSystem)
 }
 
-func (f *DateTimeFormat) localizedTimeZonePatternName(form cldrtimezone.TimeZoneName, width int, t time.Time) string {
+func (f *DateTimeFormat) localizedTimeZonePatternName(form cldrtimezone.TimeZoneName, t time.Time) string {
 	loc := cldrtimezone.Locale(f.cldrLoc)
 	zone, info := resolvedTimeZoneInfo(f.resolved.TimeZone, f.location, t)
-	useStandard := false
-	if !info.IsDST && (form == cldrtimezone.TimeZoneNameShortGeneric || form == cldrtimezone.TimeZoneNameLongGeneric) {
-		const neighborhood = 184 * 24 * time.Hour
-		useStandard = !tz.HasDSTBetween(f.location, t.Add(-neighborhood), t.Add(neighborhood))
-	}
-	if zone != "" && zone != "Local" {
+	// A canonical offset has no zone or metazone display name.
+	if zone != "" && zone != "Local" && zone[0] != '+' && zone[0] != '-' {
+		useStandard := false
+		if !info.IsDST && (form == cldrtimezone.TimeZoneNameShortGeneric || form == cldrtimezone.TimeZoneNameLongGeneric) {
+			const neighborhood = 184 * 24 * time.Hour
+			useStandard = !tz.HasDSTBetween(f.location, t.Add(-neighborhood), t.Add(neighborhood))
+		}
 		if name := cldrtimezone.TimeZoneDisplayName(loc, zone, form, info.IsDST, useStandard, metazoneMillis(t), info.OffsetMs, f.resolved.NumberingSystem); name != "" {
 			return name
 		}

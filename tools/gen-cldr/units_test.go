@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestRunGeneratesUnitDomain asserts the generator emits the unit domain as a
-// self-contained const-only payload at internal/cldr/unit/data.go, and no longer
-// emits the retired root units.go or the root UnitSupportedLocales accessor.
 func TestRunGeneratesUnitDomain(t *testing.T) {
 	t.Parallel()
 
@@ -38,8 +35,6 @@ func TestRunGeneratesUnitDomain(t *testing.T) {
 		t.Fatalf("root units.go should no longer be generated, stat err = %v", err)
 	}
 
-	// The unit domain payload is a const-only data.go carrying the blobs and the
-	// private _data table the decoder reads.
 	payload, err := os.ReadFile(filepath.Join(out, "unit", "data.go"))
 	if err != nil {
 		t.Fatalf("read unit/data.go: %v", err)
@@ -49,7 +44,7 @@ func TestRunGeneratesUnitDomain(t *testing.T) {
 	}
 	unitData := readGeneratedStringTable(t, filepath.Join(out, "unit", "data.go"))
 	if !containsAll(unitData, "{0} meter", "{0} meters", "{0} hour", "{0} hr", "{0}ms") {
-		t.Fatalf("unit/data.go _data missing expected unit strings:\n%s", unitData)
+		t.Fatalf("unit/data.bin missing expected unit strings:\n%s", unitData)
 	}
 
 	// The retired root supported.go literal file must no longer be generated; the
@@ -78,7 +73,7 @@ func TestRunDropsUnsupportedUnitsFromDomain(t *testing.T) {
 	root := filepath.Join(dir, "node_modules")
 	writeRuntimeCLDRFixtures(t, root)
 	for _, loc := range []string{"en", "en-US", "zh", "zh-Hans", "zh-Hans-CN"} {
-		units := `{"main":{"` + loc + `":{"units":{"durationUnit-type-hm":{"durationUnitPattern":"hh:mm"},"long":{"10p-1":{"unitPrefixPattern":"deci{0}"},"per":{"compoundUnitPattern":"{0} per {1}"},"power2":{"compoundUnitPattern1":"square {0}"},"length-meter":{"displayName":"meters","unitPattern-count-one":"{0} meter","unitPattern-count-other":"{0} meters"},"length-furlong":{"unitPattern-count-other":"{0} yards"}},"short":{"per":{"compoundUnitPattern":"{0}/{1}"},"length-meter":{"unitPattern-count-one":"{0} m","unitPattern-count-other":"{0} m"},"length-furlong":{"unitPattern-count-other":"{0} yd"}},"narrow":{"per":{"compoundUnitPattern":"{0}/{1}"},"length-meter":{"unitPattern-count-one":"{0}m","unitPattern-count-other":"{0}m"},"length-furlong":{"unitPattern-count-other":"{0}yd"}}}}}}`
+		units := `{"main":{"` + loc + `":{"units":{"durationUnit-type-hm":{"durationUnitPattern":"hh:mm"},"long":{"10p-1":{"unitPrefixPattern":"deci{0}"},"per":{"compoundUnitPattern":"{0} per {1}"},"power2":{"compoundUnitPattern1":"square {0}"},"length-meter":{"displayName":"meters","unitPattern-count-one":"{0} meter","unitPattern-count-other":"{0} meters"},"length-furlong":{"unitPattern-count-other":"{0} furlongs"}},"short":{"per":{"compoundUnitPattern":"{0}/{1}"},"length-meter":{"unitPattern-count-one":"{0} m-short","unitPattern-count-other":"{0} m-short"},"length-furlong":{"unitPattern-count-other":"{0} fur-short"}},"narrow":{"per":{"compoundUnitPattern":"{0}/{1}"},"length-meter":{"unitPattern-count-one":"{0}m-narrow","unitPattern-count-other":"{0}m-narrow"},"length-furlong":{"unitPattern-count-other":"{0}fur-narrow"}}}}}}`
 		path := filepath.Join(root, "cldr-units-full", "main", loc, "units.json")
 		if err := os.WriteFile(path, []byte(units), 0o666); err != nil {
 			t.Fatalf("write units %s: %v", loc, err)
@@ -97,12 +92,14 @@ func TestRunDropsUnsupportedUnitsFromDomain(t *testing.T) {
 	if err := Run(context.Background(), Config{CLDRDir: root, OutDir: out, VersionFile: versionPath, ProfileFile: writeLocaleProfileFixture(t, dir), TZDataLock: writeTZDataFixture(t)}, log); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	payload, err := os.ReadFile(filepath.Join(out, "unit", "data.go"))
-	if err != nil {
-		t.Fatalf("read unit/data.go: %v", err)
+	data := readGeneratedStringTable(t, filepath.Join(out, "unit", "data.go"))
+	if !containsAll(data, "{0} meters", "{0} m-short", "{0}m-narrow") {
+		t.Fatal("unit/data.bin is missing meter patterns")
 	}
-	if strings.Contains(string(payload), "yards") || strings.Contains(string(payload), "{0}yd") {
-		t.Fatalf("unit/data.go contains unsupported furlong patterns:\n%s", payload)
+	for _, pattern := range []string{"{0} furlongs", "{0} fur-short", "{0}fur-narrow"} {
+		if strings.Contains(data, pattern) {
+			t.Errorf("unit/data.bin contains unsupported pattern %q", pattern)
+		}
 	}
 }
 

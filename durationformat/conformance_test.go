@@ -92,6 +92,11 @@ func conformanceDurationOptions(t testing.TB, fixture conformance.Fixture) Optio
 	var opts Options
 	for key, raw := range fixture.OptionFields(t) {
 		if key == "fractionalDigits" {
+			// GetNumberOption converts an explicit null to zero.
+			if raw.Kind() == jsontext.KindNull {
+				opts.FractionalDigits = new(0)
+				continue
+			}
 			if raw.Kind() != jsontext.KindNumber {
 				t.Fatalf("fixture %s: fractionalDigits must be a number, got %s", fixture.ID, raw)
 			}

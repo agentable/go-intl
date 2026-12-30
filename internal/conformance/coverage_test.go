@@ -655,6 +655,37 @@ removal_path: replay
 	}
 }
 
+func TestPluralRangeWitness(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "pluralrules")
+	const fields = `"locale":"en","feature":"selectRange","options":{},"input":{"start":-1,"end":1}`
+	writeCoverageFixtureFile(t, root, "node-v26/range.json", `[{"id":"test-node-v26-range","source":"node:v26.15.0:pluralrules",`+fields+`,"expected":"other"}]`)
+	writeDivergenceFile(t, root, `id: test-node-v26-range
+source: node:v26.15.0:pluralrules
+owner: pluralrules
+status: accepted
+reason: difference
+adopted_fixture: adopted
+review_after: 2999-01-01
+removal_path: replay
+`)
+	const manual = `[{"id":"adopted","source":"manual",` + fields + `,"expected":"one"}]`
+	for _, invalid := range []string{
+		strings.Replace(manual, `"one"`, `"other"`, 1),
+		strings.Replace(manual, `"end":1`, `"end":2`, 1),
+		strings.Replace(manual, "selectRange", "select", 1),
+	} {
+		writeCoverageFixtureFile(t, root, "manual/range.json", invalid)
+		if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) {
+			t.Errorf("invalid range witness %s: %v", invalid, err)
+		}
+	}
+	writeCoverageFixtureFile(t, root, "manual/range.json", manual)
+	if err := ValidateDivergences(root); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTextDivergenceRequiresIndependentResult(t *testing.T) {
 	t.Parallel()
 	for _, owner := range []string{"locale", "pluralrules", "displaynames"} {

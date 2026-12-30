@@ -101,42 +101,26 @@ func TestQuarterStyles(t *testing.T) {
 func TestSingularUnitAliases(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		input Unit
-		want  Unit
-		ok    bool
-	}{
-		{input: Second, want: Second, ok: true},
-		{input: Unit("seconds"), want: Second, ok: true},
-		{input: Minute, want: Minute, ok: true},
-		{input: Unit("minutes"), want: Minute, ok: true},
-		{input: Hour, want: Hour, ok: true},
-		{input: Unit("hours"), want: Hour, ok: true},
-		{input: Day, want: Day, ok: true},
-		{input: Unit("days"), want: Day, ok: true},
-		{input: Week, want: Week, ok: true},
-		{input: Unit("weeks"), want: Week, ok: true},
-		{input: Month, want: Month, ok: true},
-		{input: Unit("months"), want: Month, ok: true},
-		{input: Quarter, want: Quarter, ok: true},
-		{input: Unit("quarters"), want: Quarter, ok: true},
-		{input: Year, want: Year, ok: true},
-		{input: Unit("years"), want: Year, ok: true},
-		{input: Unit("monthes")},
-		{input: Unit("bad")},
+	f, err := New("en-US", Options{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range tests {
-		t.Run(string(tc.input), func(t *testing.T) {
-			t.Parallel()
-
-			got, _, ok := singularUnit(tc.input)
-			if ok != tc.ok {
-				t.Fatalf("singularUnit(%q) ok = %v, want %v", tc.input, ok, tc.ok)
+	for _, unit := range []Unit{Second, Minute, Hour, Day, Week, Month, Quarter, Year} {
+		plural := unit + "s"
+		want := []Part{{PartLiteral, "in ", ""}, {PartInteger, "3", unit}, {PartLiteral, " " + string(plural), ""}}
+		for _, input := range []Unit{unit, plural} {
+			if got, err := f.Format(3, input); err != nil || got != "in 3 "+string(plural) {
+				t.Errorf("Format(3, %q) = %q, %v", input, got, err)
 			}
-			if got != tc.want {
-				t.Fatalf("singularUnit(%q) = %q, want %q", tc.input, got, tc.want)
+			if got, err := f.FormatToParts(3, input); err != nil || !slices.Equal(got, want) {
+				t.Errorf("FormatToParts(3, %q) = %v, %v, want %v", input, got, err, want)
 			}
-		})
+		}
+	}
+	for _, input := range []Unit{"monthes", "bad"} {
+		if _, err := f.Format(3, input); !errors.Is(err, intl.ErrInvalidValue) {
+			t.Errorf("Format(3, %q) error = %v", input, err)
+		}
 	}
 }
 

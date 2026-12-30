@@ -1,7 +1,6 @@
 package datetimeformat
 
 import (
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -353,20 +352,4 @@ func hourPatternValue(field rune, t localTime, uses24Hour bool) int {
 		return 12
 	}
 	return hour
-}
-
-func fractionalSecondValue(nanosecond, width int) string {
-	if width > 9 {
-		width = 9
-	}
-	divisor := 1_000_000_000
-	for range width {
-		divisor /= 10
-	}
-	value := nanosecond / divisor
-	out := strconv.Itoa(value)
-	for len(out) < width {
-		out = "0" + out
-	}
-	return out
 }

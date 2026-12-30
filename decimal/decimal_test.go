@@ -208,3 +208,20 @@ func BenchmarkParseLong(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkStoredIntegerAppend(b *testing.B) {
+	input := "1" + strings.Repeat("0", 65535)
+	var value decimal.Value
+	if err := value.UnmarshalText([]byte(input)); err != nil {
+		b.Fatal(err)
+	}
+	if value.String() != input {
+		b.Fatal("lost trailing zeros")
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := value.AppendText(nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -28,6 +28,11 @@ explicit-zone option.
 
 ## Display
 
+For an explicit signed offset, use localized GMT formatting directly.
+Preserve the requested name style even at zero. In `en-US`, `-00` displays
+as `GMT` with `short` and `GMT+0` with `shortOffset`. Named zones such as
+`Etc/GMT+5` still use the name lookup rules below.
+
 Metazone periods include their start and exclude their end. Reject empty,
 reversed, out-of-order or overlapping periods during generation. Preserve
 gaps so a missing name can fall back to localized GMT, as in `Asia/Chita`

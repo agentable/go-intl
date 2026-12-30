@@ -59,6 +59,10 @@ func TestLocalizedConnectors(t *testing.T) {
 		connector string
 		want      string
 	}{
+		{"he", Conjunction, LongStyle, []string{"A", "B", "C"}, " ו-", "A, B ו-C"},
+		{"he", Conjunction, LongStyle, []string{"A", "B", "ב"}, " ו", "A, B וב"},
+		{"he", Conjunction, LongStyle, []string{"A", "B", ""}, " ו", "A, B ו"},
+		{"es", Disjunction, LongStyle, []string{"A", "8", ""}, " o ", "A, 8 o "},
 		{"es-MX", Conjunction, LongStyle, []string{"uno", "iglesia"}, " e ", "uno e iglesia"},
 		{"es-MX", Conjunction, LongStyle, []string{"uno", "hielo"}, " y ", "uno y hielo"},
 		{"es-419", Disjunction, LongStyle, []string{"uno", "dos", "11 horas"}, " u ", "uno, dos u 11 horas"},
@@ -81,8 +85,14 @@ func TestLocalizedConnectors(t *testing.T) {
 		if got := f.Format(tc.items); got != tc.want {
 			t.Errorf("%s Format(%q) = %q, want %q", tc.tag, tc.items, got, tc.want)
 		}
-		if got := string(f.AppendFormat([]byte("+"), tc.items)); got != "+"+tc.want {
-			t.Errorf("%s AppendFormat(%q) = %q, want %q", tc.tag, tc.items, got, "+"+tc.want)
+		want := "+" + tc.want
+		for _, capacity := range []int{len(want) - 1, len(want)} {
+			buf := make([]byte, 1, capacity)
+			buf[0] = '+'
+			got := f.AppendFormat(buf, tc.items)
+			if string(got) != want || (capacity == len(want) && &got[0] != &buf[0]) {
+				t.Errorf("%s AppendFormat(%q, cap %d) = %q, cap %d, want %q", tc.tag, tc.items, capacity, got, cap(got), want)
+			}
 		}
 		parts := f.FormatToParts(tc.items)
 		last := tc.items[len(tc.items)-1]

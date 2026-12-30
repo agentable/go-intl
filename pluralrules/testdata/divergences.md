@@ -27,3 +27,12 @@ reason: Resolved 2026-10-03. The original assertion reviewed at FormatJS 4bfe08a
 native_witness: pluralrules-node-v26-8-1-compact-fr-1200000
 review_after: 2026-12-31
 removal_path: Recheck on a FormatJS reference update; resolve when this distinct source assertion reflects complete compact data, or reconsider if ECMA-402 or pinned CLDR changes. Keep the standard and compact native witnesses so the accepted difference cannot erase notation semantics.
+
+id: pluralrules-node-v26-15-0-opposite-signs
+source: node:v26.15.0:pluralrules
+owner: pluralrules
+status: accepted
+adopted_fixture: plural-range-opposite-signs
+reason: Node 26.15.0 with ICU 78.3 returns other. ResolvePluralRange returns one for identical formatted digit strings before consulting the range table.
+review_after: 2027-06-30
+removal_path: Replay after a Node or ICU change and resolve when the categories agree.

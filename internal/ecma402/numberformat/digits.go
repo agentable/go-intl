@@ -42,22 +42,14 @@ func FormatNumericAppend(dst []byte, d decimal.Decimal, resolved ResolvedDigitOp
 	opts := resolved.DigitOptions
 	roundingType := resolved.RoundingType
 	switch roundingType {
-	case RoundingTypeMorePrecision:
-		fixedRounded, fixedNeg := roundFixed(d, opts)
+	case RoundingTypeMorePrecision, RoundingTypeLessPrecision:
+		// Significant rounding can carry into the next magnitude. The fixed
+		// magnitude is known without rounding the input.
 		sigRounded, sigNeg := roundSignificant(d, opts)
 		fixedIsMorePrecise := -opts.MaximumFractionDigits < significantRoundingMagnitude(sigRounded, opts)
-		if fixedIsMorePrecise {
-			return appendFixed(dst, fixedRounded, fixedNeg, opts)
+		if fixedIsMorePrecise == (roundingType == RoundingTypeLessPrecision) {
+			return appendSignificant(dst, sigRounded, sigNeg, opts)
 		}
-		return appendSignificant(dst, sigRounded, sigNeg, opts)
-	case RoundingTypeLessPrecision:
-		fixedRounded, fixedNeg := roundFixed(d, opts)
-		sigRounded, sigNeg := roundSignificant(d, opts)
-		fixedIsMorePrecise := -opts.MaximumFractionDigits < significantRoundingMagnitude(sigRounded, opts)
-		if !fixedIsMorePrecise {
-			return appendFixed(dst, fixedRounded, fixedNeg, opts)
-		}
-		return appendSignificant(dst, sigRounded, sigNeg, opts)
 	case RoundingTypeSignificantDigits:
 		rounded, negative := roundSignificant(d, opts)
 		return appendSignificant(dst, rounded, negative, opts)

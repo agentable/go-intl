@@ -30,5 +30,74 @@
     "options": {"style": "long", "milliseconds": "numeric", "fractionalDigits": 0},
     "input": {"seconds": 9007199254740991, "nanoseconds": 999},
     "expected": "9\u00a0007\u00a0199\u00a0254\u00a0740\u00a0991 секунда"
+  },
+  {
+    "id": "durationformat-node-v26-15-0-null-fractional-digits",
+    "source": "node:v26.15.0:durationformat",
+    "locale": "en",
+    "options": {
+      "style": "digital",
+      "fractionalDigits": null
+    },
+    "input": {
+      "nanoseconds": -123456789
+    },
+    "expected": "-0:00:00",
+    "expectedParts": [
+      {
+        "type": "minusSign",
+        "value": "-",
+        "unit": "hour"
+      },
+      {
+        "type": "integer",
+        "value": "0",
+        "unit": "hour"
+      },
+      {
+        "type": "literal",
+        "value": ":"
+      },
+      {
+        "type": "integer",
+        "value": "00",
+        "unit": "minute"
+      },
+      {
+        "type": "literal",
+        "value": ":"
+      },
+      {
+        "type": "integer",
+        "value": "00",
+        "unit": "second"
+      }
+    ],
+    "expectedResolvedOptions": {
+      "locale": "en",
+      "numberingSystem": "latn",
+      "style": "digital",
+      "years": "short",
+      "yearsDisplay": "auto",
+      "months": "short",
+      "monthsDisplay": "auto",
+      "weeks": "short",
+      "weeksDisplay": "auto",
+      "days": "short",
+      "daysDisplay": "auto",
+      "hours": "numeric",
+      "hoursDisplay": "always",
+      "minutes": "2-digit",
+      "minutesDisplay": "always",
+      "seconds": "2-digit",
+      "secondsDisplay": "always",
+      "milliseconds": "numeric",
+      "millisecondsDisplay": "auto",
+      "microseconds": "numeric",
+      "microsecondsDisplay": "auto",
+      "nanoseconds": "numeric",
+      "nanosecondsDisplay": "auto",
+      "fractionalDigits": 0
+    }
   }
 ]

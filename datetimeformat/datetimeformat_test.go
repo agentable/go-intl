@@ -620,6 +620,36 @@ func TestDateTimeFormatRejectsInvalidTimeZone(t *testing.T) {
 	}
 }
 
+func TestDateTimeFormatSnapshotsDefaultTimeZone(t *testing.T) {
+	makeFormat := func(zone string) *DateTimeFormat {
+		t.Helper()
+		restore, err := tz.OverrideDefaultForTest(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(restore)
+		f, err := New("en-US", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	east := makeFormat("+0530")
+	west := makeFormat("-08")
+	instant := time.Date(2026, time.May, 7, 20, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		f          *DateTimeFormat
+		zone, date string
+	}{{east, "+05:30", "5/8/2026"}, {west, "-08:00", "5/7/2026"}} {
+		if got := tc.f.ResolvedOptions().TimeZone; got != tc.zone {
+			t.Errorf("TimeZone = %q, want %q", got, tc.zone)
+		}
+		if got := tc.f.Format(instant); got != tc.date {
+			t.Errorf("%s date = %q, want %q", tc.zone, got, tc.date)
+		}
+	}
+}
+
 func TestDateTimeFormatUsesDefaultTimeZoneWhenOmitted(t *testing.T) {
 	for _, tc := range []struct {
 		name            string

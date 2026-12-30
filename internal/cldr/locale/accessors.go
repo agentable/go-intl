@@ -235,7 +235,7 @@ func (l Locale) DefaultNumberingSystem() string {
 // HourCyclePreference checks language-region then region data for each preferred
 // region in order. Missing time data uses ECMA-402's h23 fallback.
 func HourCyclePreference(language string, regions ...string) []string {
-	preferenceOnce.Do(loadPreferenceData)
+	hourCycleOnce.Do(loadHourCycles)
 	for _, region := range regions {
 		if region == "" {
 			continue
@@ -269,7 +269,7 @@ func MinimalDaysInFirstWeek(region string) int {
 // CalendarPreference returns the region's calendar preference list, falling back
 // to the world ("001") default.
 func CalendarPreference(region string) []string {
-	preferenceOnce.Do(loadPreferenceData)
+	calendarOnce.Do(loadCalendars)
 	if data, ok := calendarPreference[region]; ok {
 		return slices.Clone(data)
 	}
@@ -279,20 +279,20 @@ func CalendarPreference(region string) []string {
 // HasCalendarPreference reports whether the region has an explicit calendar
 // preference.
 func HasCalendarPreference(region string) bool {
-	preferenceOnce.Do(loadPreferenceData)
+	calendarOnce.Do(loadCalendars)
 	_, ok := calendarPreference[region]
 	return ok
 }
 
 // HasWeekPreference reports whether the region can override the locale's week data.
 func HasWeekPreference(region string) bool {
-	preferenceOnce.Do(loadPreferenceData)
+	weekOnce.Do(loadWeeks)
 	_, ok := weekPreferenceByRegion[region]
 	return ok
 }
 
 func weekPreferenceRecord(region string) weekPreference {
-	preferenceOnce.Do(loadPreferenceData)
+	weekOnce.Do(loadWeeks)
 	if data, ok := weekPreferenceByRegion[region]; ok {
 		return data
 	}

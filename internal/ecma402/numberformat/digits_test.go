@@ -1,6 +1,7 @@
 package ecma402nf
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/agentable/go-intl/internal/decimal"
@@ -152,6 +153,16 @@ func TestFormatNumericToStringPriorityReturnsChosenRoundedValue(t *testing.T) {
 			in:        "1.2345",
 			formatted: "1.235",
 			rounded:   "1.235",
+		},
+		{
+			name: "less precision chooses significant after carry",
+			opts: DigitOptions{MinimumIntegerDigits: 1, MinimumFractionDigits: 2, MaximumFractionDigits: 2, MinimumSignificantDigits: 1, MaximumSignificantDigits: 3, RoundingIncrement: 1, RoundingMode: "halfExpand", RoundingPriority: "lessPrecision", TrailingZeroDisplay: "auto"},
+			in:   "9.995", formatted: "10", rounded: "10",
+		},
+		{
+			name: "less precision chooses significant for long coefficient",
+			opts: DigitOptions{MinimumIntegerDigits: 1, MaximumFractionDigits: 2, MinimumSignificantDigits: 1, MaximumSignificantDigits: 3, RoundingIncrement: 1, RoundingMode: "halfExpand", RoundingPriority: "lessPrecision", TrailingZeroDisplay: "auto"},
+			in:   strings.Repeat("1", 100) + ".678", formatted: "111" + strings.Repeat("0", 97), rounded: "111" + strings.Repeat("0", 97),
 		},
 		{
 			name:      "less precision chooses fixed candidate",

@@ -100,6 +100,9 @@ func loadUnits(root string, locales []string) (map[string]Units, error) {
 					return nil, fmt.Errorf("parse %s %s %s: unitPattern-count-other missing", path, width, key)
 				}
 				data := units[unit]
+				if _, exists := data.Patterns[width][unit]; exists {
+					return nil, fmt.Errorf("parse %s %s %s: duplicate unit %s", path, width, key, unit)
+				}
 				if data.Patterns == nil {
 					data.Patterns = make(map[string]map[string]map[string]string)
 				}

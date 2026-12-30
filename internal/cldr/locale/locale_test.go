@@ -2,6 +2,7 @@ package cldrlocale
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/agentable/go-intl/internal/testcontract"
@@ -40,7 +41,7 @@ func assertRegistryQueriesDoNotDecodeHeavyBlobs(t *testing.T) {
 	if numberingByLocale != nil {
 		t.Error("registry query decoded the numbering blob; narrow index must not")
 	}
-	if hourCyclePreference != nil {
+	if hourCyclePreference != nil || weekPreferenceByRegion != nil || calendarPreference != nil {
 		t.Error("registry query decoded the preference blob; narrow index must not")
 	}
 }
@@ -79,6 +80,35 @@ func TestAvailableLocalesReturnsCopy(t *testing.T) {
 	t.Parallel()
 
 	testcontract.AssertStringSliceReturnsCopy(t, "AvailableLocales", AvailableLocales)
+}
+
+func TestPreferenceTablesLoadIndependently(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		read func()
+	}{
+		{"hour", func() { HourCyclePreference("", "US") }},
+		{"calendar", func() { CalendarPreference("TH") }},
+		{"week", func() { FirstDayOfWeek("US") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if !testprocess.RunInFreshProcess(t, "GO_INTL_LOCALE_PREFERENCE_SUBPROCESS") {
+				return
+			}
+			var group sync.WaitGroup
+			for range 4 {
+				group.Go(tc.read)
+			}
+			group.Wait()
+			if (hourCyclePreference != nil) != (tc.name == "hour") ||
+				(weekPreferenceByRegion != nil) != (tc.name == "week") ||
+				(calendarPreference != nil) != (tc.name == "calendar") {
+				t.Fatalf("%s query loaded unexpected preference tables", tc.name)
+			}
+		})
+	}
 }
 
 func TestPreferenceAccessorsReturnCopies(t *testing.T) {

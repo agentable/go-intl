@@ -297,6 +297,9 @@ func ParseTagWithUnicode(s string, maximize SubtagMaximizer) (canonical, without
 
 func splitDash(dst []string, s string) []string {
 	for {
+		if len(dst) == cap(dst) {
+			dst = slices.Grow(dst, 1+strings.Count(s, "-"))
+		}
 		part, rest, ok := strings.Cut(s, "-")
 		dst = append(dst, part)
 		if !ok {

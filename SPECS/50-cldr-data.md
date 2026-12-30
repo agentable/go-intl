@@ -41,6 +41,10 @@ Each currency fraction record, including `DEFAULT`, must supply `_digits` in the
 
 Require unit data for each number data locale because NumberFormat looks up units by that exact tag. For each supplied simple unit and width, require an `other` form. Each `other` pattern for a simple or direct compound unit must contain exactly one `{0}` and visible unit text or a symbol. Other plural forms may omit `{0}` when words express the quantity. An optional `perUnitPattern` requires exactly one `{0}`. Generic compound units, currency name patterns and [list patterns](41-listformat.md) require exactly one `{0}` and one `{1}` in either order. Reject extra placeholders or unmatched braces.
 
+Within each locale and width, reject distinct CLDR keys that normalize to
+the same unit identifier. Otherwise the plural forms from one key can be
+combined with the per-unit pattern from another.
+
 Each standard percent, standard currency and accounting subpattern needs one number body and exactly one matching marker (`%` or `¤`). Check both the positive and any explicit negative subpattern, including currency-specific overrides. These affixes do not support LDML quoting. Compact and currency name templates use their own rules.
 
 The generator rejects language matching profiles with more than 64 match variables because each region uses a 64-bit mask.
@@ -51,6 +55,10 @@ The generator rejects language matching profiles with more than 64 match variabl
 Keep an immutable package per domain under `internal/cldr`. Each owns its schema, locale index, embedded `data.bin` payload, zero-`init()` static `codec.Span`/`flateblob` descriptors, and typed lookup operations. The unified generator (`tools/gen-cldr` in the private `./tools` module) emits deterministically ordered data, deduplicated plural rules, zero-`map` sorted alias arrays, packed zero-`flate` `likelySubtags` tables, and stable provenance without a timestamp. Keep generation and verification tooling strictly inside `./tools` outside the root module's import graph. Data inputs and npm packages are build-time dependencies of the generators.
 
 Partition embedded payloads by access pattern and locale chunk so enumerating a support index or formatting one locale does not inflate unrelated locales. Decode a requested domain or locale once, publish it safely to concurrent readers, and keep returned mutable views independent. Use domain-private key or string tables when sharing them would retain unrelated packages in the binary. Locale matchers consume their compiled supported set without reading full message or date patterns.
+
+Load week data, hour cycles and calendar preferences independently. A first
+call to `WeekInfo` needs only the week table, even when several callers
+request it concurrently.
 
 ## Publishing a generated profile
 

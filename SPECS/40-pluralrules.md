@@ -56,6 +56,12 @@ compares both the displayed mantissa and its exponent. When the endpoints
 differ, look up the ordered category pair in the locale's range table and
 use `other` for an absent pair. An infinity's category is `other`.
 
+For English cardinal rules, −1 and 1 both produce the digits `1`, so the
+range selects `one`. Node v26.15.0 with ICU 78.3 selects `other`. Keep the
+[original observation](../pluralrules/testdata/conformance/node-v26/range.json)
+and the [independent expectation](../pluralrules/testdata/conformance/manual/bridge-equality.json)
+together when reviewing this difference.
+
 During generation, a key starting with `pluralRange-start-` must name
 both categories joined by `-end-`. Reject incomplete entries even when
 the locale also supplies valid pairs.

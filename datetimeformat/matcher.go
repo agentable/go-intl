@@ -156,7 +156,9 @@ func adjustNumericField(format *skeletonFormat, current *NumericStyle, requested
 	if requested == "" || *current == requested {
 		return
 	}
-	format.Pattern = adjustPatternFields(format.Pattern, string(char), numericPatternWidthFor(char, requested))
+	if strings.IndexByte(format.Pattern, char) >= 0 {
+		format.Pattern = adjustPatternFields(format.Pattern, string(char), numericPatternWidthFor(char, requested))
+	}
 	*current = requested
 }
 

@@ -43,6 +43,8 @@ func TestDurationConformanceObservations(t *testing.T) {
 		{"negative fraction", conformance.Fixture{Options: jsontext.Value(`{"style":"digital","fractionalDigits":-0.5}`), Expected: new("0:00:01")}, "fractionalDigits"},
 		{"excess fraction", conformance.Fixture{Options: jsontext.Value(`{"style":"digital","fractionalDigits":9.5}`), Expected: new("0:00:01.000000000")}, "fractionalDigits"},
 		{"invalid integer", conformance.Fixture{Options: jsontext.Value(`{"fractionalDigits":10}`), ErrorCode: "invalid_option"}, ""},
+		{"omitted precision for negative fraction", conformance.Fixture{Options: jsontext.Value(`{"style":"digital"}`), Input: jsontext.Value(`{"nanoseconds":-123456789}`), Expected: new("-0:00:00.123456789")}, ""},
+		{"zero precision for negative fraction", conformance.Fixture{Options: jsontext.Value(`{"style":"digital","fractionalDigits":0}`), Input: jsontext.Value(`{"nanoseconds":-123456789}`), Expected: new("-0:00:00")}, ""},
 		{"zero precision", conformance.Fixture{Options: jsontext.Value(`{"style":"digital","fractionalDigits":0}`), Input: jsontext.Value(`{"milliseconds":555}`), Expected: new("0:00:00")}, ""},
 		{"fraction in range", conformance.Fixture{Options: jsontext.Value(`{"style":"digital","fractionalDigits":1.5}`), Expected: new("0:00:01.0")}, ""},
 		{"maximum precision", conformance.Fixture{Options: jsontext.Value(`{"style":"digital","fractionalDigits":9}`), Expected: new("0:00:01.000000000")}, ""},

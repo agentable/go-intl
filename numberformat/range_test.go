@@ -650,6 +650,37 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 			},
 		},
 		{
+			name: "each compact magnitude keeps its direction mark", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(1000), end: pubdecimal.Int(2000000), want: "1K\u200f–2M\u200f ימים",
+			parts: []RangePart{
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartCompact, Value: "K", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "\u200f", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartCompact, Value: "M", Source: intl.EndRange},
+				{Type: PartLiteral, Value: "\u200f", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartUnit, Value: "ימים", Source: intl.Shared},
+			},
+		},
+		{
+			name: "both compact magnitudes use K", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(1000), end: pubdecimal.Int(2000), want: "1K\u200f–2K\u200f ימים",
+		},
+		{
+			name: "reversed compact magnitudes", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(2000000), end: pubdecimal.Int(1000), want: "2M\u200f–1K\u200f ימים",
+		},
+		{
+			name: "negative compact magnitudes", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(-1000), end: pubdecimal.Int(-2000000), want: "\u200e-1K\u200f – \u200e-2M\u200f ימים",
+		},
+		{
 			name: "compact direction mark belongs to end only", locale: "he",
 			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
 			start:   pubdecimal.Int(1), end: pubdecimal.Int(2000), want: "1–2K\u200f ימים",

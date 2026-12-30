@@ -3,9 +3,33 @@ package relativetimeformat
 import (
 	"testing"
 
+	cldrrelativetime "github.com/agentable/go-intl/internal/cldr/relativetime"
 	"github.com/agentable/go-intl/internal/intltest"
 	"github.com/agentable/go-intl/locale"
 )
+
+func BenchmarkCompileFieldsForLocale(b *testing.B) {
+	for _, tc := range []struct {
+		tag   string
+		style Style
+	}{{"ru", ShortStyle}, {"en", NarrowStyle}, {"en", LongStyle}} {
+		b.Run(tc.tag+"/"+string(tc.style), func(b *testing.B) {
+			loc, ok := cldrrelativetime.ResolveLocale(tc.tag)
+			if !ok {
+				b.Fatal(tc.tag)
+			}
+			if _, err := compileFieldsForLocale(loc, tc.style); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := compileFieldsForLocale(loc, tc.style); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func BenchmarkRelativeTimeFormat_New(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en-US")}

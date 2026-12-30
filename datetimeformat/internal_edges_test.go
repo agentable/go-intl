@@ -177,9 +177,6 @@ func TestDateTimeFormatSmallFormattingHelpers(t *testing.T) {
 	if got := dateTimeStandardStylePattern(formats, Style("unknown")); got != "" {
 		t.Fatalf("dateTimeStandardStylePattern(unknown) = %q, want empty", got)
 	}
-	if got := fractionalSecondValue(123456789, 12); got != "123456789" {
-		t.Fatalf("fractionalSecondValue(width>9) = %q, want 123456789", got)
-	}
 
 	gregorian := &cldrdate.Gregorian{}
 	format := DateTimeFormat{

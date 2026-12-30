@@ -316,7 +316,9 @@ func timeRangeFieldEqual(field timeRangeField, periodKind rangePeriodKind, forma
 		return fields.Second == "" && fields.FractionalSecondDigits == 0 || start.Second == end.Second
 	case timeRangeFractionalSecond:
 		digits := format.resolved.FractionalSecondDigits
-		return digits == 0 || fractionalSecondValue(start.Nanosecond, digits) == fractionalSecondValue(end.Nanosecond, digits)
+		// Compare only the displayed precision, before padding or localization.
+		divisor := [...]int{1_000_000_000, 100_000_000, 10_000_000, 1_000_000}[digits]
+		return start.Nanosecond/divisor == end.Nanosecond/divisor
 	case timeRangeFieldCount:
 	}
 	return true

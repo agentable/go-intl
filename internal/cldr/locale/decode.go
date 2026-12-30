@@ -38,7 +38,9 @@ var (
 	numberingOnce     sync.Once
 	numberingByLocale map[Locale]string
 
-	preferenceOnce         sync.Once
+	hourCycleOnce          sync.Once
+	weekOnce               sync.Once
+	calendarOnce           sync.Once
 	hourCyclePreference    map[string][]string
 	weekPreferenceByRegion map[string]weekPreference
 	calendarPreference     map[string][]string
@@ -67,15 +69,19 @@ func loadNumbering() {
 	})
 }
 
-func loadPreferenceData() {
+func loadHourCycles() {
 	hour := codec.NewReader(_hourCycleBlob.Get())
 	hourCyclePreference = codec.InlineStringKeyMap[[]string](&hour, func(r *codec.Reader) []string {
 		return r.InlineStringSlice()
 	})
+}
 
+func loadWeeks() {
 	week := codec.NewReader(_weekBlob.Get())
 	weekPreferenceByRegion = codec.InlineStringKeyMap[weekPreference](&week, decodeWeekPreference)
+}
 
+func loadCalendars() {
 	calendar := codec.NewReader(_calendarBlob.Get())
 	calendarPreference = codec.InlineStringKeyMap[[]string](&calendar, func(r *codec.Reader) []string {
 		return r.InlineStringSlice()
