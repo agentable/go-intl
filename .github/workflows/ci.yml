@@ -102,8 +102,16 @@ jobs:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Set up Node for fixture replay
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.0'
+
       - name: Run conformance audit
         run: task conformance:verify
+
+      - name: Replay recorded Node observations
+        run: task conformance:replay
 
   generated-data:
     name: Generated data

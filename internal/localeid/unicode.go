@@ -2,7 +2,6 @@ package localeid
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -276,7 +275,6 @@ func IsUnicodeType(value string) bool {
 	if value == "" {
 		return false
 	}
-	value = asciiLower(value)
 	for {
 		subtag, rest, ok := strings.Cut(value, "-")
 		if !isUnicodeExtensionSubtag(subtag) {
@@ -418,18 +416,18 @@ func parseUnicodeExtensionParts(parts []string) (UnicodeExtension, error) {
 	if len(parts) == 0 {
 		return UnicodeExtension{}, ErrInvalidUnicodeExtension
 	}
-	var attributes []string
 	i := 0
 	for i < len(parts) && len(parts[i]) >= 3 {
 		if !isUnicodeExtensionSubtag(parts[i]) {
 			return UnicodeExtension{}, ErrInvalidUnicodeExtension
 		}
-		attributes = append(attributes, parts[i])
 		i++
 	}
-	if len(attributes) > 0 {
-		attributes = uniqueSorted(attributes)
-	}
+	// The parser owns this slice. Remove exact repetitions before
+	// allocating lowercase strings or retaining the attribute list.
+	raw := parts[:i]
+	slices.Sort(raw)
+	attributes := uniqueSorted(slices.Compact(raw))
 
 	if i == len(parts) {
 		return UnicodeExtension{attributes: attributes}, nil
@@ -512,14 +510,17 @@ func uniqueSorted(values []string) []string {
 		}
 		return []string{v}
 	}
-	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
 	for _, value := range values {
-		value = asciiLower(value)
 		if value != "" {
-			seen[value] = true
+			out = append(out, asciiLower(value))
 		}
 	}
-	return slices.Sorted(maps.Keys(seen))
+	if len(out) == 0 {
+		return nil
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 type unicodeTypeAliasRecord struct {

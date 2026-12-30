@@ -66,6 +66,13 @@ func TestLoadDatesCalendarPatternsAndSharedNames(t *testing.T) {
 		}
 	}
 	iso := withFormats(`"availableFormats": {"yMd":"y-MM-dd"},`)
+	for _, key := range []string{"01", "-1", "2026", "1-alt-unknown"} {
+		eras := `"eras":{"eraNames":{"1":"AD","` + key + `":"bad"}},`
+		mustWriteFile(t, filepath.Join(dir, "ca-generic.json"), strings.Replace(iso, `"dateFormats":`, eras+`"dateFormats":`, 1))
+		if _, err := loadDates(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "eraNames") || !strings.Contains(err.Error(), key) {
+			t.Errorf("era key %q: error = %v", key, err)
+		}
+	}
 	changedNames := strings.Replace(iso, `"dateFormats":`, `"eras": {"eraNames":{"1":"different"}}, "dateFormats":`, 1)
 	mustWriteFile(t, filepath.Join(dir, "ca-generic.json"), changedNames)
 	if _, err := loadDates(root, []string{"en"}); err == nil || !strings.Contains(err.Error(), "iso8601 names") {

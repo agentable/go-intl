@@ -19,7 +19,12 @@ integers even with leading zeros. Each must fit the generated operation
 on all supported architectures. Moduli must be positive. Reject empty
 list items, negative comparison values and reversed bounds.
 
-CLDR `=` ranges contain integers only, including after modulo. A visible zero fraction still represents an integer. For Arabic cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding `3.5` to `4` selects `few`. The `!=` relation excludes the entire list of matching values and ranges.
+For `n`, the supported CLDR constants and range bounds are integers.
+Test membership using `I` only when `W` is zero. A nonzero fraction
+survives integer modulo and satisfies `!=` for the entire list.
+Visible trailing zeros still count for rules that test `V`. For Arabic
+cardinal rules, `3.0` selects `few`, `3.5` selects `other`, and rounding
+`3.5` to `4` selects `few`.
 
 In compact notation, use NumberFormat's scaling and rounding, including a
 carry into the next compact pattern. Shift the rounded mantissa back by the

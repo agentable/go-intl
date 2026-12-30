@@ -12,7 +12,7 @@ import (
 func SupportedLocalesOf(locales locale.List, matcher intl.LocaleMatcher) (locale.List, error) {
 	return ecma402.SupportedLocalesOf(ecma402.SupportedLocalesOptions{
 		Owner:         dateTimeFormatOwner,
-		Matcher:       dateLocaleMatcher(),
+		Matcher:       dateLocaleMatcher,
 		Requested:     locales,
 		LocaleMatcher: matcher,
 	})

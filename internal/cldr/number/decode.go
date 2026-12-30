@@ -31,8 +31,11 @@ type numberData struct {
 	currency                     currencyPatternsByNumberingSystem
 	currencySpacing              map[string]CurrencySpacing
 	currencyName                 currencyNamePatternsByNumberingSystem
-	compact                      compactPatternsByNumberingSystem
-	currencyCompact              compactPatternsByNumberingSystem
+	loadCompact                  func() compactPatterns
+}
+
+type compactPatterns struct {
+	decimal, currency compactPatternsByNumberingSystem
 }
 
 type numberSymbolsByNumberingSystem map[string]NumberSymbols
@@ -63,7 +66,7 @@ var (
 )
 
 func decodeNumberLocale(r *codec.Reader) numberData {
-	return numberData{
+	data := numberData{
 		defaultNumberingSystem: r.InlineString(),
 		minimumGroupingDigits:  int(r.Uvarint()),
 		symbols:                decodeNumberSymbols(r),
@@ -73,9 +76,17 @@ func decodeNumberLocale(r *codec.Reader) numberData {
 		currency:               decodeCurrencyPatterns(r),
 		currencySpacing:        codec.InlineStringKeyMap[CurrencySpacing](r, decodeCurrencySpacing),
 		currencyName:           decodeCurrencyNamePatterns(r),
-		compact:                decodeCompactPatterns(r),
-		currencyCompact:        decodeCompactPatterns(r),
 	}
+	// The two compact tables occupy the tail of this locale's record.
+	// Keep an independent cursor so standard formats never build their maps.
+	tail := *r
+	data.loadCompact = sync.OnceValue(func() compactPatterns {
+		return compactPatterns{
+			decimal:  decodeCompactPatterns(&tail),
+			currency: decodeCompactPatterns(&tail),
+		}
+	})
+	return data
 }
 
 func decodeNumberSymbols(r *codec.Reader) numberSymbolsByNumberingSystem {

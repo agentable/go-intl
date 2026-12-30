@@ -24,6 +24,12 @@ and observed parts, even if a case is renamed. For the time-zone name topic,
 request a name style and observe a nonempty `timeZoneName` part alongside
 the resolved options. A year alone cannot cover this topic.
 
+A successful `formatToParts` or `formatRangeToParts` fixture must include
+`expectedParts` or `expectedRangeParts` respectively. An empty array is
+a valid observation. For maximization, check that `en` gains both missing
+subtags in `en-Latn-US`. For rounding increments, `1.234` at two fraction
+digits gives `1.25` in steps of `0.05` and `1.23` in steps of `0.01`.
+
 NumberFormat and PluralRules
 convert a JSON `null` input or range endpoint to zero. Require both keys in
 a range. Use the string `"NaN"` for a NaN input.

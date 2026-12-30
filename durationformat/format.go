@@ -246,12 +246,12 @@ func (f *DurationFormat) FormatToParts(duration Duration) ([]Part, error) {
 	if err != nil {
 		return nil, err
 	}
-	groups := f.partition(&values, sign)
+	var buf [unitCount][]Part
+	groups := f.partition(buf[:0], &values, sign)
 	return durationListFormatParts(f.listFormatter, groups), nil
 }
 
-func (f *DurationFormat) partition(values *durationRecord, sign int) [][]Part {
-	result := make([][]Part, 0, len(durationUnitSpecs))
+func (f *DurationFormat) partition(result [][]Part, values *durationRecord, sign int) [][]Part {
 	for _, spec := range durationUnitSpecs[:] {
 		opt := f.unitOptions[spec.index]
 		negative := sign < 0 && len(result) == 0
@@ -272,9 +272,9 @@ func (f *DurationFormat) partition(values *durationRecord, sign int) [][]Part {
 				if opt.display == AutoDisplay && d.IsZero() {
 					return result
 				}
-				return append(result, f.unitDecimalParts(spec.index, d))
+				return append(result, f.appendUnitDecimalParts(nil, spec.index, d))
 			}
-			result = append(result, f.unitDecimalParts(spec.index, values.integerDecimal(spec.index, negative)))
+			result = append(result, f.appendUnitDecimalParts(nil, spec.index, values.integerDecimal(spec.index, negative)))
 		case fractionalUnitStyle:
 			continue
 		}
@@ -284,7 +284,19 @@ func (f *DurationFormat) partition(values *durationRecord, sign int) [][]Part {
 
 func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIndex, negative bool) []Part {
 	layout := durationNumericLayoutFor(values, f.unitOptions, first)
-	var out []Part
+	if layout.count == 0 {
+		return nil
+	}
+	// One integer per field and a separator between fields. Leave room
+	// for a sign with a direction mark and a decimal with its fraction.
+	size := 2*layout.count - 1
+	if negative {
+		size += 2
+	}
+	if durationHasSubsecondValue(values) || f.resolved.FractionalDigits != nil && *f.resolved.FractionalDigits > 0 {
+		size += 2
+	}
+	out := make([]Part, 0, size)
 	for i := range layout.count {
 		index := layout.units[i]
 		if i > 0 {
@@ -292,10 +304,10 @@ func (f *DurationFormat) formatNumericUnits(values *durationRecord, first unitIn
 		}
 		showMinus := negative && i == 0
 		if index != secondsIndex {
-			out = append(out, f.unitDecimalParts(index, values.integerDecimal(index, showMinus))...)
+			out = f.appendUnitDecimalParts(out, index, values.integerDecimal(index, showMinus))
 			continue
 		}
-		out = append(out, f.unitDecimalParts(index, values.decimalValue(secondsIndex, showMinus))...)
+		out = f.appendUnitDecimalParts(out, index, values.decimalValue(secondsIndex, showMinus))
 	}
 	return out
 }

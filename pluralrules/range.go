@@ -18,22 +18,13 @@ import (
 func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error) {
 	startInput, endInput := decimal.Input(start), decimal.Input(end)
 	if f.integerOperands {
-		if si, ok1 := startInput.Int64(); ok1 {
-			if ei, ok2 := endInput.Int64(); ok2 {
-				startCategory := selectInteger(si, f.rule)
-				if decimal.Int64Magnitude(si) == decimal.Int64Magnitude(ei) {
-					return startCategory, nil
+		if a, ok := integerMagnitude(startInput); ok {
+			if b, ok := integerMagnitude(endInput); ok {
+				category := selectUnsignedInteger(a, f.rule)
+				if a == b {
+					return category, nil
 				}
-				return f.selectRangeCategories(startCategory, selectInteger(ei, f.rule)), nil
-			}
-		}
-		if su, ok1 := startInput.Uint64(); ok1 {
-			if eu, ok2 := endInput.Uint64(); ok2 {
-				startCategory := selectUnsignedInteger(su, f.rule)
-				if su == eu {
-					return startCategory, nil
-				}
-				return f.selectRangeCategories(startCategory, selectUnsignedInteger(eu, f.rule)), nil
+				return f.selectRangeCategories(category, selectUnsignedInteger(b, f.rule)), nil
 			}
 		}
 	}
@@ -41,6 +32,9 @@ func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error)
 	endDecimal := endInput.Decimal()
 	if err := ecma402nf.ValidateRange(pluralRulesOwner, f.resolved.Locale.String(), startDecimal, endDecimal); err != nil {
 		return Other, err
+	}
+	if len(f.resolved.PluralCategories) == 1 && f.selectRangeCategories(Other, Other) == Other {
+		return Other, nil
 	}
 	var startBuf, endBuf [64]byte
 	startFormatted, startExponent, startCategory := f.resolveDecimalAppend(startBuf[:0], startDecimal)

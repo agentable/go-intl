@@ -105,13 +105,17 @@ func TestParseAndUnmarshalText(t *testing.T) {
 	for _, tc := range []struct{ text, want string }{
 		{digits, digits}, {digits + "e-399", "1." + digits[1:] + "e0"},
 		{"-123.450", "-123.45"}, {"  ", "0"}, {"0x1e", "30"},
+		{"0b" + zeros, "0"}, {"0x" + zeros + "1f", "31"}, {"0b" + strings.Repeat("1", 1025), "Infinity"},
 		{"-0e" + exponent, "-0"}, {zeros + "123.45" + zeros, "123.45"},
 		{"." + zeros + "123" + zeros + "e400", "0.123"},
 		{"0e1000000000", "0"}, {"-1e-400", "-0"}, {"+Infinity", "Infinity"},
 		{"\ufeff+00" + large + "\n", large}, {"-" + large, "-" + large},
 	} {
 		var u decimal.Value
-		if err := u.UnmarshalText([]byte(tc.text)); err != nil || u.String() != tc.want {
+		input := []byte(tc.text)
+		err := u.UnmarshalText(input)
+		clear(input)
+		if err != nil || u.String() != tc.want {
 			t.Errorf("UnmarshalText(%q) = %q, %v, want %q", tc.text, u, err, tc.want)
 		}
 	}
@@ -126,7 +130,9 @@ func TestParseAndUnmarshalText(t *testing.T) {
 		"2." + digits + "e308!", "-2." + digits + "e-324!",
 	} {
 		u := decimal.Int(42)
-		err := u.UnmarshalText([]byte(text))
+		input := []byte(text)
+		err := u.UnmarshalText(input)
+		clear(input)
 		if !errors.Is(err, intl.ErrInvalidValue) || !errors.Is(err, internaldecimal.ErrInvalidDecimal) {
 			t.Fatalf("UnmarshalText(%q) error = %v, want invalid decimal", text, err)
 		}

@@ -73,6 +73,9 @@ Spaces within a phrase such as `fluid ounces`
 stay in the `unit` part. When applying a percent pattern, move only
 the direction marks belonging to the sign. Keep any leading mark from
 the compact pattern next to the number, including in an equal range.
+For Hebrew compact percentages, 10 to 20,000 displays as
+`1K\u200f%–2M\u200f%`. Each endpoint owns its magnitude's right-to-left
+mark. A mark supplied by the percent pattern can follow a shared sign.
 
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 
@@ -98,8 +101,10 @@ Repeated names keep each endpoint's original form and position. If only
 a compound unit's denominator can be shared, repeat the complete unit. In Swahili, long years
 display as `mwaka 2–1` for 2 to 1 and `miaka -2–mwaka 1` for −2 to 1.
 
-When only one endpoint needs a space next to its currency code, repeat
-the complete currency affixes, including any accounting parentheses.
+When only one endpoint needs spacing next to a currency symbol or code,
+repeat both complete currency affixes, including any accounting parentheses.
+Keep spaces and adjacent direction marks together. For example, Hebrew
+compact amounts from 1 to 2,000,000 ILS retain both shekel signs.
 If the separator would touch an identical minus sign, surround the
 separator with spaces. In Chinese `1% - -2%`, the second hyphen belongs
 to the end value.

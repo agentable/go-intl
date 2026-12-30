@@ -53,10 +53,16 @@ func MatchLocales(m *localematcher.Matcher, locales locale.List, fallback string
 	}
 	if algorithm == localematcher.AlgorithmLookup {
 		// A repeated miss cannot change the first prefix match.
+		var previous string
 		for _, loc := range locales {
-			if match := m.Match([]string{loc.String()}, "", algorithm); match.Locale != "" {
+			tag := loc.String()
+			if tag == previous {
+				continue
+			}
+			if match := m.Match([]string{tag}, "", algorithm); match.Locale != "" {
 				return match
 			}
+			previous = tag
 		}
 		return m.Match(nil, fallback, algorithm)
 	}
@@ -80,7 +86,7 @@ func ValidationLocale(locales locale.List) locale.Locale {
 // SupportedLocalesOptions carries the formatter-owned inputs to SupportedLocalesOf.
 type SupportedLocalesOptions struct {
 	Owner         string
-	Matcher       *localematcher.Matcher
+	Matcher       func() *localematcher.Matcher
 	Requested     locale.List
 	LocaleMatcher intl.LocaleMatcher
 }
@@ -91,7 +97,10 @@ func SupportedLocalesOf(opts SupportedLocalesOptions) (locale.List, error) {
 	if err := ValidateLocaleMatcher(opts.Owner, ValidationLocale(opts.Requested).String(), opts.LocaleMatcher); err != nil {
 		return nil, err
 	}
+	if len(opts.Requested) == 0 {
+		return locale.List{}, nil
+	}
 	algorithm, _ := LocaleMatcherAlgorithm(opts.LocaleMatcher)
 	canonical := CanonicalLocaleList(opts.Requested)
-	return localematcher.FilterLocales(opts.Matcher, canonical, algorithm), nil
+	return localematcher.FilterLocales(opts.Matcher(), canonical, algorithm), nil
 }

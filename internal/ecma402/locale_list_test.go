@@ -89,7 +89,11 @@ func TestSupportedLocalesCanonicalizesBeforeFiltering(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "fr-ca"), intltest.Locale(t, "en-US"), intltest.Locale(t, "fr-CA"), intltest.Locale(t, "xh")}
-	got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: localematcher.NewMatcher([]string{"en-US", "fr"}, nil), Requested: requested, LocaleMatcher: intl.Lookup})
+	got, err := SupportedLocalesOf(SupportedLocalesOptions{
+		Matcher:       func() *localematcher.Matcher { return localematcher.NewMatcher([]string{"en-US", "fr"}, nil) },
+		Requested:     requested,
+		LocaleMatcher: intl.Lookup,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,12 +112,13 @@ func TestSupportedLocalesOfAppliesLocaleMatcherOption(t *testing.T) {
 	t.Parallel()
 
 	requested := locale.List{intltest.Locale(t, "en-US"), intltest.Locale(t, "fr-CA")}
-	got, err := SupportedLocalesOf(SupportedLocalesOptions{
+	opts := SupportedLocalesOptions{
 		Owner:         "testformat",
-		Matcher:       localematcher.NewMatcher([]string{"en", "fr"}, nil),
+		Matcher:       func() *localematcher.Matcher { return localematcher.NewMatcher([]string{"en", "fr"}, nil) },
 		Requested:     requested,
 		LocaleMatcher: intl.Lookup,
-	})
+	}
+	got, err := SupportedLocalesOf(opts)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf(lookup) error = %v", err)
 	}
@@ -127,11 +132,8 @@ func TestSupportedLocalesOfAppliesLocaleMatcherOption(t *testing.T) {
 		}
 	}
 
-	got, err = SupportedLocalesOf(SupportedLocalesOptions{
-		Owner:     "testformat",
-		Matcher:   localematcher.NewMatcher([]string{"en", "fr"}, nil),
-		Requested: requested,
-	})
+	opts.LocaleMatcher = ""
+	got, err = SupportedLocalesOf(opts)
 	if err != nil {
 		t.Fatalf("SupportedLocalesOf(omitted matcher) error = %v", err)
 	}
@@ -139,12 +141,8 @@ func TestSupportedLocalesOfAppliesLocaleMatcherOption(t *testing.T) {
 		t.Fatalf("SupportedLocalesOf(omitted matcher) length = %d, want %d: %v", len(got), len(want), got)
 	}
 
-	got, err = SupportedLocalesOf(SupportedLocalesOptions{
-		Owner:         "testformat",
-		Matcher:       localematcher.NewMatcher([]string{"en"}, nil),
-		Requested:     requested,
-		LocaleMatcher: intl.LocaleMatcher("fast"),
-	})
+	opts.LocaleMatcher = "fast"
+	got, err = SupportedLocalesOf(opts)
 	if got != nil {
 		t.Fatalf("SupportedLocalesOf(invalid matcher) = %v, want nil", got)
 	}
@@ -164,7 +162,7 @@ func TestUndeterminedLocalePreferences(t *testing.T) {
 	t.Parallel()
 	matcher := localematcher.NewMatcher([]string{"en", "fr"}, cldrlocale.Maximize)
 	requested := locale.List{{}, locale.MustParse("und-u-nu-thai"), locale.MustParse("und-x-app"), locale.MustParse("fr"), locale.MustParse("en")}
-	got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: matcher, Requested: requested})
+	got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: func() *localematcher.Matcher { return matcher }, Requested: requested})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +190,7 @@ func TestExactFirstPreferenceKeepsDataAndExtension(t *testing.T) {
 		if resolved.Locale.String() != "fr-FR-u-nu-thai" || resolved.DataLocale != "fr" || resolved.Extension(UnicodeExtensionKeyNumberingSystem) != "thai" {
 			t.Errorf("%s: ResolveConstructorLocale = %#v, want fr-FR-u-nu-thai with fr data", algorithm, resolved)
 		}
-		got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: matcher, Requested: requested, LocaleMatcher: algorithm})
+		got, err := SupportedLocalesOf(SupportedLocalesOptions{Matcher: func() *localematcher.Matcher { return matcher }, Requested: requested, LocaleMatcher: algorithm})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/numbering"
 	"github.com/agentable/go-intl/internal/pattern"
 )
 
@@ -153,6 +154,9 @@ func (p intervalProgram) parts(f *DateTimeFormat, start, end localTime) []RangeP
 		}
 		part, ok := f.patternTokenPart(token, step.time(start, end))
 		if ok {
+			if step.localizeMonth {
+				part.Value = numbering.LocalizeDigits(part.Value, f.resolved.NumberingSystem)
+			}
 			parts = append(parts, RangePart{Type: part.Type, Value: part.Value, Source: step.source})
 		} else {
 			parts = trimTrailingRangeLiteralSpace(parts)
@@ -168,6 +172,11 @@ func (p intervalProgram) appendTo(f *DateTimeFormat, dst []byte, start, end loca
 			dst = append(dst, token.literal...)
 			continue
 		}
+		if step.localizeMonth && !f.digits.IsASCII() {
+			name := monthName(f.gregorian, step.time(start, end).Month, token.width, f.digits, token.field == 'L')
+			dst = f.digits.AppendLocalized(dst, name)
+			continue
+		}
 		var ok bool
 		dst, ok = f.appendPatternToken(dst, token, step.time(start, end))
 		if !ok {
@@ -178,9 +187,10 @@ func (p intervalProgram) appendTo(f *DateTimeFormat, dst []byte, start, end loca
 }
 
 type intervalStep struct {
-	token    patternToken
-	source   intl.RangeSource
-	endpoint intervalEndpoint
+	token         patternToken
+	source        intl.RangeSource
+	endpoint      intervalEndpoint
+	localizeMonth bool
 }
 
 type intervalProgram []intervalStep
@@ -237,7 +247,24 @@ func compileIntervalPattern(pattern string) intervalProgram {
 		nextSource, nextOK := nextIntervalFieldSource(steps[i+1:], &counts, &seen)
 		steps[i].source = surroundingIntervalSource(previousSource, previousOK, nextSource, nextOK)
 	}
+	steps.shareDateUnit()
 	return steps
+}
+
+// A single trailing unit in d–d日, M–M月 or y–y年 applies to both fields.
+// In d日～d日 the first unit is part of the separator token.
+func (p intervalProgram) shareDateUnit() {
+	last := len(p) - 1
+	if last < 3 || p[last-3].source != intl.StartRange || p[last-1].source != intl.EndRange {
+		return
+	}
+	field, unit := intervalFieldKey(p[last-1].token.field), p[last].token.literal
+	if intervalFieldKey(p[last-3].token.field) != field || strings.HasPrefix(p[last-2].token.literal, unit) {
+		return
+	}
+	if field == 'd' && unit == "日" || field == 'M' && unit == "月" || field == 'y' && unit == "年" {
+		p[last].source = intl.Shared
+	}
 }
 
 func (p intervalProgram) shareClockUnit(single patternProgram) {
@@ -393,9 +420,9 @@ func (p rangeFallbackProgram) parts(start, end []Part) []RangePart {
 	for _, step := range p {
 		switch step.kind {
 		case rangeFallbackStart:
-			parts = append(parts, rangeParts(start, intl.StartRange)...)
+			parts = appendRangeParts(parts, start, intl.StartRange)
 		case rangeFallbackEnd:
-			parts = append(parts, rangeParts(end, intl.EndRange)...)
+			parts = appendRangeParts(parts, end, intl.EndRange)
 		case rangeFallbackLiteral:
 			parts = appendRangeLiteralPart(parts, step.literal, intl.Shared)
 		}
@@ -418,9 +445,12 @@ func (p rangeFallbackProgram) appendTo(dst, start, end []byte) []byte {
 }
 
 func rangeParts(parts []Part, source intl.RangeSource) []RangePart {
-	out := make([]RangePart, len(parts))
-	for i, part := range parts {
-		out[i] = RangePart{Type: part.Type, Value: part.Value, Source: source}
+	return appendRangeParts(make([]RangePart, 0, len(parts)), parts, source)
+}
+
+func appendRangeParts(out []RangePart, parts []Part, source intl.RangeSource) []RangePart {
+	for _, part := range parts {
+		out = append(out, RangePart{Type: part.Type, Value: part.Value, Source: source})
 	}
 	return out
 }

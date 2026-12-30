@@ -130,71 +130,65 @@ func (m *Matcher) bestAvailableLocale(locale string) string {
 }
 
 func (m *Matcher) bestFit(requested []string, defaultLocale string) Result {
-	var smallRequested [4]string
-	var smallExtensions [4]string
-	var noExtensionRequested []string
-	var requestedExtensions []string
-	if len(requested) <= len(smallRequested) {
-		noExtensionRequested = smallRequested[:len(requested)]
-		requestedExtensions = smallExtensions[:len(requested)]
-	} else {
-		noExtensionRequested = make([]string, len(requested))
-		requestedExtensions = make([]string, len(requested))
+	if len(requested) == 0 {
+		return m.defaultResult(defaultLocale)
 	}
-	for i, loc := range requested {
-		noExtensionLocale, extension := removeUnicodeExtension(loc)
-		noExtensionRequested[i] = noExtensionLocale
-		requestedExtensions[i] = extension
-	}
-	result := m.matchRequested(noExtensionRequested)
+	first, extension := removeUnicodeExtension(requested[0])
+	result := m.matchRequested(first, requested[1:])
 	if result.matchedSupported == "" {
 		return m.defaultResult(defaultLocale)
 	}
 	noExtensionLocale, supportedExtension := removeUnicodeExtension(result.matchedSupported)
-	extension := supportedExtension
-	if requestedExtension := requestedExtensions[result.matchedDesiredIndex]; requestedExtension != "" {
-		extension = requestedExtension
+	if result.matchedDesiredIndex != 0 {
+		extension = result.extension
+	}
+	if extension == "" {
+		extension = supportedExtension
 	}
 	return Result{Locale: noExtensionLocale, DataLocale: m.dataLocale(noExtensionLocale), Extension: extension, Distance: result.distance}
 }
 
-func (m *Matcher) matchRequested(requested []string) bestMatchResult {
+func (m *Matcher) matchRequested(first string, rest []string) bestMatchResult {
 	// Only a literal first choice wins without scoring. Several resources
 	// may have the same maximized identity, even at distance zero.
-	if len(requested) > 0 {
-		if original, ok := m.exact[requested[0]]; ok {
-			return bestMatchResult{matchedSupported: original}
-		}
+	if original, ok := m.exact[first]; ok {
+		return bestMatchResult{matchedSupported: original}
 	}
-	if len(requested) != 1 || len(requested[0]) > 256 {
-		return m.findBestMatch(requested, DefaultMatchingThreshold)
+	if len(rest) > 0 || len(first) > 256 {
+		return m.findBestMatch(first, rest, DefaultMatchingThreshold)
 	}
-	if cached := m.lastMatch.Load(); cached != nil && cached.requested == requested[0] {
+	if cached := m.lastMatch.Load(); cached != nil && cached.requested == first {
 		return cached.result
 	}
-	result := m.findBestMatch(requested, DefaultMatchingThreshold)
-	m.lastMatch.Store(&singleMatch{requested: strings.Clone(requested[0]), result: result})
+	result := m.findBestMatch(first, nil, DefaultMatchingThreshold)
+	m.lastMatch.Store(&singleMatch{requested: strings.Clone(first), result: result})
 	return result
 }
 
-func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResult {
+func (m *Matcher) findBestMatch(first string, rest []string, threshold int) bestMatchResult {
 	result := bestMatchResult{}
 	lowestDistance := math.MaxInt
 	bestSupportedIdx := 0
 	rules := m.distanceProfile.rules
-	for i := range requested {
+	for i := 0; i <= len(rest); i++ {
 		basePenalty := i * requestOrderPenalty
 		if basePenalty >= lowestDistance || basePenalty >= threshold {
 			break
 		}
-		if isUndWithoutBaseSubtags(requested[i]) {
-			if exact, ok := m.exact[requested[i]]; ok {
+		// Strip extensions only for requests that can still win. The
+		// first request's extension stays outside the single-match cache.
+		desired, extension := first, ""
+		if i > 0 {
+			desired, extension = removeUnicodeExtension(rest[i-1])
+		}
+		if isUndWithoutBaseSubtags(desired) {
+			if exact, ok := m.exact[desired]; ok {
 				// The order penalty alone already beats every earlier choice.
-				return bestMatchResult{matchedDesiredIndex: i, matchedSupported: exact, distance: basePenalty}
+				return bestMatchResult{matchedDesiredIndex: i, extension: extension, matchedSupported: exact, distance: basePenalty}
 			}
 			continue
 		}
-		desiredMeta := m.distanceProfile.metaFor(parseLanguageScriptRegion(m.maximize(requested[i])))
+		desiredMeta := m.distanceProfile.metaFor(parseLanguageScriptRegion(m.maximize(desired)))
 		checkCandidate := func(j int) {
 			distance := m.distanceProfile.distanceMeta(desiredMeta, m.supportedMeta[j]) + basePenalty
 			if m.derived[j] {
@@ -203,12 +197,12 @@ func (m *Matcher) findBestMatch(requested []string, threshold int) bestMatchResu
 			if distance > lowestDistance {
 				return
 			}
-			if distance == lowestDistance && (i != result.matchedDesiredIndex || !m.preferOnTie(requested[i], j, bestSupportedIdx)) {
+			if distance == lowestDistance && (i != result.matchedDesiredIndex || !m.preferOnTie(desired, j, bestSupportedIdx)) {
 				return
 			}
 			lowestDistance = distance
 			bestSupportedIdx = j
-			result = bestMatchResult{matchedDesiredIndex: i, matchedSupported: m.supported[j], distance: distance}
+			result = bestMatchResult{matchedDesiredIndex: i, extension: extension, matchedSupported: m.supported[j], distance: distance}
 		}
 		// Check same-language and exact-rule neighbor buckets first. Once a
 		// match beats langDefault-1+basePenalty, no locale outside those

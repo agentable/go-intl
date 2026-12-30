@@ -82,3 +82,29 @@ func TestCurrencySpacingAppendMatchesParts(t *testing.T) {
 		}
 	}
 }
+
+func TestExponentCurrencySpacing(t *testing.T) {
+	t.Parallel()
+	for _, tag := range []string{"en", "fr", "ar-EG", "en-u-nu-hanidec"} {
+		for _, notation := range []numberformat.Notation{numberformat.ScientificNotation, numberformat.EngineeringNotation} {
+			f, err := numberformat.New(tag, numberformat.Options{
+				Style: numberformat.CurrencyStyle, Currency: "USD", CurrencyDisplay: numberformat.CurrencyDisplayCode,
+				CurrencySign: numberformat.AccountingCurrencySign, Notation: notation,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range []decimal.Value{decimal.Float(-0.01234), decimal.Int(1234)} {
+				var parts strings.Builder
+				for _, part := range f.FormatToParts(v) {
+					parts.WriteString(part.Value)
+				}
+				want := parts.String()
+				var buf [64]byte
+				if got := f.AppendFormat(append(buf[:0], '>'), v); string(got) != ">"+want || f.Format(v) != want {
+					t.Errorf("%s %s %v: append = %q, format = %q, parts = %q", tag, notation, v, got, f.Format(v), want)
+				}
+			}
+		}
+	}
+}

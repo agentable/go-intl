@@ -307,6 +307,14 @@ func validateFixtureShape(path string, fixture Fixture) error {
 	if fixture.ExpectedResolved != nil && fixture.ExpectedResolved.Kind() != '{' {
 		return fmt.Errorf("%s: fixture %q expectedResolvedOptions must be an object: %w", path, fixture.ID, errInvalidFixtureShape)
 	}
+	if fixture.ErrorCode == "" {
+		if fixture.Feature == "formatToParts" && fixture.ExpectedParts == nil {
+			return fmt.Errorf("%s: fixture %q requires expectedParts: %w", path, fixture.ID, errInvalidFixtureShape)
+		}
+		if fixture.Feature == "formatRangeToParts" && fixture.ExpectedRangeParts == nil {
+			return fmt.Errorf("%s: fixture %q requires expectedRangeParts: %w", path, fixture.ID, errInvalidFixtureShape)
+		}
+	}
 	if !fixtureHasExpectation(fixture) {
 		return fmt.Errorf("%s: fixture %q has no expectation or errorCode: %w", path, fixture.ID, errInvalidFixtureShape)
 	}

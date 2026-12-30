@@ -32,11 +32,13 @@ type Numbers struct {
 func (n Numbers) ValidateCoverage() error {
 	for _, system := range slices.Sorted(maps.Keys(n.Symbols)) {
 		symbols := n.Symbols[system]
-		if symbols.Minus == "" {
-			return fmt.Errorf("%s: missing minusSign", system)
-		}
-		if symbols.Plus == "" {
-			return fmt.Errorf("%s: missing plusSign", system)
+		for _, symbol := range []struct{ name, value string }{
+			{"minusSign", symbols.Minus}, {"plusSign", symbols.Plus}, {"percentSign", symbols.Percent},
+			{"nan", symbols.NaN}, {"infinity", symbols.Infinity},
+		} {
+			if symbol.value == "" {
+				return fmt.Errorf("%s: missing %s", system, symbol.name)
+			}
 		}
 	}
 	if err := validateCompactFallbacks("decimal", n.CompactPatterns); err != nil {

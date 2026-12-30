@@ -29,6 +29,11 @@ func TestLoadIdentityAliases(t *testing.T) {
 		strings.Replace(valid, `"he"`, `"iw"`, 1),
 		strings.Replace(valid, `"iw":`, `"he":{"_replacement":"iw"},"iw":`, 1),
 		strings.Replace(valid, `"fi01":`, `"fi02":{"_replacement":"fi01"},"fi01":`, 1),
+		strings.Replace(valid, `"Zinh"`, `"!"`, 1),
+		strings.Replace(valid, `"Zinh"`, `"Zinh Latn"`, 1),
+		strings.Replace(valid, `"Zinh"`, `"zinh"`, 1),
+		strings.Replace(valid, `"RU AM"`, `"RU !"`, 1),
+		strings.Replace(valid, `"RU AM"`, `"ru AM"`, 1),
 		strings.Replace(valid, `"AX"`, `"!"`, 1),
 	} {
 		mustWriteFile(t, path, input)

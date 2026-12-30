@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -40,6 +42,7 @@ type dataProfile struct {
 	Cold        bool
 	GoVersion   string
 	GOOS        string
+	FlagsDigest string
 	GOARCH      string
 }
 
@@ -105,15 +108,20 @@ func runWithDependencies(ctx context.Context, dir string, opts runOptions, deps 
 		return err
 	}
 	profile.Cold = opts.Cold
-	output, err := exec.CommandContext(ctx, "go", "env", "GOVERSION", "GOOS", "GOARCH").CombinedOutput()
+	output, err := exec.CommandContext(ctx, "go", "env", "-json", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS").Output()
 	if err != nil {
-		return fmt.Errorf("read Go build environment: %w\n%s", err, output)
+		return fmt.Errorf("read Go build environment: %w", err)
 	}
-	fields := strings.Fields(string(output))
-	if len(fields) != 3 {
-		return fmt.Errorf("read Go build environment: unexpected output %q", output)
+	var env struct{ GOVERSION, GOOS, GOARCH, GOFLAGS string }
+	if err := json.Unmarshal(output, &env); err != nil {
+		return fmt.Errorf("decode Go build environment: %w", err)
 	}
-	profile.GoVersion, profile.GOOS, profile.GOARCH = fields[0], fields[1], fields[2]
+	profile.GoVersion, profile.GOOS, profile.GOARCH = env.GOVERSION, env.GOOS, env.GOARCH
+	if env.GOFLAGS != "" {
+		// Linker flags may embed application-specific values.
+		digest := sha256.Sum256([]byte(env.GOFLAGS))
+		profile.FlagsDigest = fmt.Sprintf("%x", digest[:8])
+	}
 	caseDir := filepath.Join(dir, "cases")
 	binDir := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(binDir, 0o750); err != nil {
@@ -183,7 +191,11 @@ func formatResults(profile dataProfile, results []result) string {
 	if profile.Cold {
 		cache = "isolated-per-case"
 	}
-	fmt.Fprintf(&b, "build-environment: go=%s target=%s/%s cache=%s\n", profile.GoVersion, profile.GOOS, profile.GOARCH, cache)
+	flags := profile.FlagsDigest
+	if flags == "" {
+		flags = "none"
+	}
+	fmt.Fprintf(&b, "build-environment: go=%s target=%s/%s cache=%s goflags=%s\n", profile.GoVersion, profile.GOOS, profile.GOARCH, cache, flags)
 	var baseline int64
 	for _, r := range results {
 		if r.name == "empty" {

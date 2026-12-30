@@ -16,17 +16,12 @@ const (
 	offsetPenalty               = 1
 )
 
-func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeletonFormat) skeletonFormat {
+func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeletonFormat, fallback *skeletonFormat) skeletonFormat {
 	var best skeletonFormat
 	bestScore := math.MinInt
-	for _, format := range formats {
-		// Basic scores the fields a pattern actually renders. Best fit uses
-		// the requested widths encoded by its CLDR skeleton for adjustment.
-		if matcher == BasicFormatMatcher && format.Skeleton != "" {
-			format = effectiveFormat(format)
-		}
+	consider := func(format skeletonFormat) {
 		if !matchesClock(opts, format) {
-			continue
+			return
 		}
 		var score int
 		if matcher == BasicFormatMatcher {
@@ -35,12 +30,28 @@ func selectFormat(matcher FormatMatcher, opts skeletonOptions, formats []skeleto
 			score = scoreBestFitFormat(opts, format)
 		}
 		if score < bestScore {
-			continue
+			return
 		}
 		if score == bestScore && (matcher == BasicFormatMatcher || bestFitTieBreakRank(opts, format) <= bestFitTieBreakRank(opts, best)) {
-			continue
+			return
 		}
 		best, bestScore = format, score
+	}
+	for _, format := range formats {
+		if matcher == BasicFormatMatcher && format.Skeleton != "" {
+			format = effectiveFormat(format)
+		} else if matcher != BasicFormatMatcher && fallback != nil {
+			// Check the original clock before adjustment can turn AM/PM
+			// into a flexible period. Score a combined pattern as rendered.
+			if !matchesClock(opts, format) {
+				continue
+			}
+			format = effectiveFormat(adjustFieldTypes(format, opts))
+		}
+		consider(format)
+	}
+	if fallback != nil {
+		consider(*fallback)
 	}
 	return best
 }

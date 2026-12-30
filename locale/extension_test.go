@@ -2,6 +2,7 @@ package locale
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	intl "github.com/agentable/go-intl"
@@ -87,6 +88,17 @@ func TestParseRejectsNumericFirstDayOfWeekType(t *testing.T) {
 	_, err := Parse("en-US-u-fw-0")
 	if !errors.Is(err, intl.ErrInvalidValue) {
 		t.Fatalf("Parse(en-US-u-fw-0) error = %v, want intl.ErrInvalidValue", err)
+	}
+}
+
+func TestRepeatedUnicodeAttributes(t *testing.T) {
+	t.Parallel()
+	tag := "en-u" + strings.Repeat("-aBC-foObAR-ABC", 1024) + "-kn-kn-false"
+	if got := MustParse(tag).String(); got != "en-u-abc-foobar-kn" {
+		t.Errorf("canonical tag = %q", got)
+	}
+	if _, err := Parse(tag + "-!"); !errors.Is(err, intl.ErrInvalidValue) {
+		t.Errorf("invalid suffix: %v", err)
 	}
 }
 

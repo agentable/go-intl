@@ -409,6 +409,38 @@ func TestLanguageRegionDefaultHourCycle(t *testing.T) {
 	}
 }
 
+func TestWeekdayHourWidth(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 8, 3, 7, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		tag        string
+		width      NumericStyle
+		text, hour string
+	}{
+		{"en-US", TwoDigitFieldStyle, "Fri 03:07", "03"},
+		{"ja", NumericFieldStyle, "3:07 (金)", "3"},
+	} {
+		for _, matcher := range []FormatMatcher{BasicFormatMatcher, BestFitFormatMatcher} {
+			f, err := New(tc.tag, Options{TimeZone: "UTC", HourCycle: H23HourCycle, Weekday: ShortFieldStyle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, FormatMatcher: matcher})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.Format(start); got != tc.text || f.ResolvedOptions().Hour != tc.width {
+				t.Errorf("%s %s: %q (%s), want %q (%s)", tc.tag, matcher, got, f.ResolvedOptions().Hour, tc.text, tc.width)
+			}
+			var hours []string
+			for _, part := range f.FormatRangeToParts(start, start.Add(time.Minute)) {
+				if part.Type == PartHour {
+					hours = append(hours, part.Value)
+				}
+			}
+			if len(hours) != 2 || hours[0] != tc.hour || hours[1] != tc.hour {
+				t.Errorf("%s %s: hours = %v", tc.tag, matcher, hours)
+			}
+		}
+	}
+}
+
 func TestClockPatternDayPeriods(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 5, 8, 0, 7, 0, 0, time.UTC)

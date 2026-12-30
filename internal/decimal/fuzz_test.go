@@ -22,7 +22,7 @@ func FuzzParseIntl(f *testing.F) {
 		}
 		_ = QuantizeToIncrement(v, 5, -2, RoundHalfExpand)
 		text := v.AppendCanonical(nil)
-		restored, err := ParseStored(string(text))
+		restored, err := ParseStored(text)
 		if err != nil {
 			t.Fatalf("ParseStored(%q) after ParseIntl(%q): %v", text, input, err)
 		}

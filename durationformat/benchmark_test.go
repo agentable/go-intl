@@ -53,6 +53,27 @@ func BenchmarkDurationFormat_TextSeconds_Cached(b *testing.B) {
 	}
 }
 
+// Run alone with -benchtime=1x to include the first load of shared data.
+func BenchmarkDurationFormat_NewDigital(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := New("en-US", Options{Style: DigitalStyle}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkDurationFormat_DigitalParts(b *testing.B) {
+	f := benchmarkDurationFormat(b, Options{Style: DigitalStyle})
+	d := Duration{Hours: -1, Minutes: -2, Seconds: -3, Milliseconds: -4}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := f.FormatToParts(d); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkDurationFormat_UnitPrograms_New(b *testing.B) {
 	for _, tc := range []struct {
 		name string

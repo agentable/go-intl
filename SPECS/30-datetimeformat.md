@@ -55,6 +55,10 @@ When the month is the only date field alongside an hour, include the day
 at both endpoints across a month boundary. For example, with narrow months
 in `en-US`, March 8 to May 11 at 3 AM reads `M 8, 3 AM – M 11, 3 AM`.
 
+A single trailing unit in `28–29日`, `1–2月` or `2024–2025年` applies to
+both values. Mark it as `shared`. When each endpoint has its own unit, as in
+`28日～29日`, the last `日` belongs to `endRange`.
+
 Mark a clock unit that applies to both times as `shared`. In the German
 interval `03:05–03:06 Uhr`, each colon belongs to its own endpoint and
 the final ` Uhr` applies to both. The same rule covers `시` in Korean

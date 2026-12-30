@@ -148,6 +148,20 @@ func parseCalendar(raw jsontext.Value) (Calendar, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return Calendar{}, err
 	}
+	// Both calendars use exactly two eras. Reject aliases such as "01"
+	// before they can collide with the primary key "1".
+	for _, row := range []struct {
+		field  string
+		values map[string]string
+	}{{"eraNames", doc.Eras.Names}, {"eraAbbr", doc.Eras.Abbr}, {"eraNarrow", doc.Eras.Narrow}} {
+		for _, key := range slices.Sorted(maps.Keys(row.values)) {
+			switch key {
+			case "0", "1", "0-alt-variant", "1-alt-variant":
+			default:
+				return Calendar{}, fmt.Errorf("eras.%s: invalid era key %q", row.field, key)
+			}
+		}
+	}
 	names := make(map[CalendarNameKey]CalendarNames)
 	for _, context := range calendarNameContexts {
 		for _, width := range calendarNameWidths {
@@ -260,27 +274,13 @@ func contextValues(values map[string]map[string]map[string]string, context, widt
 }
 
 func orderedEraValues(values map[string]string) []string {
-	if len(values) == 0 {
-		return nil
+	if _, ok := values["1"]; ok {
+		return []string{values["0"], values["1"]}
 	}
-	maxIndex := -1
-	for key := range values {
-		idx, err := strconv.Atoi(key)
-		if err == nil && idx >= 0 && idx > maxIndex {
-			maxIndex = idx
-		}
+	if first, ok := values["0"]; ok {
+		return []string{first}
 	}
-	if maxIndex < 0 {
-		return nil
-	}
-	out := make([]string, maxIndex+1)
-	for key, value := range values {
-		idx, err := strconv.Atoi(key)
-		if err == nil && idx >= 0 {
-			out[idx] = value
-		}
-	}
-	return out
+	return nil
 }
 
 func orderedNumberValues(values map[string]string, count int) []string {

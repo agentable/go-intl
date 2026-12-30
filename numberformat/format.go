@@ -66,7 +66,7 @@ func (f *NumberFormat) appendInt(dst []byte, v int64) []byte {
 
 func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
 	state := &f.formatState
-	if state.resolved.Notation != StandardNotation && state.currency.hasSpacing() {
+	if state.resolved.Notation == CompactNotation && state.currency.hasSpacing() {
 		var scratch [16]Part
 		parts := formatDecimalToPartsAppend(scratch[:0], d, state)
 		return appendPartsText(dst, parts)

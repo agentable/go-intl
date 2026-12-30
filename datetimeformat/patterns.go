@@ -157,28 +157,13 @@ func matchCombinedPattern(patterns *patternData, matcher FormatMatcher, opts ske
 		return fallback
 	}
 	combined := combineRangeEndpointPattern(fallback.dateTime, fallback.date, fallback.time)
-	candidates := append([]skeletonFormat(nil), patterns.combinedCandidates...)
-	if matcher != BasicFormatMatcher {
-		for i, candidate := range candidates {
-			// Check the original pattern before width adjustment can turn an
-			// automatic AM/PM marker into B while retaining an h interval key.
-			if matchesClock(opts, candidate) {
-				candidates[i] = effectiveFormat(adjustFieldTypes(candidate, opts))
-			}
-		}
-	}
-
 	// Preserve the matched date/time component fields on fallbackFormat rather
 	// than re-parsing the rendered combined pattern (which penalizes locale
 	// zero-padded patterns like dd/MM/y against numeric options).
 	fallbackFormat := mergeCombinedFallbackFormat(combined, fallback.dateFormat, fallback.timeFormat)
-	candidates = append(candidates, fallbackFormat)
-	best := selectFormat(matcher, opts, candidates)
+	best := selectFormat(matcher, opts, patterns.combinedCandidates, &fallbackFormat)
 	if best.Skeleton == "" {
 		return fallback
-	}
-	if matcher != BasicFormatMatcher {
-		best = adjustFieldTypes(best, opts)
 	}
 	best = adjustHourCycle(best, opts.HourCycle)
 	if selected, ok := splitCombinedPattern(best); ok {
@@ -452,16 +437,16 @@ func matchComponentPattern(formatMatcher FormatMatcher, opts skeletonOptions, ca
 	if len(candidates) == 0 {
 		return skeletonFormat{}, false
 	}
-	format := selectFormat(formatMatcher, opts, candidates)
+	format := selectFormat(formatMatcher, opts, candidates, nil)
 	// A zone-only pattern can outrank a period or a more precise clock.
 	// Let the clock compete with the locale's zone label attached.
 	if opts.TimeZoneName != "" && missingClockFields(opts, format) {
 		clock := opts
 		clock.TimeZoneName = ""
-		full := selectFormat(formatMatcher, clock, candidates)
+		full := selectFormat(formatMatcher, clock, candidates, nil)
 		if full.Pattern != "" && !full.PatternHasTimeZoneName && !missingClockFields(clock, full) {
 			full = appendTimeZoneName(full, opts.TimeZoneName, appendItems)
-			format = selectFormat(formatMatcher, opts, []skeletonFormat{format, full})
+			format = selectFormat(formatMatcher, opts, []skeletonFormat{format, full}, nil)
 		}
 	}
 	if formatMatcher != BasicFormatMatcher {

@@ -19,6 +19,16 @@ skeleton (`GyM` or `GyMEd`) lacks a matching single date. This keeps
 
 For both time-only and combined patterns, match hours within the requested clock family so the locale controls the presence and position of AM/PM. When the caller requests both an hour and a flexible day period, keep both fields across clock families. Keep the requested day period and minutes even when the selected pattern adds an hour. A day period requested alone does not add an hour.
 
+Adjust a combined best-fit candidate once before scoring it. Keep its
+localized hour width when it wins. In `en-US` with `h23`, a numeric hour
+and two-digit minutes, adding a short weekday gives `Fri 03:07`.
+
+In an interval pattern such as `MMMd`, the abbreviated month can supply
+the only separator between month and day. Keep that name when a numeric
+or narrow month would join the digits. In `zh`, `2024年1月12日 – 13日` and
+`2024年11月2日 – 13日` must remain distinct. Use the selected digits for
+the numeric month, as in `二〇二四年一月一二日 – 一三日` with `hanidec`.
+
 If a zone label displaces a requested clock field or reduces fractional
 precision, also score the complete clock with the locale's zone label
 appended. Both matchers preserve a standalone day period with a zone

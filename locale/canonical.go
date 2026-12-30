@@ -39,6 +39,10 @@ func (l Locale) Minimize() Locale {
 
 // Inferring a language can activate a variant alias such as zh-guoyu.
 func (l Locale) withSubtags(lang, script, region string) Locale {
+	currentLang, currentScript, currentRegion := localeid.Parts(l.tag)
+	if currentLang == lang && currentScript == script && currentRegion == region {
+		return l
+	}
 	tag, err := localeid.ReplaceLanguageID(l.tag, lang, script, region, l.Variants(), cldrlocale.MaximizeSubtags)
 	if err != nil {
 		return l

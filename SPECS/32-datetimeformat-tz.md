@@ -73,6 +73,12 @@ wrapping midnight. Read at the pattern's displayed precision.
 
 A zone-specific generic name takes precedence. Where a metazone exists and no DST period intersects the 184-day window on either side of the instant, a distinct available standard name may precede the metazone generic name. Traverse transition boundaries within that window. A nonadvancing synthetic end at a leap-year boundary must still allow progress into the next year. Primary-to-display aliases select the CLDR display key independently of the primary identifier reported to callers.
 
+Two cities can share a generic name while observing different offsets.
+At 12:00 UTC on March 20, 2022, `en-US` with `shortGeneric` displays
+`6 AM CT` in Mérida and `7 AM CT` in Chicago. Node v26.15.0 (ICU 78.3)
+adds `(Mérida)` to the first label. Use `ShortOffsetTimeZoneName` to show
+`GMT-6` and `GMT-5` in a cross-city schedule.
+
 If no generic or eligible standard name is available, apply the locale's
 `regionFormat` to the translated territory when it has a single primary zone
 and the zone belongs to that territory alone. Otherwise, or if the translation

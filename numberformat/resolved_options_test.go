@@ -556,7 +556,7 @@ func TestLookupLongPrivateUse(t *testing.T) {
 	t.Parallel()
 	suffix := "-x-shop" + strings.Repeat("-aaa", 1024)
 	tag := "fr-u-nu-thai" + suffix
-	requested := intltest.LocaleList(t, "qaa-u-nu-arab"+suffix, tag)
+	requested := intltest.LocaleList(t, "qaa-u-nu-arab"+suffix, "qaa-u-nu-arab"+suffix, tag)
 	supported, err := SupportedLocalesOf(requested, intl.Lookup)
 	if err != nil {
 		t.Fatal(err)
@@ -570,6 +570,23 @@ func TestLookupLongPrivateUse(t *testing.T) {
 	if loc, text := f.ResolvedOptions().Locale.String(), f.FormatInt(123); loc != "fr-u-nu-thai" || text != "๑๒๓" {
 		t.Fatalf("got %s %q, want fr-u-nu-thai ๑๒๓", loc, text)
 	}
+}
+
+func TestBestFitKeepsWinningExtension(t *testing.T) {
+	t.Parallel()
+	requested := locale.MustParseList("und", "fr-u-nu-arab", "und-u-nu-thai-x"+strings.Repeat("-aaa", 1024), "de-u-nu-thai")
+	f, err := NewForLocales(requested, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ResolvedOptions().Locale.String(); got != "fr-u-nu-arab" {
+		t.Errorf("locale = %s", got)
+	}
+	supported, err := SupportedLocalesOf(requested, intl.BestFit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf", supported, []string{"fr-u-nu-arab", "de-u-nu-thai"})
 }
 
 func TestSupportedLocalesOfConcurrentConstructionAndResultIsolation(t *testing.T) {

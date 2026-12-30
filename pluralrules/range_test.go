@@ -101,6 +101,12 @@ func TestPluralRulesSelectRangeReversedPreservesInputOrder(t *testing.T) {
 	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Uint(2), pubdecimal.Uint(1))); got != One {
 		t.Fatalf("SelectRange(Uint 2, 1) = %s, want %s", got, One)
 	}
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Uint(2), pubdecimal.Int(1))); got != One {
+		t.Errorf("SelectRange(Uint 2, Int 1) = %s, want one", got)
+	}
+	if got := mustRangeCategory(rules.SelectRange(pubdecimal.Int(1), pubdecimal.Uint(2))); got != Other {
+		t.Errorf("SelectRange(Int 1, Uint 2) = %s, want other", got)
+	}
 	gotFloat, err := rules.SelectRange(pubdecimal.Float(2), pubdecimal.Float(1))
 	if err != nil {
 		t.Fatal(err)
@@ -203,6 +209,24 @@ func TestPluralRulesSelectRangeAcceptsInfinity(t *testing.T) {
 		if got, err := sl.SelectRange(pubdecimal.Int(1), inf); err != nil || got != Other {
 			t.Errorf("sl SelectRange(1, %v) = %s, %v, want other", inf, got, err)
 		}
+	}
+}
+
+func TestSingleCategoryRangeValidatesEndpoints(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		tag  string
+		opts Options
+	}{{"ja", Options{}}, {"ar", Options{Type: Ordinal}}} {
+		f, err := New(tc.tag, tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nan := pubdecimal.Float(math.NaN())
+		_, err = f.SelectRange(pubdecimal.Int(1), nan)
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "pluralrules", "end", "NaN", tc.tag)
+		_, err = f.SelectRange(nan, nan)
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "pluralrules", "start", "NaN", tc.tag)
 	}
 }
 

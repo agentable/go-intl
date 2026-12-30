@@ -660,7 +660,6 @@ func compileRelation(term string) (string, error) {
 	}
 	parts := strings.Split(right, ",")
 	compiled := make([]string, len(parts))
-	hasRange := false
 	for i, part := range parts {
 		first, last, isRange := strings.Cut(part, "..")
 		start, err := value.parseConstant(first)
@@ -675,15 +674,13 @@ func compileRelation(term string) (string, error) {
 		if err != nil || start > end {
 			return "", fmt.Errorf("invalid plural range %q", part)
 		}
-		hasRange = true
 		compiled[i] = compileRange(value, start, end, negated)
 	}
-	// CLDR ranges contain integers only. W ignores visible trailing zeros,
-	// so 3.0 is a member of 3..10 but 3.5 is not, even after modulo.
-	integerRange := value.fractional && hasRange
+	// All constants are integers. For n, a nonzero fraction survives
+	// integer modulo, and trailing zeros leave the integer operand I intact.
 	if negated {
 		expr := strings.Join(compiled, " && ")
-		if integerRange {
+		if value.fractional {
 			return "(o.W != 0 || " + expr + ")", nil
 		}
 		return expr, nil
@@ -692,7 +689,7 @@ func compileRelation(term string) (string, error) {
 	if len(compiled) > 1 {
 		expr = "(" + expr + ")"
 	}
-	if integerRange {
+	if value.fractional {
 		return "(o.W == 0 && " + expr + ")", nil
 	}
 	return expr, nil
@@ -749,7 +746,7 @@ func compileOperand(expr string) (compiledOperand, error) {
 func operandExpr(operand string) (compiledOperand, bool) {
 	switch operand {
 	case "n":
-		return compiledOperand{expr: "o.N", exact: true, fractional: true}, true
+		return compiledOperand{expr: "o.I", exact: true, fractional: true}, true
 	case "i":
 		return compiledOperand{expr: "o.I", exact: true}, true
 	case "v":

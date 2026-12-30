@@ -67,105 +67,105 @@ func ordinalAz(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func ordinalBe(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.N.Mod(10).Equal(2) || o.N.Mod(10).Equal(3)) && o.N.Mod(100).NotEqual(12) && o.N.Mod(100).NotEqual(13) {
+	if (o.W == 0 && (o.I.Mod(10).Equal(2) || o.I.Mod(10).Equal(3))) && (o.W != 0 || o.I.Mod(100).NotEqual(12) && o.I.Mod(100).NotEqual(13)) {
 		return pluralop.Few
 	}
 	return pluralop.Other
 }
 
 func ordinalBn(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) || o.N.Equal(5) || o.N.Equal(7) || o.N.Equal(8) || o.N.Equal(9) || o.N.Equal(10) {
+	if o.W == 0 && (o.I.Equal(1) || o.I.Equal(5) || o.I.Equal(7) || o.I.Equal(8) || o.I.Equal(9) || o.I.Equal(10)) {
 		return pluralop.One
 	}
-	if o.N.Equal(2) || o.N.Equal(3) {
+	if o.W == 0 && (o.I.Equal(2) || o.I.Equal(3)) {
 		return pluralop.Two
 	}
-	if o.N.Equal(4) {
+	if o.W == 0 && o.I.Equal(4) {
 		return pluralop.Few
 	}
-	if o.N.Equal(6) {
+	if o.W == 0 && o.I.Equal(6) {
 		return pluralop.Many
 	}
 	return pluralop.Other
 }
 
 func ordinalCa(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) || o.N.Equal(3) {
+	if o.W == 0 && (o.I.Equal(1) || o.I.Equal(3)) {
 		return pluralop.One
 	}
-	if o.N.Equal(2) {
+	if o.W == 0 && o.I.Equal(2) {
 		return pluralop.Two
 	}
-	if o.N.Equal(4) {
+	if o.W == 0 && o.I.Equal(4) {
 		return pluralop.Few
 	}
 	return pluralop.Other
 }
 
 func ordinalCy(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(0) || o.N.Equal(7) || o.N.Equal(8) || o.N.Equal(9) {
+	if o.W == 0 && (o.I.Equal(0) || o.I.Equal(7) || o.I.Equal(8) || o.I.Equal(9)) {
 		return pluralop.Zero
 	}
-	if o.N.Equal(1) {
+	if o.W == 0 && o.I.Equal(1) {
 		return pluralop.One
 	}
-	if o.N.Equal(2) {
+	if o.W == 0 && o.I.Equal(2) {
 		return pluralop.Two
 	}
-	if o.N.Equal(3) || o.N.Equal(4) {
+	if o.W == 0 && (o.I.Equal(3) || o.I.Equal(4)) {
 		return pluralop.Few
 	}
-	if o.N.Equal(5) || o.N.Equal(6) {
+	if o.W == 0 && (o.I.Equal(5) || o.I.Equal(6)) {
 		return pluralop.Many
 	}
 	return pluralop.Other
 }
 
 func ordinalEn(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Mod(10).Equal(1) && o.N.Mod(100).NotEqual(11) {
+	if (o.W == 0 && o.I.Mod(10).Equal(1)) && (o.W != 0 || o.I.Mod(100).NotEqual(11)) {
 		return pluralop.One
 	}
-	if o.N.Mod(10).Equal(2) && o.N.Mod(100).NotEqual(12) {
+	if (o.W == 0 && o.I.Mod(10).Equal(2)) && (o.W != 0 || o.I.Mod(100).NotEqual(12)) {
 		return pluralop.Two
 	}
-	if o.N.Mod(10).Equal(3) && o.N.Mod(100).NotEqual(13) {
+	if (o.W == 0 && o.I.Mod(10).Equal(3)) && (o.W != 0 || o.I.Mod(100).NotEqual(13)) {
 		return pluralop.Few
 	}
 	return pluralop.Other
 }
 
 func ordinalFil(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
+	if o.W == 0 && o.I.Equal(1) {
 		return pluralop.One
 	}
 	return pluralop.Other
 }
 
 func ordinalGu(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
+	if o.W == 0 && o.I.Equal(1) {
 		return pluralop.One
 	}
-	if o.N.Equal(2) || o.N.Equal(3) {
+	if o.W == 0 && (o.I.Equal(2) || o.I.Equal(3)) {
 		return pluralop.Two
 	}
-	if o.N.Equal(4) {
+	if o.W == 0 && o.I.Equal(4) {
 		return pluralop.Few
 	}
-	if o.N.Equal(6) {
+	if o.W == 0 && o.I.Equal(6) {
 		return pluralop.Many
 	}
 	return pluralop.Other
 }
 
 func ordinalHu(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) || o.N.Equal(5) {
+	if o.W == 0 && (o.I.Equal(1) || o.I.Equal(5)) {
 		return pluralop.One
 	}
 	return pluralop.Other
 }
 
 func ordinalIt(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(11) || o.N.Equal(8) || o.N.Equal(80) || o.N.Equal(800) {
+	if o.W == 0 && (o.I.Equal(11) || o.I.Equal(8) || o.I.Equal(80) || o.I.Equal(800)) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -182,7 +182,7 @@ func ordinalKa(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func ordinalKk(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.N.Mod(10).Equal(6)) || (o.N.Mod(10).Equal(9)) || (o.N.Mod(10).Equal(0) && o.N.NotEqual(0)) {
+	if (o.W == 0 && o.I.Mod(10).Equal(6)) || (o.W == 0 && o.I.Mod(10).Equal(9)) || ((o.W == 0 && o.I.Mod(10).Equal(0)) && (o.W != 0 || o.I.NotEqual(0))) {
 		return pluralop.Many
 	}
 	return pluralop.Other
@@ -202,44 +202,44 @@ func ordinalMk(o pluralop.OperandsRecord) pluralop.Category {
 }
 
 func ordinalMr(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
+	if o.W == 0 && o.I.Equal(1) {
 		return pluralop.One
 	}
-	if o.N.Equal(2) || o.N.Equal(3) {
+	if o.W == 0 && (o.I.Equal(2) || o.I.Equal(3)) {
 		return pluralop.Two
 	}
-	if o.N.Equal(4) {
+	if o.W == 0 && o.I.Equal(4) {
 		return pluralop.Few
 	}
 	return pluralop.Other
 }
 
 func ordinalNe(o pluralop.OperandsRecord) pluralop.Category {
-	if o.W == 0 && o.N.Between(1, 4) {
+	if o.W == 0 && o.I.Between(1, 4) {
 		return pluralop.One
 	}
 	return pluralop.Other
 }
 
 func ordinalSq(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Equal(1) {
+	if o.W == 0 && o.I.Equal(1) {
 		return pluralop.One
 	}
-	if o.N.Mod(10).Equal(4) && o.N.Mod(100).NotEqual(14) {
+	if (o.W == 0 && o.I.Mod(10).Equal(4)) && (o.W != 0 || o.I.Mod(100).NotEqual(14)) {
 		return pluralop.Many
 	}
 	return pluralop.Other
 }
 
 func ordinalSv(o pluralop.OperandsRecord) pluralop.Category {
-	if (o.N.Mod(10).Equal(1) || o.N.Mod(10).Equal(2)) && o.N.Mod(100).NotEqual(11) && o.N.Mod(100).NotEqual(12) {
+	if (o.W == 0 && (o.I.Mod(10).Equal(1) || o.I.Mod(10).Equal(2))) && (o.W != 0 || o.I.Mod(100).NotEqual(11) && o.I.Mod(100).NotEqual(12)) {
 		return pluralop.One
 	}
 	return pluralop.Other
 }
 
 func ordinalUk(o pluralop.OperandsRecord) pluralop.Category {
-	if o.N.Mod(10).Equal(3) && o.N.Mod(100).NotEqual(13) {
+	if (o.W == 0 && o.I.Mod(10).Equal(3)) && (o.W != 0 || o.I.Mod(100).NotEqual(13)) {
 		return pluralop.Few
 	}
 	return pluralop.Other

@@ -39,7 +39,14 @@ example `go test ./listformat -run '^$' -bench '^BenchmarkListFormat_New$' -benc
 For repeated construction, use `-benchtime=1000x -count=10` and report
 the first batch separately when it includes initial data loading.
 
-When updating Node fixtures, use `task conformance:replay` with Node 26.
+For digital duration construction, use `BenchmarkDurationFormat_NewDigital`
+in a fresh process. The `UnitPrograms_New` cases warm up shared data first.
+For binary sizes, compare the build environment in `task build:size`.
+The report shows `none` for empty `GOFLAGS` or the first eight bytes of
+its SHA-256 digest in hex to keep linker arguments out of the output.
+
+CI runs `task conformance:replay` with Node 26.15.0. Use the same version
+when updating Node fixtures.
 It reports the runtime versions and the source of any mismatch. Check the
 recorded Node and ICU versions before changing an expectation. The command
 does not rewrite files or change which cases Go runs.

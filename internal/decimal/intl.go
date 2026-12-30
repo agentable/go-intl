@@ -1,6 +1,7 @@
 package decimal
 
 import (
+	"bytes"
 	"math"
 	"math/big"
 	"slices"
@@ -55,12 +56,12 @@ func ParseIntl(value string) (Decimal, error) {
 
 // ParseStored accepts Intl input but preserves full decimal integers and
 // rejects decimal overflow in fractional or exponent notation.
-func ParseStored(value string) (Decimal, error) {
-	return parseNumber(trimIntlSpace(value), storedNumber)
+func ParseStored(value []byte) (Decimal, error) {
+	return parseNumber(bytes.TrimFunc(value, intlSpace), storedNumber)
 }
 
-func parseNumber(value string, mode parseMode) (Decimal, error) {
-	switch value {
+func parseNumber[T string | []byte](value T, mode parseMode) (Decimal, error) {
+	switch string(value) {
 	case "":
 		if mode == exactDecimal {
 			return Decimal{}, ErrInvalidDecimal
@@ -149,8 +150,8 @@ func trimIntlSpace(s string) string {
 	return strings.TrimFunc(s, intlSpace)
 }
 
-func parseRadixIntlDecimal(digits string, base, bitsPerDigit int) (Decimal, error) {
-	if digits == "" {
+func parseRadixIntlDecimal[T string | []byte](digits T, base, bitsPerDigit int) (Decimal, error) {
+	if len(digits) == 0 {
 		return Decimal{}, ErrInvalidDecimal
 	}
 	for i := range len(digits) {
@@ -158,13 +159,14 @@ func parseRadixIntlDecimal(digits string, base, bitsPerDigit int) (Decimal, erro
 			return Decimal{}, ErrInvalidDecimal
 		}
 	}
-	for len(digits) > 1 && digits[0] == '0' {
-		digits = digits[1:]
+	digits = trimLeadingZeros(digits)
+	if len(digits) == 0 {
+		return Zero, nil
 	}
 	// Compare digit counts directly so the bit count cannot overflow int.
 	switch {
 	case len(digits) <= 64/bitsPerDigit:
-		u, err := strconv.ParseUint(digits, base, 64)
+		u, err := strconv.ParseUint(string(digits), base, 64)
 		if err != nil {
 			return Decimal{}, ErrInvalidDecimal
 		}
@@ -172,7 +174,7 @@ func parseRadixIntlDecimal(digits string, base, bitsPerDigit int) (Decimal, erro
 	case len(digits) > (1024+bitsPerDigit-1)/bitsPerDigit:
 		return PosInfinity, nil
 	default:
-		n, ok := new(big.Int).SetString(digits, base)
+		n, ok := new(big.Int).SetString(string(digits), base)
 		if !ok {
 			return Decimal{}, ErrInvalidDecimal
 		}
@@ -197,7 +199,7 @@ func radixDigitValue(c byte) int {
 	}
 }
 
-func scanDecimalDigits(s string, i int) (string, int) {
+func scanDecimalDigits[T string | []byte](s T, i int) (T, int) {
 	start := i
 	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
 		i++
@@ -205,7 +207,21 @@ func scanDecimalDigits(s string, i int) (string, int) {
 	return s[start:i], i
 }
 
-func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
+func trimLeadingZeros[T string | []byte](digits T) T {
+	for len(digits) > 0 && digits[0] == '0' {
+		digits = digits[1:]
+	}
+	return digits
+}
+
+func trimTrailingZeros[T string | []byte](digits T) T {
+	for len(digits) > 0 && digits[len(digits)-1] == '0' {
+		digits = digits[:len(digits)-1]
+	}
+	return digits
+}
+
+func parseFiniteDecimal[T string | []byte](s T, mode parseMode) (Decimal, error) {
 	i := 0
 	negative := false
 	if s[0] == '+' || s[0] == '-' {
@@ -214,11 +230,11 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 	}
 	integer, i := scanDecimalDigits(s, i)
 	plainInteger := i == len(s)
-	var fraction string
+	var fraction T
 	if i < len(s) && s[i] == '.' {
 		fraction, i = scanDecimalDigits(s, i+1)
 	}
-	if integer == "" && fraction == "" {
+	if len(integer) == 0 && len(fraction) == 0 {
 		return Decimal{}, ErrInvalidDecimal
 	}
 	var parsedExp int64
@@ -249,18 +265,18 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 	}
 
 	// Only the significant digits need storage, regardless of the input length.
-	integer = strings.TrimLeft(integer, "0")
-	fraction = strings.TrimRight(fraction, "0")
-	if integer == "" && fraction == "" {
+	integer = trimLeadingZeros(integer)
+	fraction = trimTrailingZeros(fraction)
+	if len(integer) == 0 && len(fraction) == 0 {
 		return WithSign(Zero, negative), nil
 	}
 	totalExp := parsedExp + int64(len(integer))
-	if integer == "" {
-		trimmed := strings.TrimLeft(fraction, "0")
+	if len(integer) == 0 {
+		trimmed := trimLeadingZeros(fraction)
 		totalExp -= int64(len(fraction) - len(trimmed))
 		fraction = trimmed
-	} else if fraction == "" {
-		integer = strings.TrimRight(integer, "0")
+	} else if len(fraction) == 0 {
+		integer = trimTrailingZeros(integer)
 	}
 	// Check the range before copying the coefficient. Only full integer
 	// digits can represent a stored value outside the Intl range.
@@ -291,12 +307,12 @@ func parseFiniteDecimal(s string, mode parseMode) (Decimal, error) {
 }
 
 // Compare normalized digits at the same exponent without joining the two spans.
-func compareCoefficient(integer, fraction, bound string) int {
+func compareCoefficient[T string | []byte](integer, fraction T, bound string) int {
 	n := min(len(integer), len(bound))
-	if cmp := strings.Compare(integer, bound[:n]); cmp != 0 {
+	if cmp := strings.Compare(string(integer), bound[:n]); cmp != 0 {
 		return cmp
 	}
-	return strings.Compare(fraction, bound[n:])
+	return strings.Compare(string(fraction), bound[n:])
 }
 
 func intlOverflow(negative bool, mode parseMode) (Decimal, error) {

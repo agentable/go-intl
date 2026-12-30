@@ -43,7 +43,9 @@ func appendNumberRangeText(dst []byte, start, end decimal.Decimal, formatState *
 	}
 	// Fast path: standard decimal ranges whose rounded endpoints have no sign
 	// produce no collapsible affixes, no leading sign, and no bidi literals.
-	if formatState.resolved.Style == DecimalStyle && formatState.resolved.Notation == StandardNotation {
+	opts := formatState.resolved
+	signed := opts.SignDisplay == AlwaysSignDisplay || opts.SignDisplay == AutoSignDisplay && (start.Negative() || end.Negative())
+	if opts.Style == DecimalStyle && opts.Notation == StandardNotation && !signed {
 		var sBuf, eBuf [64]byte
 		if sBytes, ok := appendUnsignedStandardDecimal(sBuf[:0], start, formatState); ok {
 			if eBytes, ok := appendUnsignedStandardDecimal(eBuf[:0], end, formatState); ok {
@@ -158,6 +160,9 @@ type numberRangeParts struct {
 func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, state *decimalFormatState) numberRangeParts {
 	startNumber, startOperand := formatDecimalOperandToPartsAppend(startBuf, start, state)
 	endNumber, endOperand := formatDecimalOperandToPartsAppend(endBuf, end, state)
+	// A percent pattern can add its own marks next to a compact part.
+	// Only marks from the magnitude itself belong to each endpoint.
+	keepMarks := state.resolved.Notation == CompactNotation && (hasCompactMark(startNumber) || hasCompactMark(endNumber))
 	startParts, startCategory := applyStylePattern(startNumber, startOperand, state)
 	endParts, endCategory := applyStylePattern(endNumber, endOperand, state)
 	if partValuesEqual(startParts, endParts) {
@@ -184,13 +189,22 @@ func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, s
 		}
 	}
 	var parts numberRangeParts
-	parts.prefix, parts.start, parts.end, parts.suffix = collapseRangeEndpointParts(startParts, endParts)
+	parts.prefix, parts.start, parts.end, parts.suffix = collapseRangeEndpointParts(startParts, endParts, keepMarks)
 	// Only shared names take the range plural. A compound unit may
 	// share its denominator while repeating the numerator.
 	if pluralPart != "" && (containsPartType(parts.start, pluralPart) || containsPartType(parts.end, pluralPart)) {
 		return original
 	}
 	return parts
+}
+
+func hasCompactMark(parts []Part) bool {
+	for i := 1; i < len(parts); i++ {
+		if parts[i-1].Type == PartCompact && parts[i].Type == PartLiteral && strings.IndexFunc(parts[i].Value, isBidiSignMark) >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func partValuesEqual(a, b []Part) bool {
@@ -224,9 +238,9 @@ func fillRangeParts(out []RangePart, parts []Part, source intl.RangeSource) {
 	}
 }
 
-func collapseRangeEndpointParts(startParts, endParts []Part) (prefix, start, end, suffix []Part) {
+func collapseRangeEndpointParts(startParts, endParts []Part, keepMarks bool) (prefix, start, end, suffix []Part) {
 	prefixCount := commonCollapsiblePrefixCount(startParts, endParts)
-	suffixCount := compatibleCollapsibleSuffixCount(startParts[prefixCount:], endParts[prefixCount:])
+	suffixCount := compatibleCollapsibleSuffixCount(startParts[prefixCount:], endParts[prefixCount:], keepMarks)
 	// Currency spacing depends on the adjacent digit. If only one endpoint
 	// needs it, keep both complete affixes, including accounting parentheses.
 	if splitsCurrencySpacing(startParts, prefixCount, suffixCount) || splitsCurrencySpacing(endParts, prefixCount, suffixCount) {
@@ -255,7 +269,9 @@ func collapseRangeEndpointParts(startParts, endParts []Part) (prefix, start, end
 }
 
 func splitsCurrencySpacing(parts []Part, prefix, suffix int) bool {
-	space := func(p Part) bool { return p.Type == PartLiteral && strings.TrimSpace(p.Value) == "" }
+	space := func(p Part) bool {
+		return p.Type == PartLiteral && strings.IndexFunc(p.Value, unicode.IsSpace) >= 0 && strings.TrimFunc(p.Value, isAffixLiteral) == ""
+	}
 	end := len(parts) - suffix
 	return prefix < end && (prefix > 0 && parts[prefix-1].Type == PartCurrency && space(parts[prefix]) ||
 		suffix > 0 && parts[end].Type == PartCurrency && space(parts[end-1]))
@@ -274,7 +290,7 @@ func containsPartType(parts []Part, typ PartType) bool {
 	return false
 }
 
-func compatibleCollapsibleSuffixCount(startParts, endParts []Part) int {
+func compatibleCollapsibleSuffixCount(startParts, endParts []Part, keepMarks bool) int {
 	count := 0
 	for count < len(startParts) && count < len(endParts) {
 		i, j := len(startParts)-1-count, len(endParts)-1-count
@@ -289,10 +305,9 @@ func compatibleCollapsibleSuffixCount(startParts, endParts []Part) int {
 		if start.Value != end.Value && start.Type != PartUnit && start.Type != PartCurrency {
 			break
 		}
-		// Keep each compact magnitude's direction mark with its endpoint.
-		if start.Type == PartLiteral && count > 0 &&
+		if keepMarks && start.Type == PartLiteral &&
 			(i > 0 && startParts[i-1].Type == PartCompact || j > 0 && endParts[j-1].Type == PartCompact) &&
-			strings.TrimFunc(start.Value, isBidiSignMark) == "" && containsPartType(startParts[i+1:], PartUnit) {
+			strings.IndexFunc(start.Value, isBidiSignMark) >= 0 {
 			break
 		}
 		count++

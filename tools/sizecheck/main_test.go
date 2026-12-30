@@ -153,6 +153,7 @@ func TestFormatResultsIncludesDataProfileAndBuildDuration(t *testing.T) {
 	)
 	for _, want := range []string{
 		"data-profile: locales=104 cldr=48.1.0 icu=78 tzdata=2025b cold=true",
+		"goflags=none",
 		"case",
 		"bytes",
 		"delta",
@@ -505,6 +506,7 @@ func TestMain(m *testing.M) {
 
 func TestRunWithDependenciesBuildsCasesAndWritesOutput(t *testing.T) {
 	// Run the rendering example on the host even if go build targets another platform.
+	t.Setenv("GOFLAGS", "-ldflags=-s")
 	t.Setenv("GOOS", runtime.GOOS)
 	t.Setenv("GOARCH", runtime.GOARCH)
 
@@ -535,6 +537,9 @@ func TestRunWithDependenciesBuildsCasesAndWritesOutput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runWithDependencies() error = %v, want nil", err)
 	}
+	if strings.Contains(stdout.String(), "-ldflags") {
+		t.Errorf("unexpected raw build flags in the report: %s", stdout.String())
+	}
 	path := filepath.Join(outDir, "bin", cases[i].name)
 	output, err := exec.CommandContext(t.Context(), path).CombinedOutput()
 	if err != nil || strings.TrimSpace(string(output)) != "1,234.5" {
@@ -543,6 +548,7 @@ func TestRunWithDependenciesBuildsCasesAndWritesOutput(t *testing.T) {
 	for _, want := range []string{
 		"data-profile: locales=2 cldr=48.1.0 icu=78 tzdata=2025b cold=false",
 		"numberformat-render",
+		"goflags=857b97a130da1d00",
 		"cache=inherited",
 	} {
 		if !strings.Contains(stdout.String(), want) {

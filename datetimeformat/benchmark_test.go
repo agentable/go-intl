@@ -170,3 +170,17 @@ func benchmarkDateOptions() Options {
 func benchmarkDate() time.Time {
 	return time.Date(2026, time.May, 8, 12, 0, 0, 0, time.UTC)
 }
+
+func BenchmarkDateTimeFormat_RangeParts(b *testing.B) {
+	f, err := New("en-US", Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, TimeZone: "UTC"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	start := benchmarkDate()
+	end := start.AddDate(0, 0, 2)
+	_ = f.FormatRangeToParts(start, end)
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = f.FormatRangeToParts(start, end)
+	}
+}

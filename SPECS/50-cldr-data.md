@@ -11,7 +11,9 @@ The manifest hashes each npm package's `package.json` metadata. Individual local
 
 Normalize and validate before publishing generated artifacts. Reject malformed templates, invalid references, cycles, duplicate canonical identities and ambiguous primary targets. Preserve meaningful absence and distinguish CLDR inheritance, an explicit value, a fallback policy and synthesized data. Compile plural functions and sparse range rules from the matching data profile. Preserve Unicode, FormatJS and Test262 licensing at their respective distribution boundaries.
 
-Require direct alias targets. For subdivisions, validate the first
+Require direct alias targets. A script alias has one canonical script
+target. Validate every region in a territory replacement and preserve
+the order of alternatives. For subdivisions, validate the first
 replacement after expanding a two-letter region to its `zzzz` form.
 Week data uses `sun` through `sat`. Reject unrecognized day names.
 
@@ -56,6 +58,9 @@ Keep an immutable package per domain under `internal/cldr`. Each owns its schema
 
 Partition embedded payloads by access pattern and locale chunk so enumerating a support index or formatting one locale does not inflate unrelated locales. Decode a requested domain or locale once, publish it safely to concurrent readers, and keep returned mutable views independent. Use domain-private key or string tables when sharing them would retain unrelated packages in the binary. Locale matchers consume their compiled supported set without reading full message or date patterns.
 
+Decode a locale's compact decimal and currency tables together on the first
+compact lookup. Ordinary number formatting leaves those tables encoded.
+
 Load week data, hour cycles and calendar preferences independently. A first
 call to `WeekInfo` needs only the week table, even when several callers
 request it concurrently.
@@ -68,8 +73,9 @@ For every locale with number data, a complete installation must include currency
 
 If the candidate changes the alias or locale tables used to canonicalize the profile, `tools/generate-data` rebuilds the generator against those candidate files and regenerates before installation. For example, a profile containing `iw` must select `he` consistently in the manifest, formatting data and plural rules. If the installed aliases prevent the first pass from loading the profile during an upgrade, use the canonical spellings from the new CLDR release.
 
-After inheritance, require a nonempty plus and minus sign in each symbol
-row. Every populated compact magnitude needs a base `other` pattern,
+After inheritance, require nonempty `plusSign`, `minusSign`, `percentSign`,
+`nan` and `infinity` in each symbol row. Every populated compact magnitude
+needs a base `other` pattern,
 even if a currency alternative has its own `other`. Validate both before
 writing the candidate. An absent magnitude may still use fallback.
 
@@ -85,7 +91,9 @@ its version and digest.
 Load Gregorian patterns from `ca-gregorian.json` and ISO 8601 patterns
 from `ca-generic.json` in the same pinned date package. Check that the
 two calendars share names before storing one copy. Deduplicate identical
-ISO patterns while preserving locale-specific interval formats.
+ISO patterns while preserving locale-specific interval formats. Accept
+only era keys `0`, `1` and their `-alt-variant` forms. An alternate spelling
+such as `01` could overwrite the primary name during decoding.
 
 Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Both comparison and installation skip `testdata` directories. Identify generated Go files by their generator headers and binary payloads by both the `internal/cldr/<domain>/data.bin` path and the `GICL` prefix.
 

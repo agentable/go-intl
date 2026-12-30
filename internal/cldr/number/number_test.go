@@ -427,6 +427,20 @@ func TestNumberFirstAccessDecodesOnlyRequestedLocale(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	for range 16 {
+		wg.Go(func() {
+			if got := loc.CompactPattern("", "short", 3, "other"); got != "0K" {
+				t.Errorf("CompactPattern = %q", got)
+			}
+			if got := loc.CurrencyCompactPattern("", "short", 4, "one", false); got != "¤00K" {
+				t.Errorf("CurrencyCompactPattern = %q", got)
+			}
+			if got, found := loc.ExactCompactPattern("", "short", 3, "1"); found || got != "" {
+				t.Errorf("ExactCompactPattern = %q, %v", got, found)
+			}
+		})
+	}
+	wg.Wait()
 	if decoded := byLocale.DecodedCount(); decoded != 1 {
 		t.Fatalf("decoded %d number locales for one request, want 1", decoded)
 	}

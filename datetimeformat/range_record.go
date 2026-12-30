@@ -232,9 +232,21 @@ func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram
 	if format.Era != "" && parsed.Era == "" || format.DayPeriod != "" && parsed.DayPeriod == "" {
 		return nil
 	}
-	adjusted := adjustFieldTypes(parsed, formatOptions(format))
-	adjusted = adjustHourCycle(adjusted, format.HourCycle)
-	return compileIntervalPattern(adjusted.Pattern)
+	opts := formatOptions(format)
+	adjusted := adjustHourCycle(adjustFieldTypes(parsed, opts), format.HourCycle)
+	program := compileIntervalPattern(adjusted.Pattern)
+	// In MMMd the abbreviated month supplies the only separator (1月12).
+	// Preserve its unit and use the selected digits for the numeric month.
+	if parsed.Month == ShortMonthStyle && (isNumericMonthStyle(opts.Month) || opts.Month == NarrowMonthStyle) {
+		for i := 1; i < len(program); i++ {
+			month := &program[i-1]
+			if intervalFieldKey(month.token.field) == 'M' && program[i].token.field == 'd' {
+				month.token.width = 3
+				month.localizeMonth = true
+			}
+		}
+	}
+	return program
 }
 
 func (r rangePatternRecord) dateRelation(start, end localTime) rangeRelation {

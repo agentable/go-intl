@@ -81,6 +81,10 @@ func TestPluralRulesIntegerRanges(t *testing.T) {
 		{"ar", Options{}, 103.5, Other},
 		{"ar", Options{MinimumFractionDigits: new(1)}, 3, Few},
 		{"ar", Options{MaximumFractionDigits: new(0)}, 3.5, Few},
+		{"ar", Options{MinimumFractionDigits: new(18)}, 123, Many},
+		{"ar", Options{MinimumFractionDigits: new(18)}, 123.5, Other},
+		{"en", Options{Type: Ordinal, MinimumFractionDigits: new(100)}, 123, Few},
+		{"en", Options{Type: Ordinal, MinimumFractionDigits: new(100)}, 123.5, Other},
 		{"ne", Options{Type: Ordinal}, 1.5, Other},
 	} {
 		rules, err := New(tc.tag, tc.opts)

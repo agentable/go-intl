@@ -76,10 +76,9 @@ func (v Value) MarshalText() ([]byte, error) {
 // reads signed decimal integers exactly and rejects decimal overflow in
 // fractional or exponent notation. An error leaves v unchanged.
 func (v *Value) UnmarshalText(text []byte) error {
-	s := string(text)
-	d, err := internaldecimal.ParseStored(s)
+	d, err := internaldecimal.ParseStored(text)
 	if err != nil {
-		return invalidValue(s, err)
+		return invalidValue(string(text), err)
 	}
 	*v = Value(d.Input())
 	return nil

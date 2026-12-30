@@ -8,6 +8,108 @@ import (
 	intl "github.com/agentable/go-intl"
 )
 
+func TestChineseRangeMonth(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		month    time.Month
+		day, end int
+		style    MonthStyle
+		want     string
+	}{
+		{1, 12, 13, LongMonthStyle, "2024年1月12日\u2009–\u200913日"},
+		{11, 2, 13, LongMonthStyle, "2024年11月2日\u2009–\u200913日"},
+		{2, 28, 29, NarrowMonthStyle, "2024年2月28日\u2009–\u200929日"},
+	} {
+		f, err := New("zh", Options{TimeZone: "UTC", Year: NumericFieldStyle, Month: tc.style, Day: NumericFieldStyle})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := time.Date(2024, tc.month, tc.day, 12, 0, 0, 0, time.UTC)
+		b := time.Date(2024, tc.month, tc.end, 12, 0, 0, 0, time.UTC)
+		if got := f.FormatRange(a, b); got != tc.want {
+			t.Errorf("range = %q, want %q", got, tc.want)
+		}
+		if got := string(f.AppendFormatRange([]byte(">"), a, b)); got != ">"+tc.want {
+			t.Errorf("append = %q", got)
+		}
+		for _, pair := range [][2]time.Time{{a, b}, {b, a}} {
+			parts := f.FormatRangeToParts(pair[0], pair[1])
+			fields := slices.DeleteFunc(parts, func(p RangePart) bool { return p.Type != PartMonth && p.Type != PartDay })
+			want := []RangePart{
+				{Type: PartMonth, Value: a.Format("1月"), Source: intl.Shared},
+				{Type: PartDay, Value: pair[0].Format("2"), Source: intl.StartRange},
+				{Type: PartDay, Value: pair[1].Format("2"), Source: intl.EndRange},
+			}
+			if !slices.Equal(fields, want) {
+				t.Errorf("fields = %v, want %v", fields, want)
+			}
+		}
+	}
+}
+
+func TestChineseRangeWithAdditionalFields(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2024, 2, 28, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		opts Options
+		days int
+		want string
+	}{
+		{Options{FormatMatcher: BasicFormatMatcher}, 2, "2024年2月28日\u2009–\u20093月1日"},
+		{Options{Weekday: ShortFieldStyle}, 1, "2024年2月28日周三\u2009–\u20092月29日周四"},
+		{Options{NumberingSystem: "hanidec"}, 1, "二〇二四年二月二八日\u2009–\u2009二九日"},
+		{Options{NumberingSystem: "arab"}, 1, "٢٠٢٤年٢月٢٨日\u2009–\u2009٢٩日"},
+		{Options{Era: ShortFieldStyle}, 1, "公元2024年2月28–29日"},
+	} {
+		tc.opts.TimeZone = "UTC"
+		tc.opts.Year, tc.opts.Month, tc.opts.Day = NumericFieldStyle, LongMonthStyle, NumericFieldStyle
+		f, err := New("zh", tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end := start.AddDate(0, 0, tc.days)
+		parts := f.FormatRangeToParts(start, end)
+		if got := f.FormatRange(start, end); got != tc.want || joinRangePartValues(parts) != tc.want {
+			t.Errorf("range = %q, parts %v, want %q", got, parts, tc.want)
+		}
+		if got := string(f.AppendFormatRange([]byte(">"), start, end)); got != ">"+tc.want {
+			t.Errorf("append = %q, want %q", got, ">"+tc.want)
+		}
+	}
+}
+
+func TestDateRangeUnitSource(t *testing.T) {
+	t.Parallel()
+	a := time.Date(2024, 2, 28, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		tag    string
+		opt    Options
+		end    time.Time
+		suffix string
+		source intl.RangeSource
+	}{
+		{"zh", Options{Day: NumericFieldStyle}, a.AddDate(0, 0, 1), "日", intl.Shared},
+		{"zh", Options{Month: NumericMonthStyle}, a.AddDate(0, 1, 0), "月", intl.Shared},
+		{"zh-Hant", Options{Month: NumericMonthStyle}, a.AddDate(0, 1, 0), "月", intl.EndRange},
+		{"zh", Options{Year: NumericFieldStyle}, a.AddDate(1, 0, 0), "年", intl.Shared},
+		{"zh-Hans-u-ca-iso8601", Options{DateStyle: MediumStyle}, a.AddDate(0, 0, 1), "日", intl.Shared},
+		{"ja", Options{Day: NumericFieldStyle}, a.AddDate(0, 0, 1), "日", intl.EndRange},
+	} {
+		tc.opt.TimeZone = "UTC"
+		f, err := New(tc.tag, tc.opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pair := range [][2]time.Time{{a, tc.end}, {tc.end, a}} {
+			parts := f.FormatRangeToParts(pair[0], pair[1])
+			want := RangePart{Type: PartLiteral, Value: tc.suffix, Source: tc.source}
+			if len(parts) == 0 || parts[len(parts)-1] != want {
+				t.Errorf("%s: %v, want suffix %v", tc.tag, parts, want)
+			}
+		}
+	}
+}
+
 func TestDateTimeRangeClockLiterals(t *testing.T) {
 	t.Parallel()
 

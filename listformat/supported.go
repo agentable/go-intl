@@ -10,7 +10,7 @@ import (
 func SupportedLocalesOf(locales locale.List, matcher intl.LocaleMatcher) (locale.List, error) {
 	return ecma402.SupportedLocalesOf(ecma402.SupportedLocalesOptions{
 		Owner:         listFormatOwner,
-		Matcher:       listLocaleMatcher(),
+		Matcher:       listLocaleMatcher,
 		Requested:     locales,
 		LocaleMatcher: matcher,
 	})

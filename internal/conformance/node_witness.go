@@ -138,7 +138,8 @@ func nodeWitnessTopicCovered(fixtures []Fixture, topic nodeWitnessCoverageTopic)
 
 func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 	return []nodeWitnessCoverageTopic{
-		requiredNodeTopic("locale", "smoke canonicalization/maximize", nodeWitnessHasExpected(nodeSourceLocale)),
+		requiredNodeTopic("locale", "smoke canonicalization", nodeWitnessHasExpectedForFeature(nodeSourceLocale, nodeFeatureCanonicalize)),
+		requiredNodeTopic("locale", "maximize missing subtags", nodeWitnessFixtureMatcherForFeature(nodeSourceLocale, "maximize", maximizeMissingSubtags)),
 		requiredNodeTopic("locale", "Unicode extension canonicalization", nodeWitnessHasExpectedForFeature(nodeSourceLocaleCanonicalization, nodeFeatureCanonicalize)),
 		requiredNodeTopic("locale", "rg week-info override", mondayWeekInfo("en-US-u-rg-gbzzzz")),
 		requiredNodeTopic("locale", "sd week-info region", mondayWeekInfo("und-u-sd-gbeng")),
@@ -293,11 +294,22 @@ func fractionalInput(f Fixture) bool {
 	return json.Unmarshal(f.Input, &input) == nil && input != math.Trunc(input)
 }
 
+func maximizeMissingSubtags(f Fixture) bool {
+	var input string
+	var options map[string]any
+	return f.ErrorCode == "" && json.Unmarshal(f.Input, &input) == nil && input == "en" &&
+		json.Unmarshal(f.Options, &options) == nil && len(options) == 0 &&
+		f.Expected != nil && *f.Expected == "en-Latn-US"
+}
+
 func roundingIncrement(f Fixture) bool {
-	var options struct {
-		Increment int `json:"roundingIncrement"`
-	}
-	return json.Unmarshal(f.Options, &options) == nil && options.Increment > 1 && fractionalInput(f)
+	// At two decimal places, 1.234 rounds to 1.25 in steps of 0.05
+	// and to 1.23 if the increment is ignored.
+	var options map[string]int
+	var input float64
+	return json.Unmarshal(f.Options, &options) == nil && len(options) == 3 &&
+		options["roundingIncrement"] == 5 && options["minimumFractionDigits"] == 2 && options["maximumFractionDigits"] == 2 &&
+		json.Unmarshal(f.Input, &input) == nil && input == 1.234 && f.Expected != nil && *f.Expected == "1.25"
 }
 
 func roundingPriority(f Fixture) bool {

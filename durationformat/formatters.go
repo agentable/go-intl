@@ -2,6 +2,7 @@ package durationformat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -106,7 +107,7 @@ func (f *DurationFormat) appendUnitDecimal(dst []byte, index unitIndex, d decima
 	return append(dst, pat.suffixText...)
 }
 
-func (f *DurationFormat) unitDecimalParts(index unitIndex, d decimal.Decimal) []Part {
+func (f *DurationFormat) appendUnitDecimalParts(out []Part, index unitIndex, d decimal.Decimal) []Part {
 	uf := f.unitSpec(index)
 	unit := durationUnitSpecs[index].formatUnit
 	var numBuf [64]byte
@@ -117,30 +118,26 @@ func (f *DurationFormat) unitDecimalParts(index unitIndex, d decimal.Decimal) []
 	}
 	var npBuf [16]ecma402nf.Part
 	numParts := ecma402nf.AppendDecimalParts(npBuf[:0], formatted, grouping, f.symbols, f.digits)
-	if !uf.isUnitStyle {
-		out := make([]Part, len(numParts))
-		for i, p := range numParts {
-			out[i] = Part{Type: PartType(p.Type), Value: p.Value, Unit: unit}
+	var pat durationUnitPattern
+	if uf.isUnitStyle {
+		unsigned := formatted
+		if len(unsigned) > 0 && unsigned[0] == '-' {
+			unsigned = unsigned[1:]
 		}
-		return out
-	}
-	unsigned := formatted
-	if len(unsigned) > 0 && unsigned[0] == '-' {
-		unsigned = unsigned[1:]
-	}
-	cat := f.cardinalRule(pluralop.GetBytesOperands(unsigned, 0))
-	pat := uf.patterns[cat]
-	if pat.omitNumber {
-		// The first integer follows the localized sign and any bidi literals.
-		for i, part := range numParts {
-			if part.Type == string(PartInteger) {
-				numParts = numParts[:i]
-				break
+		cat := f.cardinalRule(pluralop.GetBytesOperands(unsigned, 0))
+		pat = uf.patterns[cat]
+		if pat.omitNumber {
+			// The first integer follows the localized sign and any bidi literals.
+			for i, part := range numParts {
+				if part.Type == string(PartInteger) {
+					numParts = numParts[:i]
+					break
+				}
 			}
 		}
+		out = slices.Grow(out, len(pat.prefix)+len(numParts)+len(pat.suffix))
+		out = append(out, pat.prefix...)
 	}
-	out := make([]Part, 0, len(pat.prefix)+len(numParts)+len(pat.suffix))
-	out = append(out, pat.prefix...)
 	for _, p := range numParts {
 		out = append(out, Part{Type: PartType(p.Type), Value: p.Value, Unit: unit})
 	}

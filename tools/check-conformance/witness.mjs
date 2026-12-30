@@ -95,6 +95,10 @@ function check(name, fixture) {
     return;
   }
 
+  if (feature === "formatToParts" || feature === "formatRangeToParts") {
+    const field = feature === "formatToParts" ? "expectedParts" : "expectedRangeParts";
+    assert.ok(Array.isArray(fixture[field]), feature + " requires " + field);
+  }
   assert.ok(fields.length, "missing observation");
   const formatter = create();
   const value = (v) => name === "DateTimeFormat" ? new Date(v) : v;

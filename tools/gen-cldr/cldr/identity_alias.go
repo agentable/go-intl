@@ -55,6 +55,16 @@ func loadIdentityAliases(root string) (IdentityAliases, error) {
 				targets = []string{target}
 			}
 			for _, target := range targets {
+				switch kind {
+				case "scriptAlias":
+					if script, ok := localeid.CanonicalUnicodeScriptSubtag(target); !ok || script != target || len(targets) != 1 {
+						return nil, fmt.Errorf("%s: invalid script replacement %q for %s", path, row.Replacement, from)
+					}
+				case "territoryAlias":
+					if region, ok := localeid.CanonicalUnicodeRegionSubtag(target); !ok || region != target {
+						return nil, fmt.Errorf("%s: invalid territory replacement %q for %s", path, target, from)
+					}
+				}
 				if _, chained := rows[target]; chained {
 					return nil, fmt.Errorf("%s: chained %s %s -> %s", path, kind, from, target)
 				}

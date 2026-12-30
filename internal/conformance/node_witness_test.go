@@ -44,6 +44,7 @@ func TestValidateNodeWitnessCoverageRequiresMatrixTopics(t *testing.T) {
 		{"id":"numberformat-node-v26-negative-percent-range-affixes","source":"node:v26.0.0:numberformat:edge","locale":"en","options":{"style":"percent","maximumFractionDigits":0},"input":{"start":-0.01,"end":-0.02},"expectedRange":"-1–2%","expectedRangeParts":[{"type":"minusSign","value":"-","source":"shared"},{"type":"integer","value":"1","source":"startRange"},{"type":"literal","value":"–","source":"shared"},{"type":"integer","value":"2","source":"endRange"},{"type":"percentSign","value":"%","source":"shared"}],"expectedResolvedOptions":{"locale":"en"}}
 	]`
 	for _, tc := range []struct{ topic, before, after string }{
+		{"rounding increment edge", `"input":1.234`, `"input":1.249`},
 		{"rounding increment edge", `"roundingIncrement":5`, `"roundingIncrement":1`},
 		{"rounding priority edge", `"morePrecision"`, `"auto"`},
 		{"compact plural edge", `"input":2000`, `"input":1`},
@@ -423,6 +424,16 @@ func TestNodeWitnessOptionConflicts(t *testing.T) {
 
 func TestNodeWitnessBoundaryInputs(t *testing.T) {
 	t.Parallel()
+
+	maximize := nodeWitnessTopicMatch(t, "locale", "maximize missing subtags")
+	locale := Fixture{ID: "renamed", Feature: "maximize", Source: nodeWitnessSource(nodeSourceLocale), Locale: "en", Options: jsontext.Value(`{}`), Input: jsontext.Value(`"en"`), Expected: new("en-Latn-US")}
+	if !maximize(locale) {
+		t.Error("missing-subtag input rejected")
+	}
+	locale.Input, locale.Locale = jsontext.Value(`"en-Latn-US"`), "en-Latn-US"
+	if maximize(locale) {
+		t.Error("already maximized input counted")
+	}
 
 	negativeZero := nodeWitnessTopicMatch(t, "numberformat", "negative zero edge")
 	f := Fixture{ID: "renamed", Source: nodeWitnessSource(nodeSourceNumberFormatEdge), Options: jsontext.Value(`{"signDisplay":"auto"}`),

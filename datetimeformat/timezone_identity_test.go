@@ -60,6 +60,27 @@ func TestAbidjanTimeZoneNames(t *testing.T) {
 	}
 }
 
+func TestGenericNameAcrossDifferentOffsets(t *testing.T) {
+	t.Parallel()
+	instant := time.Date(2022, time.March, 20, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		zone  string
+		style TimeZoneName
+		want  string
+	}{
+		{"America/Merida", ShortGenericTimeZoneName, "CT"},
+		{"America/Chicago", ShortGenericTimeZoneName, "CT"},
+		{"America/Merida", ShortOffsetTimeZoneName, "GMT-6"},
+		{"America/Chicago", ShortOffsetTimeZoneName, "GMT-5"},
+	} {
+		f, err := New("en-US", Options{TimeZone: tc.zone, TimeZoneName: tc.style, Hour: NumericFieldStyle})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertZoneNameMethods(t, f, instant, tc.want)
+	}
+}
+
 func TestChitaMetazoneGap(t *testing.T) {
 	t.Parallel()
 	f, err := New("en-US", Options{TimeZone: "Asia/Chita", TimeZoneName: LongTimeZoneName, Hour: NumericFieldStyle})

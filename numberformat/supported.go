@@ -13,7 +13,7 @@ import (
 func SupportedLocalesOf(locales locale.List, matcher intl.LocaleMatcher) (locale.List, error) {
 	return ecma402.SupportedLocalesOf(ecma402.SupportedLocalesOptions{
 		Owner:         numberFormatOwner,
-		Matcher:       numberLocaleMatcher(),
+		Matcher:       numberLocaleMatcher,
 		Requested:     locales,
 		LocaleMatcher: matcher,
 	})

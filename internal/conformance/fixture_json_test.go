@@ -33,6 +33,23 @@ func TestFixtureJSONRequiresPartFields(t *testing.T) {
 	}
 }
 
+func TestExplicitPartsFeatureRequiresArray(t *testing.T) {
+	t.Parallel()
+	f := Fixture{ID: "part-probe", Source: "manual", Locale: "en", Options: jsontext.Value(`{}`), Input: jsontext.Value(`[]`), Expected: new("")}
+	for _, tc := range []struct{ feature, field string }{{"formatToParts", "expectedParts"}, {"formatRangeToParts", "expectedRangeParts"}} {
+		f.Feature = tc.feature
+		err := validateFixtureShape("parts.json", f)
+		if !errors.Is(err, errInvalidFixtureShape) || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), f.ID) {
+			t.Errorf("%s missing %s: %v", tc.feature, tc.field, err)
+		}
+	}
+	f.Feature = "formatToParts"
+	f.ExpectedParts = []Part{}
+	if err := validateFixtureShape("parts.json", f); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFixtureJSONPreservesEmptyExpectations(t *testing.T) {
 	t.Parallel()
 

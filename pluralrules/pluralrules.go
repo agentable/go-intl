@@ -156,18 +156,25 @@ func (f *PluralRules) SelectFloat(v float64) Category {
 // category. Visible trailing zeros can affect the result. Non-finite values
 // select [Other].
 func (f *PluralRules) Select(v pubdecimal.Value) Category {
+	if len(f.resolved.PluralCategories) == 1 {
+		return Other
+	}
 	input := decimal.Input(v)
 	if f.integerOperands {
-		if n, ok := input.Int64(); ok {
-			return selectInteger(n, f.rule)
-		}
-		if u, ok := input.Uint64(); ok {
-			return selectUnsignedInteger(u, f.rule)
+		if n, ok := integerMagnitude(input); ok {
+			return selectUnsignedInteger(n, f.rule)
 		}
 	}
 	var scratch [64]byte
 	_, _, category := f.resolveDecimalAppend(scratch[:0], input.Decimal())
 	return category
+}
+
+func integerMagnitude(v decimal.Input) (uint64, bool) {
+	if n, ok := v.Int64(); ok {
+		return decimal.Int64Magnitude(n), true
+	}
+	return v.Uint64()
 }
 
 func selectInteger(n int64, rule pluralRuleFunc) Category {

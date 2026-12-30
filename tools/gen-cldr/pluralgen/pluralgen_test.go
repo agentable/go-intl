@@ -356,7 +356,7 @@ func TestRenderGeneratesPluralRuleFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !containsAll(string(cardinal), "func CardinalRule", `case "en", "en-US":`, "cardinalEn", "cardinalOther", "cardinalPl", "o.N.Mod(100).Between(3, 10)") {
+	if !containsAll(string(cardinal), "func CardinalRule", `case "en", "en-US":`, "cardinalEn", "cardinalOther", "cardinalPl", "o.I.Mod(100).Between(3, 10)") {
 		t.Fatalf("cardinal_rules.go missing deduplicated compiled rules:\n%s", cardinal)
 	}
 	if strings.Contains(string(cardinal), "func cardinalEnUS(") {
@@ -435,15 +435,16 @@ func TestCompileCondition(t *testing.T) {
 		want string
 	}{
 		{in: "i = 1 and v = 0", want: "o.I.Equal(1) && o.V == 0"},
-		{in: "i = 1  and  v = 0  or  n = 2", want: "(o.I.Equal(1) && o.V == 0) || (o.N.Equal(2))"},
-		{in: "v % 010 = 0 and n % 0010 = 1", want: "(o.V % 10) == 0 && o.N.Mod(10).Equal(1)"},
+		{in: "i = 1  and  v = 0  or  n = 2", want: "(o.I.Equal(1) && o.V == 0) || ((o.W == 0 && o.I.Equal(2)))"},
+		{in: "v % 010 = 0 and n % 0010 = 1", want: "(o.V % 10) == 0 && (o.W == 0 && o.I.Mod(10).Equal(1))"},
 		{in: "i = 010,012..019", want: "(o.I.Equal(10) || o.I.Between(12, 19))"},
 		{in: "v != 000..010", want: "(o.V < 0 || o.V > 10)"},
-		{in: "v = 2147483647 and n = 9223372036854775807", want: "o.V == 2147483647 && o.N.Equal(9223372036854775807)"},
+		{in: "v = 2147483647 and n = 9223372036854775807", want: "o.V == 2147483647 && (o.W == 0 && o.I.Equal(9223372036854775807))"},
 		{in: "i % 10 = 2..4 and i % 100 != 12..14", want: "o.I.Mod(10).Between(2, 4) && o.I.Mod(100).OutsideRange(12, 14)"},
-		{in: "n % 100 = 3..10", want: "(o.W == 0 && o.N.Mod(100).Between(3, 10))"},
-		{in: "n = 1..4,6", want: "(o.W == 0 && (o.N.Between(1, 4) || o.N.Equal(6)))"},
-		{in: "n % 100 != 3..10,12", want: "(o.W != 0 || o.N.Mod(100).OutsideRange(3, 10) && o.N.Mod(100).NotEqual(12))"},
+		{in: "n % 10 != 1,2", want: "(o.W != 0 || o.I.Mod(10).NotEqual(1) && o.I.Mod(10).NotEqual(2))"},
+		{in: "n % 100 = 3..10", want: "(o.W == 0 && o.I.Mod(100).Between(3, 10))"},
+		{in: "n = 1..4,6", want: "(o.W == 0 && (o.I.Between(1, 4) || o.I.Equal(6)))"},
+		{in: "n % 100 != 3..10,12", want: "(o.W != 0 || o.I.Mod(100).OutsideRange(3, 10) && o.I.Mod(100).NotEqual(12))"},
 	}
 	for _, tc := range tests {
 		got, err := compileCondition(tc.in)

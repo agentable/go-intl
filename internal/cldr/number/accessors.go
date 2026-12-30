@@ -160,8 +160,8 @@ func numberPattern(patterns numberPatternsByNumberingSystem, numberingSystem, de
 // exponent, plural) tuple, falling back to the "other" plural form. An empty
 // numbering system defaults to the locale's default numbering system.
 func (l Locale) CompactPattern(numberingSystem, display string, exponent int, plural string) string {
-	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
-	patterns := compactPatternRecord(data.compact, resolvedNumberingSystem, display, exponent)
+	compact, system := l.compactPatterns(numberingSystem)
+	patterns := compact.decimal[system][display][exponent]
 	if pattern := patterns[plural]; pattern != "" {
 		return pattern
 	}
@@ -171,8 +171,8 @@ func (l Locale) CompactPattern(numberingSystem, display string, exponent int, pl
 // ExactCompactPattern returns the exact compact pattern entry for count (such
 // as LDML explicit "0" or "1" rules) without falling back to "other".
 func (l Locale) ExactCompactPattern(numberingSystem, display string, exponent int, count string) (string, bool) {
-	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
-	patterns := compactPatternRecord(data.compact, resolvedNumberingSystem, display, exponent)
+	compact, system := l.compactPatterns(numberingSystem)
+	patterns := compact.decimal[system][display][exponent]
 	pattern := patterns[count]
 	return pattern, pattern != ""
 }
@@ -181,8 +181,8 @@ func (l Locale) ExactCompactPattern(numberingSystem, display string, exponent in
 // alphaNextToNumber variant. Missing categories fall back to other within the
 // selected variant. Missing tuples, including missing alternate rows, stay empty.
 func (l Locale) CurrencyCompactPattern(numberingSystem, display string, exponent int, plural string, alphaNextToNumber bool) string {
-	data, resolvedNumberingSystem := l.dataForResolvedNumberingSystem(numberingSystem)
-	patterns := compactPatternRecord(data.currencyCompact, resolvedNumberingSystem, display, exponent)
+	compact, system := l.compactPatterns(numberingSystem)
+	patterns := compact.currency[system][display][exponent]
 	other := "other"
 	if alphaNextToNumber {
 		plural += "-alt-alphaNextToNumber"
@@ -194,8 +194,12 @@ func (l Locale) CurrencyCompactPattern(numberingSystem, display string, exponent
 	return patterns[other]
 }
 
-func compactPatternRecord(data compactPatternsByNumberingSystem, numberingSystem, display string, exponent int) compactPluralPatterns {
-	return data[numberingSystem][display][exponent]
+func (l Locale) compactPatterns(numberingSystem string) (compactPatterns, string) {
+	data, system := l.dataForResolvedNumberingSystem(numberingSystem)
+	if data.loadCompact == nil {
+		return compactPatterns{}, system
+	}
+	return data.loadCompact(), system
 }
 
 // DefaultNumberingSystem returns the locale's default numbering system from the
