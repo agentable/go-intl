@@ -68,11 +68,19 @@ type zoneNameNode struct {
 }
 
 func (node zoneNameNode) collect(key string, names map[string]MetazoneNames, cities map[string]string) error {
-	if value := metazoneNamesFromWidths(node.Long, node.Short); value != (MetazoneNames{}) {
-		names[key] = value
-	}
-	if node.ExemplarCity != "" {
-		cities[key] = node.ExemplarCity
+	value := metazoneNamesFromWidths(node.Long, node.Short)
+	hasNames := value != (MetazoneNames{})
+	if hasNames || node.ExemplarCity != "" {
+		// A flat key and a nested path can name the same zone.
+		if _, exists := names[key]; exists || cities[key] != "" {
+			return fmt.Errorf("duplicate time zone display data for %s", key)
+		}
+		if hasNames {
+			names[key] = value
+		}
+		if node.ExemplarCity != "" {
+			cities[key] = node.ExemplarCity
+		}
 	}
 	for segment, raw := range node.Children {
 		if raw.Kind() != '{' { // Ignore scalar metadata such as _type.

@@ -33,7 +33,7 @@ func (f *PluralRules) SelectRange(start, end pubdecimal.Value) (Category, error)
 	if err := ecma402nf.ValidateRange(pluralRulesOwner, f.resolved.Locale.String(), startDecimal, endDecimal); err != nil {
 		return Other, err
 	}
-	if len(f.resolved.PluralCategories) == 1 && f.selectRangeCategories(Other, Other) == Other {
+	if f.selectsOnlyOther() && f.selectRangeCategories(Other, Other) == Other {
 		return Other, nil
 	}
 	var startBuf, endBuf [64]byte

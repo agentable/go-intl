@@ -158,6 +158,50 @@ func TestLongMonthFromFullDatePattern(t *testing.T) {
 	t.Errorf("missing month: %v", f.FormatToParts(date))
 }
 
+func TestDateWithFractionalClockAndZone(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 8, 3, 7, 9, 103_000_000, time.UTC)
+	for _, tc := range []struct {
+		opts       Options
+		width      NumericStyle
+		hour, want string
+	}{
+		{Options{Year: NumericFieldStyle, Month: NumericMonthStyle, Day: NumericFieldStyle, HourCycle: H23HourCycle},
+			TwoDigitFieldStyle, "03", "5/8/2026, 03:07:09.103 UTC"},
+		{Options{Weekday: LongFieldStyle, HourCycle: H12HourCycle},
+			NumericFieldStyle, "3", "Friday, 3:07:09.103 AM UTC"},
+	} {
+		f, err := New("en-US", withFractionalClockAndZone(tc.opts))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := f.ResolvedOptions(); r.Hour != tc.width || r.HourCycle != tc.opts.HourCycle || r.DayPeriod != "" {
+			t.Errorf("unexpected clock options for %s: %+v", tc.opts.HourCycle, r)
+		}
+		if got := f.Format(start); got != tc.want || string(f.AppendFormat([]byte(">"), start)) != ">"+tc.want {
+			t.Errorf("formatted date = %q, want %q", got, tc.want)
+		}
+		parts := f.FormatToParts(start)
+		for _, want := range []Part{{PartHour, tc.hour}, {PartFractionalSecond, "103"}, {PartTimeZoneName, "UTC"}} {
+			if !slices.Contains(parts, want) {
+				t.Errorf("missing %+v in %v", want, parts)
+			}
+		}
+		interval := f.FormatRangeToParts(start, start.Add(time.Millisecond))
+		if !slices.Contains(interval, RangePart{Type: PartFractionalSecond, Value: "103", Source: intl.StartRange}) ||
+			!slices.Contains(interval, RangePart{Type: PartFractionalSecond, Value: "104", Source: intl.EndRange}) {
+			t.Errorf("fractional second sources for %s: %v", tc.opts.HourCycle, interval)
+		}
+	}
+}
+
+func withFractionalClockAndZone(opts Options) Options {
+	opts.Hour, opts.Minute, opts.Second = NumericFieldStyle, TwoDigitFieldStyle, TwoDigitFieldStyle
+	opts.FractionalSecondDigits = 3
+	opts.TimeZone, opts.TimeZoneName = "UTC", ShortTimeZoneName
+	return opts
+}
+
 func TestClockWithZonePreservesFractions(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 5, 8, 1, 3, 4, 0, time.UTC)

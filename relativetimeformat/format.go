@@ -33,26 +33,34 @@ func (f *RelativeTimeFormat) AppendFormat(dst []byte, value float64, unit Unit) 
 	if selected.literal != "" {
 		return append(dst, selected.literal...), nil
 	}
-	for _, part := range selected.pattern {
+	return f.appendPattern(dst, selected.pattern, formatted), nil
+}
+
+func (f *RelativeTimeFormat) appendPattern(dst []byte, pat pattern.Pattern, formatted []byte) []byte {
+	for _, part := range pat {
 		if part.Type == "0" {
 			dst = ecma402nf.AppendGroupedNumber(dst, formatted, f.grouping, f.symbols, f.digits)
 		} else {
 			dst = append(dst, part.Value...)
 		}
 	}
-	return dst, nil
+	return dst
 }
 
 // Format expresses a finite value in the given unit. Numeric output uses
 // the past for negative zero and the future for positive zero. [NumericAuto]
 // looks up the same locale literal for both zeros.
 func (f *RelativeTimeFormat) Format(value float64, unit Unit) (string, error) {
-	var scratch [64]byte
-	out, err := f.AppendFormat(scratch[:0], value, unit)
+	var numBuf [64]byte
+	selected, formatted, err := f.selectPatternAppend(numBuf[:0], value, unit)
 	if err != nil {
 		return "", err
 	}
-	return string(out), nil
+	if selected.literal != "" {
+		return selected.literal, nil
+	}
+	var scratch [64]byte
+	return string(f.appendPattern(scratch[:0], selected.pattern, formatted)), nil
 }
 
 // FormatToParts sets Unit to the singular unit on every part of the embedded

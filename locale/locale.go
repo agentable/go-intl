@@ -78,8 +78,8 @@ func MustParse(s string) Locale {
 // unrelated extensions and private-use subtags.
 func New(tag string, opts Options) (Locale, error) {
 	loc, err := Parse(tag)
-	if err != nil {
-		return Locale{}, err
+	if err != nil || opts == (Options{}) {
+		return loc, err
 	}
 	if err := applyLanguageOptions(&loc, opts); err != nil {
 		return Locale{}, err

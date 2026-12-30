@@ -11,7 +11,7 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-func BenchmarkPluralRules_New(b *testing.B) {
+func BenchmarkPluralRules_NewForLocales(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en-US")}
 	b.ReportAllocs()
 	for b.Loop() {

@@ -184,6 +184,9 @@ func adjustNameWidth(pattern, fields string, style MonthStyle) string {
 }
 
 func adjustPatternFields(pattern, chars, replacement string) string {
+	if !strings.ContainsAny(pattern, chars) {
+		return pattern
+	}
 	out := make([]byte, 0, len(pattern)+len(replacement))
 	for i := 0; i < len(pattern); {
 		run := nextPatternRun(pattern, i)

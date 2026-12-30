@@ -64,16 +64,6 @@ func (f *NumberFormat) appendInt(dst []byte, v int64) []byte {
 	return f.appendDecimal(dst, decimal.FromInt64(v))
 }
 
-func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
-	state := &f.formatState
-	if state.resolved.Notation == CompactNotation && state.currency.hasSpacing() {
-		var scratch [16]Part
-		parts := formatDecimalToPartsAppend(scratch[:0], d, state)
-		return appendPartsText(dst, parts)
-	}
-	return appendDecimalDirect(dst, d, state)
-}
-
 func appendPartsText(dst []byte, parts []Part) []byte {
 	for _, p := range parts {
 		dst = append(dst, p.Value...)
@@ -148,10 +138,11 @@ func appendIntegerDirect(dst []byte, negative bool, mag uint64, state *decimalFo
 	}
 	var bodyBuf [96]byte
 	body := appendGroupedDigits(bodyBuf[:0], intDigits, nil, fracZeros, state.grouping, state.symbols, state.digits)
-	return appendStyleDirect(dst, sign, body, false, category, state)
+	return appendStyleDirect(dst, sign, body, category, state)
 }
 
-func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatState) []byte {
+func (f *NumberFormat) appendDecimal(dst []byte, d decimal.Decimal) []byte {
+	state := &f.formatState
 	resolved := state.resolved
 	symbols := state.symbols
 	if d.IsNaN() {
@@ -159,14 +150,14 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 		if !hasSign {
 			sign = ""
 		}
-		return appendStyleDirect(dst, sign, []byte(symbols.NaN), false, pluralop.Other, state)
+		return appendStyleDirect(dst, sign, []byte(symbols.NaN), pluralop.Other, state)
 	}
 	if d.IsInf() {
 		sign, hasSign := displaySign(resolved.SignDisplay, d.Negative(), false, false)
 		if !hasSign {
 			sign = ""
 		}
-		return appendStyleDirect(dst, sign, []byte(symbols.Infinity), false, pluralop.Other, state)
+		return appendStyleDirect(dst, sign, []byte(symbols.Infinity), pluralop.Other, state)
 	}
 	if resolved.Style == PercentStyle {
 		d = decimal.Scale10(d, 2)
@@ -177,7 +168,6 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 	var formatted []byte
 	var body []byte
 	var sign PartType
-	var hasCurrency bool
 	pluralExp := 0
 
 	switch resolved.Notation {
@@ -206,26 +196,28 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 		if hasSign {
 			sign = s
 		}
-		if cp.set {
-			var affix numberAffixPattern
-			affix, sign = cp.forSign(sign)
-			body = append(bodyBuf[:0], affix.prefixText...)
-			if cp.hasNumber {
-				intPart, fracPart := splitDecimalBytes(unsigned)
-				body = appendGroupedDigits(body, intPart, fracPart, 0, state.grouping, symbols, state.digits)
-			}
-			body = append(body, affix.suffixText...)
-			hasCurrency = cp.hasCurrency
-		} else {
-			intPart, fracPart := splitDecimalBytes(unsigned)
-			body = appendGroupedDigits(bodyBuf[:0], intPart, fracPart, 0, state.grouping, symbols, state.digits)
+		var affix numberAffixPattern
+		affix, sign = cp.forSign(sign)
+		// A complete currency pattern needs the bare localized digits for spacing.
+		body = bodyBuf[:0]
+		if !cp.hasCurrency {
+			body = append(body, affix.prefixText...)
 		}
+		if !cp.set || cp.hasNumber {
+			intPart, fracPart := splitDecimalBytes(unsigned)
+			body = appendGroupedDigits(body, intPart, fracPart, 0, state.grouping, symbols, state.digits)
+		}
+		if cp.hasCurrency {
+			dst = append(dst, signValue(sign, symbols)...)
+			return state.currency.append(dst, body, affix)
+		}
+		body = append(body, affix.suffixText...)
 	case ScientificNotation, EngineeringNotation:
 		var exp int
 		var ok bool
 		formatted, exp, ok = ecma402nf.FormatScientificAppend(numBuf[:0], d, state.digitOptions, resolved.Notation == EngineeringNotation)
 		if !ok {
-			return appendStyleDirect(dst, "", []byte(symbols.NaN), false, pluralop.Other, state)
+			return appendStyleDirect(dst, "", []byte(symbols.NaN), pluralop.Other, state)
 		}
 		unsigned := trimMinusBytes(formatted)
 		s, hasSign := displaySign(resolved.SignDisplay, d.Negative(), bytesAreZero(unsigned), false)
@@ -247,10 +239,10 @@ func appendDecimalDirect(dst []byte, d decimal.Decimal, state *decimalFormatStat
 	if styleUsesPluralCategory(resolved) {
 		category, _ = state.styleCategories(pluralop.GetShiftedBytesOperands(formatted, pluralExp))
 	}
-	return appendStyleDirect(dst, sign, body, hasCurrency, category, state)
+	return appendStyleDirect(dst, sign, body, category, state)
 }
 
-func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool, category pluralop.Category, state *decimalFormatState) []byte {
+func appendStyleDirect(dst []byte, sign PartType, body []byte, category pluralop.Category, state *decimalFormatState) []byte {
 	signText := signValue(sign, state.symbols)
 	switch state.resolved.Style {
 	case DecimalStyle:
@@ -262,10 +254,6 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 		dst = append(dst, body...)
 		return append(dst, p.suffixText...)
 	case CurrencyStyle:
-		if hasCurrency {
-			dst = append(dst, signText...)
-			return append(dst, body...)
-		}
 		if state.resolved.CurrencyDisplay == CurrencyDisplayName {
 			p := state.currency.name.pattern(category)
 			name := currencyDisplayValue(state.currencyLoc, state.resolved, category.String())
@@ -283,16 +271,7 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 			}
 			return append(dst, p.suffix...)
 		}
-		p := state.currency.patterns.forSign(sign)
-		dst = append(dst, p.prefixText...)
-		if n := len(p.prefix); n > 0 && p.prefix[n-1].Type == PartCurrency {
-			dst = append(dst, state.currency.spaceAfterCurrency(body)...)
-		}
-		dst = append(dst, body...)
-		if len(p.suffix) > 0 && p.suffix[0].Type == PartCurrency {
-			dst = append(dst, state.currency.spaceBeforeCurrency(body)...)
-		}
-		return append(dst, p.suffixText...)
+		return state.currency.append(dst, body, state.currency.patterns.forSign(sign))
 	case UnitStyle:
 		p := state.unit.pattern(category)
 		dst = append(dst, p.prefixText...)
@@ -305,6 +284,18 @@ func appendStyleDirect(dst []byte, sign PartType, body []byte, hasCurrency bool,
 		dst = append(dst, signText...)
 		return append(dst, body...)
 	}
+}
+
+func (p *currencyPatternSet) append(dst, body []byte, affix numberAffixPattern) []byte {
+	dst = append(dst, affix.prefixText...)
+	if n := len(affix.prefix); n > 0 && affix.prefix[n-1].Type == PartCurrency {
+		dst = append(dst, p.spaceAfterCurrency(body)...)
+	}
+	dst = append(dst, body...)
+	if len(affix.suffix) > 0 && affix.suffix[0].Type == PartCurrency {
+		dst = append(dst, p.spaceBeforeCurrency(body)...)
+	}
+	return append(dst, affix.suffixText...)
 }
 
 func appendGroupedDigits(dst, intDigits, fracDigits []byte, trailingZeros int, grouping digitGrouping, symbols cldrnumber.NumberSymbols, digits numbering.DigitMapper) []byte {

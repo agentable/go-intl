@@ -95,6 +95,17 @@ ISO patterns while preserving locale-specific interval formats. Accept
 only era keys `0`, `1` and their `-alt-variant` forms. An alternate spelling
 such as `01` could overwrite the primary name during decoding.
 
+For each date locale in a complete installation, require nonempty wide,
+abbreviated and narrow names for both eras, all 12 months and all seven
+weekdays. Check both format and stand-alone months and weekdays. A missing
+stand-alone row inherits the format row of the same width. A supplied row
+must cover every entry, even when two narrow names coincide.
+
+In each locale's `timeZoneNames.json`, at most one node may supply names
+or an exemplar city for a given zone. Reject display data at both a flat
+`America/New_York` key and a `New_York` child of `America`. Nodes containing
+only metadata or children are allowed.
+
 Generate CLDR payloads and plural rules into one candidate before installing either family. Input or generation failure leaves the official set intact. Both comparison and installation skip `testdata` directories. Identify generated Go files by their generator headers and binary payloads by both the `internal/cldr/<domain>/data.bin` path and the `GICL` prefix.
 
 Detect collisions with handwritten files before writing, install in deterministic order and remove only obsolete generated files. Replace each file with a completed sibling file so hard-linked backups keep their old bytes. An I/O failure during installation can still leave a mix of old and new files. Surface the path and retain the candidate for recovery.

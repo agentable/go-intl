@@ -102,6 +102,10 @@ func TestParseAndUnmarshalText(t *testing.T) {
 	large := "1" + zeros
 	exponent := strings.Repeat("9", 400)
 	digits := strings.Repeat("1", 400)
+	lo := new(big.Int).Exp(big.NewInt(5), big.NewInt(1075), nil)
+	hi := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 1024), new(big.Int).Lsh(big.NewInt(1), 970))
+	aboveLo := new(big.Int).Add(lo, big.NewInt(1)).String()
+	belowHi := new(big.Int).Sub(hi, big.NewInt(1)).String()
 	for _, tc := range []struct{ text, want string }{
 		{digits, digits}, {digits + "e-399", "1." + digits[1:] + "e0"},
 		{"-123.450", "-123.45"}, {"  ", "0"}, {"0x1e", "30"},
@@ -110,6 +114,12 @@ func TestParseAndUnmarshalText(t *testing.T) {
 		{"." + zeros + "123" + zeros + "e400", "0.123"},
 		{"0e1000000000", "0"}, {"-1e-400", "-0"}, {"+Infinity", "Infinity"},
 		{"\ufeff+00" + large + "\n", large}, {"-" + large, "-" + large},
+		{new(big.Int).Sub(lo, big.NewInt(1)).String() + "e-1075", "0"},
+		{"-2." + lo.String()[1:] + "e-324", "-0"},
+		{aboveLo + "e-1075", "2." + aboveLo[1:] + "e-324"},
+		{"-" + lo.String() + "." + zeros + "1e-1075", "-2." + lo.String()[1:] + zeros + "1e-324"},
+		{belowHi + ".0", "1." + belowHi[1:] + "e308"},
+		{hi.String(), hi.String()},
 	} {
 		var u decimal.Value
 		input := []byte(tc.text)
@@ -128,6 +138,8 @@ func TestParseAndUnmarshalText(t *testing.T) {
 		" 1e400 ", "-1.0e400", "1e1000000000", large + ".0", digits + ".0",
 		digits + "!", "1e400!", "1e" + exponent + "!", "1e", "+",
 		"2." + digits + "e308!", "-2." + digits + "e-324!",
+		hi.String() + ".0", "-1." + hi.String()[1:] + "e308",
+		new(big.Int).Add(hi, big.NewInt(1)).String() + "e0",
 	} {
 		u := decimal.Int(42)
 		input := []byte(text)
@@ -208,6 +220,26 @@ func BenchmarkParseLong(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				if _, err := decimal.Parse(tc.input); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkUnmarshalTextLong(b *testing.B) {
+	tail := strings.Repeat("1", (64<<10)-1)
+	for _, tc := range []struct{ name, input string }{
+		{"UnderflowAtBoundary", "2." + tail + "e-324"},
+		{"FiniteAtBoundary", "1." + tail + "e308"},
+		{"SignificantDigits", "1." + tail},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			input := []byte(tc.input)
+			var value decimal.Value
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := value.UnmarshalText(input); err != nil {
 					b.Fatal(err)
 				}
 			}

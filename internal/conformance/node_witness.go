@@ -1,10 +1,10 @@
 package conformance
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -139,8 +139,9 @@ func nodeWitnessTopicCovered(fixtures []Fixture, topic nodeWitnessCoverageTopic)
 func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 	return []nodeWitnessCoverageTopic{
 		requiredNodeTopic("locale", "smoke canonicalization", nodeWitnessHasExpectedForFeature(nodeSourceLocale, nodeFeatureCanonicalize)),
-		requiredNodeTopic("locale", "maximize missing subtags", nodeWitnessFixtureMatcherForFeature(nodeSourceLocale, "maximize", maximizeMissingSubtags)),
-		requiredNodeTopic("locale", "Unicode extension canonicalization", nodeWitnessHasExpectedForFeature(nodeSourceLocaleCanonicalization, nodeFeatureCanonicalize)),
+		requiredNodeTopic("locale", "maximize missing subtags", localeTransform(nodeSourceLocale, "maximize", "en", "en-Latn-US")),
+		requiredNodeTopic("locale", "Unicode extension canonicalization",
+			localeTransform(nodeSourceLocaleCanonicalization, nodeFeatureCanonicalize, "en-u-ca-buddhist-ca-gregory", "en-u-ca-buddhist")),
 		requiredNodeTopic("locale", "rg week-info override", mondayWeekInfo("en-US-u-rg-gbzzzz")),
 		requiredNodeTopic("locale", "sd week-info region", mondayWeekInfo("und-u-sd-gbeng")),
 		requiredNodeTopic("locale", "fw week-info override", mondayWeekInfo("en-US-u-fw-mon")),
@@ -177,7 +178,7 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("relativetimeformat", "constructor error/refusal", constructorErrorWitness(nodeSourceRelativeTimeFormatErrors)),
 		requiredNodeTopic("durationformat", "smoke format", nodeWitnessHasExpected(nodeSourceDurationFormat)),
 		requiredNodeTopic("durationformat", "constructor error/refusal", constructorErrorWitness(nodeSourceDurationFormatErrors)),
-		requiredNodeTopic("durationformat", "digital parts and resolved options", nodeWitnessHasPartsResolved(nodeSourceDurationFormatDigital)),
+		requiredNodeTopic("durationformat", "digital parts and resolved options", nodeWitnessFixtureMatcher(nodeSourceDurationFormatDigital, digitalDurationParts)),
 		requiredNodeTopic("displaynames", "smoke display name lookup", nodeWitnessHasDisplayNameLookup(nodeSourceDisplayNames)),
 		requiredNodeTopic("displaynames", "constructor error/refusal", constructorErrorWitness(nodeSourceDisplayNamesErrors)),
 	}
@@ -257,8 +258,24 @@ func nodeWitnessHasResolved(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasResolved)
 }
 
-func nodeWitnessHasPartsResolved(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
-	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasPartsResolved)
+func digitalDurationParts(f Fixture) bool {
+	var options, resolved struct {
+		Style string `json:"style"`
+	}
+	if f.ErrorCode != "" || json.Unmarshal(f.Options, &options) != nil || options.Style != "digital" ||
+		json.Unmarshal(f.ExpectedResolved, &resolved) != nil || resolved != options {
+		return false
+	}
+	parts := f.ExpectedParts
+	for i := 1; i+1 < len(parts); i++ {
+		minute, separator, second := parts[i-1], parts[i], parts[i+1]
+		if minute.Type == "integer" && minute.Unit == "minute" && minute.Value != "" &&
+			separator.Type == "literal" && separator.Value != "" &&
+			second.Type == "integer" && second.Unit == "second" && second.Value != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func timeZoneNameParts(f Fixture) bool {
@@ -289,17 +306,14 @@ func negativeZeroSign(f Fixture) bool {
 		slices.ContainsFunc(f.ExpectedParts, func(p Part) bool { return p.Type == "minusSign" && p.Value != "" })
 }
 
-func fractionalInput(f Fixture) bool {
-	var input float64
-	return json.Unmarshal(f.Input, &input) == nil && input != math.Trunc(input)
-}
-
-func maximizeMissingSubtags(f Fixture) bool {
-	var input string
-	var options map[string]any
-	return f.ErrorCode == "" && json.Unmarshal(f.Input, &input) == nil && input == "en" &&
-		json.Unmarshal(f.Options, &options) == nil && len(options) == 0 &&
-		f.Expected != nil && *f.Expected == "en-Latn-US"
+func localeTransform(source nodeWitnessSourceSuffix, feature nodeFixtureFeature, tag, want string) func(Fixture) bool {
+	return nodeWitnessFixtureMatcherForFeature(source, feature, func(f Fixture) bool {
+		var input string
+		var options map[string]any
+		return f.ErrorCode == "" && json.Unmarshal(f.Input, &input) == nil && input == tag &&
+			json.Unmarshal(f.Options, &options) == nil && len(options) == 0 &&
+			f.Expected != nil && *f.Expected == want
+	})
 }
 
 func roundingIncrement(f Fixture) bool {
@@ -313,16 +327,11 @@ func roundingIncrement(f Fixture) bool {
 }
 
 func roundingPriority(f Fixture) bool {
-	var options struct {
-		Priority       string `json:"roundingPriority"`
-		MinSignificant int    `json:"minimumSignificantDigits"`
-		MaxSignificant int    `json:"maximumSignificantDigits"`
-		MinFraction    *int   `json:"minimumFractionDigits"`
-		MaxFraction    *int   `json:"maximumFractionDigits"`
-	}
-	return json.Unmarshal(f.Options, &options) == nil && (options.Priority == "morePrecision" || options.Priority == "lessPrecision") &&
-		(options.MinSignificant > 0 || options.MaxSignificant > 0) &&
-		(options.MinFraction != nil || options.MaxFraction != nil) && fractionalInput(f)
+	// With these bounds lessPrecision would round the same input to 1.
+	const options = `{"minimumSignificantDigits":2,"maximumFractionDigits":0,"roundingPriority":"morePrecision"}`
+	var input float64
+	return sameFixtureJSON(f.Options, jsontext.Value(options)) &&
+		json.Unmarshal(f.Input, &input) == nil && input == 1.234 && f.Expected != nil && *f.Expected == "1.234"
 }
 
 func compactPlural(f Fixture) bool {
@@ -513,10 +522,6 @@ func relativeAutoLiteral(f Fixture) bool {
 
 func nodeWitnessFixtureHasExpected(f Fixture) bool {
 	return f.Expected != nil
-}
-
-func nodeWitnessFixtureHasPartsResolved(f Fixture) bool {
-	return len(f.ExpectedParts) > 0 && nodeWitnessFixtureHasResolved(f)
 }
 
 func nodeWitnessFixtureHasExpectedPartsResolved(f Fixture) bool {

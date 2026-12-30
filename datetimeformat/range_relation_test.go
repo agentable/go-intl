@@ -8,6 +8,7 @@ import (
 	"time"
 
 	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/testprocess"
 )
 
 func TestDateTimeFormatRangeCollapsesWhenSelectedYearRecordMakesLowerFieldsIrrelevant(t *testing.T) {
@@ -677,21 +678,66 @@ func TestDateTimeFormatTransitionWitnesses(t *testing.T) {
 					t.Fatalf("Format(%s) = %q, want %q", sample.at, got, sample.want)
 				}
 			}
-			a, b := at.Add(-time.Millisecond), at
-			first, last := tc.before, tc.after
-			for range 2 {
-				parts := f.FormatRangeToParts(a, b)
-				_, startOffset, _ := strings.Cut(first, " ")
-				_, endOffset, _ := strings.Cut(last, " ")
-				assertRangeField(t, parts, PartTimeZoneName, startOffset, endOffset)
-				want := first + "\u2009–\u2009" + last
-				if got := f.FormatRange(a, b); got != want || joinRangePartValues(parts) != want || string(f.AppendFormatRange([]byte(">"), a, b)) != ">"+want {
-					t.Errorf("range = %q, parts %v, want %q", got, parts, want)
-				}
-				a, b, first, last = b, a, last, first
-			}
+			assertTransitionRange(t, f, at, tc.before, tc.after)
 		})
 	}
+}
+
+func assertTransitionRange(t *testing.T, f *DateTimeFormat, at time.Time, first, last string) {
+	t.Helper()
+	a, b := at.Add(-time.Millisecond), at
+	for range 2 {
+		parts := f.FormatRangeToParts(a, b)
+		startOffset := first[strings.LastIndexByte(first, ' ')+1:]
+		endOffset := last[strings.LastIndexByte(last, ' ')+1:]
+		assertRangeField(t, parts, PartTimeZoneName, startOffset, endOffset)
+		want := first + "\u2009–\u2009" + last
+		if got := f.FormatRange(a, b); got != want || joinRangePartValues(parts) != want || string(f.AppendFormatRange([]byte(">"), a, b)) != ">"+want {
+			t.Errorf("range = %q, parts %v, want %q", got, parts, want)
+		}
+		a, b, first, last = b, a, last, first
+	}
+}
+
+func TestHistoricalRangeTransitions(t *testing.T) {
+	// Host data can omit early transitions. Pin both sides of each change.
+	if !testprocess.RunInFreshProcess(t, "GO_INTL_TEST_RANGE_ZONEINFO") {
+		return
+	}
+	dir := t.TempDir()
+	t.Setenv("ZONEINFO", dir)
+	clock := func(zone string, at time.Time, before, after int32) *DateTimeFormat {
+		t.Helper()
+		writeZoneTransition(t, dir, zone, at, before, after)
+		f, err := New("en-US", Options{
+			TimeZone: zone, TimeZoneName: LongOffsetTimeZoneName, HourCycle: H23HourCycle,
+			Hour: "2-digit", Minute: "2-digit", Second: "2-digit", FractionalSecondDigits: 3,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+
+	at := time.Date(1911, time.March, 10, 23, 50, 39, 0, time.UTC)
+	f := clock("Europe/Paris", at, 9*60+21, 0)
+	const after = "23:50:39.000 GMT+00:00"
+	assertTransitionRange(t, f, at, "23:59:59.999 GMT+00:09:21", after)
+
+	// Before the epoch, truncation toward zero moves both samples forward.
+	before := at.Add(-time.Nanosecond)
+	parts := f.FormatRangeToParts(before, at)
+	if got := f.FormatRange(before, at); got != after || joinRangePartValues(parts) != after {
+		t.Fatalf("range = %q, parts %v, want %q", got, parts, after)
+	}
+	assertRangePartsShared(t, parts)
+	assertRangeField(t, f.FormatRangeToParts(at.Add(time.Nanosecond), at), PartFractionalSecond, "001", "000")
+
+	at = time.Date(2011, time.December, 30, 10, 0, 0, 0, time.UTC)
+	f = clock("Pacific/Apia", at, -10*3600, 14*3600)
+	assertTransitionRange(t, f, at, "12/29/2011, 23:59:59.999 GMT-10:00", "12/31/2011, 00:00:00.000 GMT+14:00")
+	assertRangeField(t, f.FormatRangeToParts(at.Add(-time.Millisecond), at), PartDay, "29", "31")
+	assertRangeField(t, f.FormatRangeToParts(at, at.Add(-time.Millisecond)), PartDay, "31", "29")
 }
 
 func TestHistoricalDateTransitions(t *testing.T) {

@@ -31,7 +31,7 @@ func BenchmarkCompileFieldsForLocale(b *testing.B) {
 	}
 }
 
-func BenchmarkRelativeTimeFormat_New(b *testing.B) {
+func BenchmarkRelativeTimeFormat_NewForLocales(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en-US")}
 	b.ReportAllocs()
 	for b.Loop() {

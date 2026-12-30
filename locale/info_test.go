@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ func TestGetWeekInfo(t *testing.T) {
 		{name: "German default", in: "de-DE", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "tag keyword", in: "en-US-u-fw-mon", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "Morocco inherits world week data", in: "ar-EG-u-rg-mazzzz", firstDay: time.Monday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
+		{name: "weekday and region override inferred Egypt", in: "ar-u-fw-sun-rg-mazzzz-x-shop", firstDay: time.Sunday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "weekday preserves Nigerian weekend", in: "ar-EG-u-fw-fri-rg-ngzzzz", firstDay: time.Friday, weekend: []time.Weekday{time.Saturday, time.Sunday}},
 		{name: "unknown region preserves Egyptian week", in: "ar-EG-u-rg-zzzzzz", firstDay: time.Saturday, weekend: []time.Weekday{time.Friday, time.Saturday}},
 		{name: "ISO calendar preserves Egyptian weekend", in: "ar-EG-u-ca-iso8601", firstDay: time.Monday, weekend: []time.Weekday{time.Friday, time.Saturday}},
@@ -258,9 +260,39 @@ func TestTextInfo(t *testing.T) {
 	assertTextDirection(t, "und-Arab", RTL)
 	assertTextDirection(t, "qaa-Arab", RTL)
 	assertTextDirection(t, "qaa", "")
+	assertTextDirection(t, "und-Armn-SU", LTR)
+	assertTextDirection(t, "qaa-Armn-SU", LTR)
 	assertTextDirection(t, "yi", RTL)
 	assertTextDirection(t, "dv", RTL)
 	assertTextDirection(t, "en-US", LTR)
+}
+
+func TestLocaleInfoPreservesIdentity(t *testing.T) {
+	t.Parallel()
+
+	suffix := "-t-en-u-nu-arab-x" + strings.Repeat("-abcdefgh", 1024)
+	for _, tc := range []struct {
+		tag, maxTag, minTag string
+		direction           TextDirection
+		firstDay            time.Weekday
+	}{
+		{"und-CN-guoyu", "zh-Hans-CN", "zh", LTR, time.Monday},
+		{"ar-Zzzz", "ar-Arab-EG", "ar", "", time.Saturday},
+		{"ar-ZZ", "ar-Arab-EG", "ar", RTL, time.Monday},
+		{"ar-Zzzz-ZZ", "ar-Arab-EG", "ar", "", time.Monday},
+		{"ar-fonipa", "ar-Arab-EG-fonipa", "ar-fonipa", RTL, time.Saturday},
+	} {
+		loc := MustParse(tc.tag + suffix)
+		if got := loc.TextInfo().Direction; got != tc.direction {
+			t.Errorf("%s direction = %q, want %q", tc.tag, got, tc.direction)
+		}
+		if got := loc.WeekInfo().FirstDay; got != tc.firstDay {
+			t.Errorf("%s first day = %v, want %v", tc.tag, got, tc.firstDay)
+		}
+		if loc.String() != tc.tag+suffix || loc.Maximize().String() != tc.maxTag+suffix || loc.Minimize().String() != tc.minTag+suffix {
+			t.Errorf("%s changed identity or lost its suffix after reading preferences", tc.tag)
+		}
+	}
 }
 
 func assertTextDirection(t *testing.T, tag string, want TextDirection) {

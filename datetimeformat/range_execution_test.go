@@ -78,6 +78,54 @@ func TestChineseRangeWithAdditionalFields(t *testing.T) {
 	}
 }
 
+func TestYearMonthRange(t *testing.T) {
+	t.Parallel()
+	jan := time.Date(2024, 1, 12, 0, 0, 0, 0, time.UTC)
+	feb, nov := jan.AddDate(0, 1, 0), jan.AddDate(1, 10, 0)
+	for _, tc := range []struct {
+		tag           string
+		style         MonthStyle
+		start, end    time.Time
+		want          string
+		first, second string
+	}{
+		{"zh", ShortMonthStyle, jan, feb, "2024年1月 – 2月", "1月", "2月"},
+		{"zh-Hans", NarrowMonthStyle, feb, jan, "2024年2月 – 1月", "2月", "1月"},
+		{"zh", NarrowMonthStyle, jan, nov, "2024年1月 – 2025年11月", "1月", "11月"},
+		{"zh", ShortMonthStyle, nov, jan, "2025年11月 – 2024年1月", "11月", "1月"},
+		{"zh-u-nu-hanidec", ShortMonthStyle, jan, feb, "二〇二四年一月 – 二月", "一月", "二月"},
+		{"zh-u-nu-arab", NarrowMonthStyle, jan, feb, "٢٠٢٤年١月 – ٢月", "١月", "٢月"},
+		{"zh", NumericMonthStyle, jan, feb, "2024/1 – 2024/2", "1", "2"},
+		{"zh-Hant", ShortMonthStyle, jan, feb, "2024年1月至2月", "1", "2"},
+		{"en", ShortMonthStyle, jan, feb, "Jan – Feb 2024", "Jan", "Feb"},
+	} {
+		f, err := New(tc.tag, Options{TimeZone: "UTC", Year: NumericFieldStyle, Month: tc.style})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := f.FormatRangeToParts(tc.start, tc.end)
+		if got := f.FormatRange(tc.start, tc.end); got != tc.want || joinRangePartValues(parts) != tc.want ||
+			string(f.AppendFormatRange([]byte(">"), tc.start, tc.end)) != ">"+tc.want {
+			t.Errorf("%s %s range = %q, parts %v, want %q", tc.tag, tc.style, got, parts, tc.want)
+		}
+		assertRangeField(t, parts, PartMonth, tc.first, tc.second)
+		if tc.start.Year() != tc.end.Year() {
+			assertRangeField(t, parts, PartYear, tc.start.Format("2006"), tc.end.Format("2006"))
+		} else if tc.style != NumericMonthStyle {
+			for _, p := range parts {
+				if (p.Type == PartYear || p.Value == "年") && p.Source != intl.Shared {
+					t.Errorf("%s: expected shared year, got %v", tc.tag, parts)
+				}
+			}
+		}
+		sameMonth := f.FormatRangeToParts(jan, jan.AddDate(0, 0, 1))
+		if got, want := joinRangePartValues(sameMonth), f.Format(jan); got != want {
+			t.Errorf("%s: same month = %q, want %q", tc.tag, got, want)
+		}
+		assertRangePartsShared(t, sameMonth)
+	}
+}
+
 func TestDateRangeUnitSource(t *testing.T) {
 	t.Parallel()
 	a := time.Date(2024, 2, 28, 12, 0, 0, 0, time.UTC)
@@ -226,32 +274,37 @@ func TestDateTimeRangeTextAndPartsShareExecutionDecisions(t *testing.T) {
 	}
 }
 
-func TestDateTimeRangeProgramsCompileLazily(t *testing.T) {
+func TestDateTimeRangeFirstUse(t *testing.T) {
 	t.Parallel()
 
-	format, err := New("en-US", Options{
-		Year:     NumericFieldStyle,
-		Month:    ShortMonthStyle,
-		Day:      NumericFieldStyle,
-		Hour:     NumericFieldStyle,
-		Minute:   TwoDigitFieldStyle,
-		TimeZone: "UTC",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	record := format.ensureRangeRecord()
-	for field, program := range record.dateFields {
-		if program != nil && len(program) == 0 {
-			t.Errorf("date interval field %d has no compiled program", field)
+	noon := time.Date(2026, 5, 8, 12, 0, 0, 0, time.UTC)
+	later, next := noon.Add(time.Hour), noon.AddDate(0, 0, 2)
+	for _, tc := range []struct {
+		start, end  time.Time
+		want        string
+		field       PartType
+		first, last string
+	}{
+		{noon, noon, "May 8, 2026, 12:00 PM", "", "", ""},
+		{noon, noon.Add(time.Second), "May 8, 2026, 12:00 PM", "", "", ""},
+		{noon, later, "May 8, 2026, 12:00 – 1:00 PM", PartHour, "12", "1"},
+		{later, noon, "May 8, 2026, 1:00 – 12:00 PM", PartHour, "1", "12"},
+		{noon, next, "May 8, 2026, 12:00 PM – May 10, 2026, 12:00 PM", PartDay, "8", "10"},
+		{next, noon, "May 10, 2026, 12:00 PM – May 8, 2026, 12:00 PM", PartDay, "10", "8"},
+	} {
+		f, err := New("en-US", Options{DateStyle: MediumStyle, TimeStyle: ShortStyle, TimeZone: "UTC"})
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	for field, program := range record.timeFields {
-		if program != nil && len(program) == 0 {
-			t.Errorf("time interval field %d has no compiled program", field)
+		text := f.FormatRange(tc.start, tc.end)
+		parts := f.FormatRangeToParts(tc.start, tc.end)
+		if text != tc.want || joinRangePartValues(parts) != tc.want {
+			t.Errorf("range = %q, parts %v, want %q", text, parts, tc.want)
 		}
-	}
-	if len(record.fallback) == 0 {
-		t.Error("range fallback has no compiled program")
+		if tc.field == "" {
+			assertRangePartsShared(t, parts)
+		} else {
+			assertRangeField(t, parts, tc.field, tc.first, tc.last)
+		}
 	}
 }

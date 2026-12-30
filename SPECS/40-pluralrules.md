@@ -11,8 +11,13 @@ Numeric enum values are no longer accepted during JSON decoding.
 
 Compute the CLDR operands from decimal text before digit substitution. Preserve integer magnitude, the visible fraction with and without trailing zeros, and both fraction lengths. Generate read-only cardinal and ordinal functions from CLDR. An unknown data locale has no rule and cannot advertise support. Never fabricate an English fallback. Resolved categories must reflect the selected rule.
 
-Reject blank locale keys in cardinal, ordinal and range data. Only `other`
-may omit its condition. Samples after `@` do not count as a condition.
+Reject blank locale keys in cardinal, ordinal and range data. Within each
+locale, keys beginning with `pluralRule` or `pluralRange` must match the
+table's syntax, even when other entries are valid. Cardinal and ordinal
+tables use `pluralRule-count-<category>`. Range tables use
+`pluralRange-start-<category>-end-<category>`. Ignore unrelated metadata.
+
+Only `other` may omit its condition. Samples after `@` do not count as a condition.
 Require a term on each side of `and` and `or`.
 Parse comparison values, range bounds and moduli as decimal
 integers even with leading zeros. Each must fit the generated operation
@@ -66,10 +71,6 @@ range selects `one`. Node v26.15.0 with ICU 78.3 selects `other`. Keep the
 [original observation](../pluralrules/testdata/conformance/node-v26/range.json)
 and the [independent expectation](../pluralrules/testdata/conformance/manual/bridge-equality.json)
 together when reviewing this difference.
-
-During generation, a key starting with `pluralRange-start-` must name
-both categories joined by `-end-`. Reject incomplete entries even when
-the locale also supplies valid pairs.
 
 In French compact notation with zero maximum fraction digits, 1 to 1,000,000
 and 1,000,000 to 1,000,000,000 both select `other`. The range from 999,500 to

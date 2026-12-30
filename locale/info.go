@@ -241,9 +241,9 @@ func (l Locale) WeekInfo() WeekInfo {
 // TextInfo uses the likely script only when the tag omits a script.
 // An unknown script leaves Direction empty.
 func (l Locale) TextInfo() TextInfo {
-	_, script, _ := localeid.Parts(l.tag)
+	lang, script, region := localeid.Parts(l.tag)
 	if script == "" {
-		_, script, _ = localeid.Parts(l.Maximize().tag)
+		_, script, _, _ = cldrlocale.MaximizeSubtags(lang, script, region)
 	}
 	if direction, ok := cldrlocale.TextDirection(script); ok {
 		return TextInfo{Direction: TextDirection(direction)}
@@ -252,8 +252,9 @@ func (l Locale) TextInfo() TextInfo {
 }
 
 func (l Locale) maximizedRegion() string {
-	_, _, region := localeid.Parts(l.Maximize().tag)
-	return region
+	// RegionPreference canonicalizes the inferred base, including variant aliases.
+	base := Locale{tag: localeid.Tag(localeid.BaseName(l.tag))}
+	return base.Maximize().Region()
 }
 
 type regionPreference struct {

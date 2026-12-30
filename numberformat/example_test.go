@@ -81,13 +81,16 @@ func ExampleNewForLocales_reload() {
 		panic(err)
 	}
 	reload := func(data string) error {
-		var next struct {
+		var next *struct {
 			Preferences locale.List              `json:"prefs"`
 			Max         *int                     `json:"maximumFractionDigits"`
 			Group       numberformat.UseGrouping `json:"useGrouping"`
 		}
 		if err := json.Unmarshal([]byte(data), &next, json.RejectUnknownMembers(true)); err != nil {
 			return err
+		}
+		if next == nil {
+			return errors.New("expected a settings object")
 		}
 		f, err := numberformat.NewForLocales(next.Preferences, numberformat.Options{
 			MaximumFractionDigits: next.Max, UseGrouping: next.Group,
@@ -102,7 +105,8 @@ func ExampleNewForLocales_reload() {
 		`{"maximumFractionDigits":0,"prefs":["de",null]}`,
 		`{"maximumFractionDigits":-1,"prefs":["de"]}`,
 		`{"maximumFractionDigits":0,"useGrouping":false,"prefs":["de"]}`,
-		`{"prefs":["en"]}`,
+		`null`,
+		`{}`,
 	} {
 		err := reload(data)
 		fmt.Println(err == nil, active.FormatFloat(1234.5))
@@ -111,6 +115,7 @@ func ExampleNewForLocales_reload() {
 	// false 1,234.5
 	// false 1,234.5
 	// true 1235
+	// false 1235
 	// true 1,234.5
 }
 

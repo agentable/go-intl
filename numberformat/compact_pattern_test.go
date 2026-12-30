@@ -257,7 +257,6 @@ func TestCompactCurrencySigns(t *testing.T) {
 	space := Part{Type: PartLiteral, Value: "\u00a0"}
 	thousand := Part{Type: PartCompact, Value: "elfu"}
 	one := Part{Type: PartInteger, Value: "1"}
-	// USD needs currency spacing checks. EUR can use the direct append path.
 	for code, symbol := range map[string]string{"USD": "US$", "EUR": "€"} {
 		currency := Part{Type: PartCurrency, Value: symbol}
 		opts := Options{Style: CurrencyStyle, Currency: code}
@@ -270,6 +269,25 @@ func TestCompactCurrencySigns(t *testing.T) {
 		opts.SignDisplay = NeverSignDisplay
 		checkCompactOutput(t, "sw", opts, pubdecimal.Int(-1000), currency, space, thousand, space, one)
 	}
+}
+
+func TestCompactCurrencySpacing(t *testing.T) {
+	t.Parallel()
+	opts := Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode}
+	usd := Part{PartCurrency, "USD"}
+	space := Part{PartLiteral, "\u00a0"}
+	minus := Part{PartMinusSign, "-"}
+	one := Part{PartInteger, "1"}
+	k := Part{PartCompact, "K"}
+	checkCompactOutput(t, "en", opts, pubdecimal.Int(1234567), usd, space, one,
+		Part{PartDecimal, "."}, Part{PartFraction, "2"}, Part{PartCompact, "M"})
+	v := pubdecimal.Int(-1000)
+	checkCompactOutput(t, "fr", opts, v, minus, one, space, Part{PartCompact, "k"}, space, usd)
+	checkCompactOutput(t, "he", opts, v, Part{PartLiteral, "\u200e"}, minus,
+		Part{PartLiteral, "\u200f"}, one, k, Part{PartLiteral, "\u200f\u00a0\u200f"}, usd)
+	checkCompactOutput(t, "en-u-nu-hanidec", opts, v, minus, usd, Part{PartInteger, "一"}, k)
+	checkCompactOutput(t, "en-u-nu-arab", opts, v, Part{PartLiteral, "\u061c"}, minus, usd, space, Part{PartInteger, "١"}, k)
+	checkCompactOutput(t, "bn", opts, v, minus, Part{PartInteger, "১"}, space, Part{PartCompact, "হা"}, usd)
 }
 
 func checkCompactOutput(t *testing.T, tag string, opts Options, v pubdecimal.Value, want ...Part) {

@@ -127,6 +127,39 @@ func TestRunRequiresCompleteUnitWidthsForFullOutput(t *testing.T) {
 	}
 }
 
+func TestRunRequiresCompleteDateNamesForFullOutput(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, old, replacement, field string }{
+		{"month", `"1":"January",`, "", "months.format.wide.1"},
+		{"weekday", `"sun":"Sun",`, "", "days.format.abbreviated.sun"},
+		{"era", `"0":"B",`, "", "eras.narrow.0"},
+		{"empty era", `"1":"AD"`, `"1":""`, "eras.abbreviated.1"},
+		{"stand-alone", `"stand-alone":{"wide":{"1":"January",`, `"stand-alone":{"wide":{`, "months.stand-alone.wide.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")
+			// Both calendars must agree, even when they share a missing name.
+			for _, file := range []string{"ca-gregorian.json", "ca-generic.json"} {
+				path := filepath.Join(cfg.CLDRDir, "cldr-dates-full", "main", "en-US", file)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				mustWriteGenCLDRFile(t, path, strings.Replace(string(data), tc.old, tc.replacement, 1))
+			}
+			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if err == nil || !containsAll(err.Error(), cfg.CLDRDir, "en-US", tc.field) {
+				t.Fatalf("Run() = %v, want missing en-US %s", err, tc.field)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("unexpected output directory, stat error = %v", err)
+			}
+		})
+	}
+}
+
 func TestRunRequiresCurrencyDataForNumberLocales(t *testing.T) {
 	t.Parallel()
 	cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")

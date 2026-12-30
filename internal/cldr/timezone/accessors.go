@@ -234,19 +234,23 @@ func timeZoneFormatsForLocale(loc Locale) timeZoneFormatRefs {
 
 // GMTOffsetName formats an offset time-zone name using locale GMT patterns.
 func GMTOffsetName(loc Locale, offsetMs int64, form TimeZoneName, numberingSystem string) string {
-	formats := timeZoneFormats(loc)
 	long := form == TimeZoneNameLongOffset || form == TimeZoneNameLong || form == TimeZoneNameLongGeneric
-	allowZeroFormat := !long && form != TimeZoneNameShortOffset
-	var offsetBuf [32]byte
-	offset, empty := appendOffsetPattern(offsetBuf[:0], formats.hourFormat, offsetMs, long, allowZeroFormat, numberingSystem)
-	if empty {
-		return formats.gmtZeroFormat
+	if offsetMs/1000 == 0 && !long && form != TimeZoneNameShortOffset {
+		return timeZoneFormats(loc).gmtZeroFormat
 	}
 	var out [48]byte
-	return string(appendPlaceholder(out[:0], formats.gmtFormat, offset))
+	return string(AppendGMTOffset(out[:0], loc, offsetMs, long, numberingSystem))
 }
 
-func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long, allowZeroFormat bool, numberingSystem string) ([]byte, bool) {
+// AppendGMTOffset appends the localized numeric GMT offset, including at zero.
+func AppendGMTOffset(dst []byte, loc Locale, offsetMs int64, long bool, numberingSystem string) []byte {
+	formats := timeZoneFormats(loc)
+	var offsetBuf [32]byte
+	offset := appendOffsetPattern(offsetBuf[:0], formats.hourFormat, offsetMs, long, numberingSystem)
+	return appendPlaceholder(dst, formats.gmtFormat, offset)
+}
+
+func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long bool, numberingSystem string) []byte {
 	positive, negative, ok := strings.Cut(hourFormat, ";")
 	if !ok {
 		positive, negative = rootPositiveHourFormat, rootNegativeHourFormat
@@ -260,13 +264,8 @@ func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long, al
 	hours := int(totalSeconds / 3600)
 	minutes := int(totalSeconds / 60 % 60)
 	seconds := int(totalSeconds % 60)
-	if seconds == 0 && !long {
-		if hours == 0 && minutes == 0 && allowZeroFormat {
-			return dst, true
-		}
-		if minutes == 0 {
-			pattern = removeMinuteField(pattern)
-		}
+	if !long && minutes == 0 && seconds == 0 {
+		pattern = removeMinuteField(pattern)
 	}
 
 	digits := numbering.NewDigitMapper(numberingSystem)
@@ -316,7 +315,7 @@ func appendOffsetPattern(dst []byte, hourFormat string, offsetMs int64, long, al
 			i++
 		}
 	}
-	return dst, false
+	return dst
 }
 
 func appendPlaceholder(dst []byte, format string, value []byte) []byte {

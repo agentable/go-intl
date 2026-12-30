@@ -24,13 +24,10 @@ func (f *DateTimeFormat) genericTimeZonePatternName(width int, t time.Time) stri
 	return f.localizedTimeZonePatternName(form, t)
 }
 
-func (f *DateTimeFormat) offsetTimeZonePatternName(t time.Time) string {
+func (f *DateTimeFormat) appendOffsetTimeZonePatternName(dst []byte, t time.Time) []byte {
 	_, info := resolvedTimeZoneInfo(f.resolved.TimeZone, f.location, t)
-	form := cldrtimezone.TimeZoneNameShortOffset
-	if f.resolved.TimeZoneName == LongOffsetTimeZoneName {
-		form = cldrtimezone.TimeZoneNameLongOffset
-	}
-	return cldrtimezone.GMTOffsetName(cldrtimezone.Locale(f.cldrLoc), info.OffsetMs, form, f.resolved.NumberingSystem)
+	long := f.resolved.TimeZoneName == LongOffsetTimeZoneName
+	return cldrtimezone.AppendGMTOffset(dst, cldrtimezone.Locale(f.cldrLoc), info.OffsetMs, long, f.resolved.NumberingSystem)
 }
 
 func (f *DateTimeFormat) localizedTimeZonePatternName(form cldrtimezone.TimeZoneName, t time.Time) string {

@@ -308,11 +308,21 @@ func parseFiniteDecimal[T string | []byte](s T, mode parseMode) (Decimal, error)
 
 // Compare normalized digits at the same exponent without joining the two spans.
 func compareCoefficient[T string | []byte](integer, fraction T, bound string) int {
+	// Direct string comparisons let Go compare byte slices without copying them.
+	compare := func(digits T, limit string) int {
+		if string(digits) == limit {
+			return 0
+		}
+		if string(digits) < limit {
+			return -1
+		}
+		return 1
+	}
 	n := min(len(integer), len(bound))
-	if cmp := strings.Compare(string(integer), bound[:n]); cmp != 0 {
+	if cmp := compare(integer, bound[:n]); cmp != 0 {
 		return cmp
 	}
-	return strings.Compare(string(fraction), bound[n:])
+	return compare(fraction, bound[n:])
 }
 
 func intlOverflow(negative bool, mode parseMode) (Decimal, error) {

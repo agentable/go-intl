@@ -35,7 +35,7 @@ func TestListFormatResolvedOptionsDefaults(t *testing.T) {
 func TestListFormatRejectsInvalidOptions(t *testing.T) {
 	t.Parallel()
 
-	loc := intltest.Locale(t, "en-US")
+	loc := intltest.Locale(t, "iw-il")
 	tests := []struct {
 		name         string
 		opts         Options
@@ -45,14 +45,14 @@ func TestListFormatRejectsInvalidOptions(t *testing.T) {
 	}{
 		{
 			name:         "locale matcher",
-			opts:         Options{LocaleMatcher: intl.LocaleMatcher("bad")},
+			opts:         Options{LocaleMatcher: "bad", Type: "bad", Style: "bad"},
 			wantName:     "localeMatcher",
 			wantValue:    "bad",
 			wantExpected: `one of "lookup", "best fit"`,
 		},
 		{
 			name:         "type",
-			opts:         Options{Type: Type("bad")},
+			opts:         Options{Type: "bad", Style: "bad"},
 			wantName:     "type",
 			wantValue:    "bad",
 			wantExpected: `one of "conjunction", "disjunction", "unit"`,
@@ -69,12 +69,15 @@ func TestListFormatRejectsInvalidOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := NewForLocales(locale.List{loc}, tc.opts)
-			if !errors.Is(err, intl.ErrInvalidOption) {
-				t.Fatalf("NewForLocales() error = %v, want intl.ErrInvalidOption", err)
+			_, singleErr := New("iw-il", tc.opts)
+			_, listErr := NewForLocales(locale.List{loc}, tc.opts)
+			for name, err := range map[string]error{"New": singleErr, "NewForLocales": listErr} {
+				if !errors.Is(err, intl.ErrInvalidOption) {
+					t.Fatalf("%s() error = %v, want intl.ErrInvalidOption", name, err)
+				}
+				testcontract.AssertOptionError(t, err, "listformat", intl.InvalidOption, tc.wantName, tc.wantValue, "he-IL")
+				testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 			}
-			testcontract.AssertOptionError(t, err, "listformat", intl.InvalidOption, tc.wantName, tc.wantValue, loc.String())
-			testcontract.AssertOptionExpected(t, err, tc.wantExpected)
 		})
 	}
 }

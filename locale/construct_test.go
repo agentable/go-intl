@@ -175,12 +175,23 @@ func TestNewLanguageOptionsPreserveExplicitUnknownSubtags(t *testing.T) {
 func TestNewTreatsEmptyStringOptionsAsOmitted(t *testing.T) {
 	t.Parallel()
 
-	loc, err := New("en-US-u-ca-gregory-hc-h23", Options{})
-	if err != nil {
-		t.Fatalf("New(zero options) error = %v", err)
-	}
-	if got, want := loc.String(), "en-US-u-ca-gregory-hc-h23"; got != want {
-		t.Fatalf("New(zero options).String() = %q, want %q", got, want)
+	const tag = "iw-IL-t-en-u-ca-islamicc-kn-yes-x-keep"
+	for _, tc := range []struct {
+		in, want string
+		numeric  *bool
+		enabled  bool
+	}{
+		{"en-US-u-ca-gregory-hc-h23", "en-US-u-ca-gregory-hc-h23", nil, false},
+		{tag, "he-IL-t-en-u-ca-islamic-civil-kn-x-keep", nil, true},
+		{tag, "he-IL-t-en-u-ca-islamic-civil-kn-false-x-keep", new(false), false},
+	} {
+		loc, err := New(tc.in, Options{Numeric: tc.numeric})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loc.String() != tc.want || loc.Numeric() != tc.enabled {
+			t.Errorf("New(%q) = %q, numeric %t, want %q, numeric %t", tc.in, loc, loc.Numeric(), tc.want, tc.enabled)
+		}
 	}
 }
 

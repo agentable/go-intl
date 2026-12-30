@@ -211,6 +211,11 @@ func validRuleLocale(loc string) bool {
 	return ok && canonical == rest
 }
 
+// Ignore unrelated metadata, but never drop a malformed rule as metadata.
+func isPluralKey(key string) bool {
+	return strings.HasPrefix(key, "pluralRule") || strings.HasPrefix(key, "pluralRange")
+}
+
 func parsePluralLocaleRules(path, typeKey, loc string, rules map[string]string) ([]Rule, error) {
 	if !validRuleLocale(loc) {
 		return nil, fmt.Errorf("parse %s %s: invalid locale key %q", path, typeKey, loc)
@@ -220,13 +225,16 @@ func parsePluralLocaleRules(path, typeKey, loc string, rules map[string]string) 
 	}
 	out := make([]Rule, 0, len(rules))
 	for _, key := range slices.Sorted(maps.Keys(rules)) {
+		if !isPluralKey(key) {
+			continue
+		}
 		categoryName, ok := strings.CutPrefix(key, pluralRuleCountPrefix)
 		if !ok {
-			continue
+			return nil, fmt.Errorf("parse %s %s %s: invalid plural rule key %q", path, typeKey, loc, key)
 		}
 		category, ok := pluralop.ParseCategory(categoryName)
 		if !ok {
-			return nil, fmt.Errorf("parse %s %s %s: unknown plural category %q", path, typeKey, loc, categoryName)
+			return nil, fmt.Errorf("parse %s %s %s key %q: unknown plural category %q", path, typeKey, loc, key, categoryName)
 		}
 		expr, _, _ := strings.Cut(rules[key], "@")
 		expr = strings.TrimSpace(expr)
@@ -276,12 +284,12 @@ func parsePluralLocaleRanges(path, loc string, rules map[string]string) (map[Ran
 	}
 	ranges := make(map[RangeKey]Category)
 	for _, key := range slices.Sorted(maps.Keys(rules)) {
-		rangeKey, ok, err := parseRangeRuleKey(key)
+		if !isPluralKey(key) {
+			continue
+		}
+		rangeKey, err := parseRangeRuleKey(key)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s pluralRanges %s key %q: %w", path, loc, key, err)
-		}
-		if !ok {
-			continue
 		}
 		resultName := rules[key]
 		result, ok := pluralop.ParseCategory(resultName)
@@ -296,25 +304,25 @@ func parsePluralLocaleRanges(path, loc string, rules map[string]string) (map[Ran
 	return ranges, nil
 }
 
-func parseRangeRuleKey(key string) (RangeKey, bool, error) {
+func parseRangeRuleKey(key string) (RangeKey, error) {
 	const prefix = "pluralRange-start-"
 	key, ok := strings.CutPrefix(key, prefix)
 	if !ok {
-		return RangeKey{}, false, nil
+		return RangeKey{}, fmt.Errorf("missing %s in plural range key", prefix)
 	}
 	start, rest, ok := strings.Cut(key, "-end-")
 	if !ok {
-		return RangeKey{}, false, fmt.Errorf("missing -end- in plural range key")
+		return RangeKey{}, fmt.Errorf("missing -end- in plural range key")
 	}
 	startCategory, ok := pluralop.ParseCategory(start)
 	if !ok {
-		return RangeKey{}, false, fmt.Errorf("unknown plural range start category %q", start)
+		return RangeKey{}, fmt.Errorf("unknown plural range start category %q", start)
 	}
 	endCategory, ok := pluralop.ParseCategory(rest)
 	if !ok {
-		return RangeKey{}, false, fmt.Errorf("unknown plural range end category %q", rest)
+		return RangeKey{}, fmt.Errorf("unknown plural range end category %q", rest)
 	}
-	return RangeKey{Start: startCategory, End: endCategory}, true, nil
+	return RangeKey{Start: startCategory, End: endCategory}, nil
 }
 
 func activeRules(kind pluralRuleKind, rules map[string][]Rule, locales []string) (map[string][]Rule, error) {

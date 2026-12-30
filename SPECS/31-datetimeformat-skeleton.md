@@ -29,6 +29,14 @@ or narrow month would join the digits. In `zh`, `2024年1月12日 – 13日`
 `2024年11月2日 – 13日` must remain distinct. Use the selected digits for
 the numeric month, as in `二〇二四年一月一二日 – 一三日` with `hanidec`.
 
+With the Gregorian calendar and best fit matching, a numeric year and
+short or narrow month in `zh` select a single-date pattern ending in
+`M月`. When the interval pattern relies on the abbreviated month name
+to supply `月`, keep the unit in both month parts, as in `2024年1月 – 2月`
+and `2024年1月 – 2025年11月`. The same rule applies to the `zh-Hant`
+pattern with an era, as in `西元2024年1月–2月`. A numeric month request
+in `zh` keeps the slash format `2024/1 – 2024/2`.
+
 If a zone label displaces a requested clock field or reduces fractional
 precision, also score the complete clock with the locale's zone label
 appended. Both matchers preserve a standalone day period with a zone

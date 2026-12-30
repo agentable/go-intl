@@ -3,6 +3,7 @@ package numberformat
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -552,21 +553,26 @@ func TestSupportedLocalesOf(t *testing.T) {
 	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{"fr-FR", "en-US-u-nu-latn"})
 }
 
+func checkLocaleRequest(t *testing.T, requested locale.List, opts Options, wantSupported ...string) *NumberFormat {
+	t.Helper()
+	supported, err := SupportedLocalesOf(requested, opts.LocaleMatcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf", supported, wantSupported)
+	f, err := NewForLocales(requested, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
 func TestLookupLongPrivateUse(t *testing.T) {
 	t.Parallel()
 	suffix := "-x-shop" + strings.Repeat("-aaa", 1024)
 	tag := "fr-u-nu-thai" + suffix
 	requested := intltest.LocaleList(t, "qaa-u-nu-arab"+suffix, "qaa-u-nu-arab"+suffix, tag)
-	supported, err := SupportedLocalesOf(requested, intl.Lookup)
-	if err != nil {
-		t.Fatal(err)
-	}
-	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", supported, []string{tag})
-
-	f, err := NewForLocales(requested, Options{LocaleMatcher: intl.Lookup})
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := checkLocaleRequest(t, requested, Options{LocaleMatcher: intl.Lookup}, tag)
 	if loc, text := f.ResolvedOptions().Locale.String(), f.FormatInt(123); loc != "fr-u-nu-thai" || text != "๑๒๓" {
 		t.Fatalf("got %s %q, want fr-u-nu-thai ๑๒๓", loc, text)
 	}
@@ -575,18 +581,77 @@ func TestLookupLongPrivateUse(t *testing.T) {
 func TestBestFitKeepsWinningExtension(t *testing.T) {
 	t.Parallel()
 	requested := locale.MustParseList("und", "fr-u-nu-arab", "und-u-nu-thai-x"+strings.Repeat("-aaa", 1024), "de-u-nu-thai")
-	f, err := NewForLocales(requested, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := checkLocaleRequest(t, requested, Options{}, "fr-u-nu-arab", "de-u-nu-thai")
 	if got := f.ResolvedOptions().Locale.String(); got != "fr-u-nu-arab" {
 		t.Errorf("locale = %s", got)
 	}
-	supported, err := SupportedLocalesOf(requested, intl.BestFit)
-	if err != nil {
-		t.Fatal(err)
+}
+
+func TestNumberingSystemAcrossPrivateUseRequests(t *testing.T) {
+	t.Parallel()
+	// After removing -u-, these tags straddle the 256-byte match cache limit.
+	suffix := "-x-" + strings.Repeat("a-", 123) + "aa"
+	for _, private := range []string{suffix, suffix + "a"} {
+		for _, matcher := range []intl.LocaleMatcher{intl.BestFit, intl.Lookup} {
+			base := "ar"
+			if matcher == intl.Lookup {
+				base = "ar-EG"
+			}
+			for _, tc := range []struct {
+				system, option, extension, wantSystem, wantText string
+			}{
+				{"thai", "", "-u-nu-thai", "thai", "๑๒๓"},
+				{"arab", "", "-u-nu-arab", "arab", "١٢٣"},
+				{"thai", "THAI", "-u-nu-thai", "thai", "๑๒๓"},
+				{"thai", "latn", "", "latn", "123"},
+				{"thai", "unknown", "-u-nu-thai", "thai", "๑๒๓"},
+			} {
+				tag := "ar-EG-u-nu-" + tc.system + private
+				opts := Options{LocaleMatcher: matcher, NumberingSystem: tc.option}
+				f := checkLocaleRequest(t, locale.MustParseList(tag), opts, tag)
+				got, text := f.ResolvedOptions(), f.FormatInt(123)
+				if got.Locale.String() != base+tc.extension || got.NumberingSystem != tc.wantSystem || text != tc.wantText {
+					t.Errorf("%s %d bytes %s option %q: got %s %s %q, want %s %s %q",
+						matcher, len("ar-EG")+len(private), tc.system, tc.option,
+						got.Locale, got.NumberingSystem, text, base+tc.extension, tc.wantSystem, tc.wantText)
+				}
+			}
+		}
 	}
-	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf", supported, []string{"fr-u-nu-arab", "de-u-nu-thai"})
+}
+
+func TestLocalePreferenceLimit(t *testing.T) {
+	t.Parallel()
+	misses := make(locale.List, 20)
+	for i := range misses {
+		misses[i] = locale.MustParse("und-x-" + strconv.Itoa(i))
+	}
+	const fr = "fr-u-nu-thai"
+	for _, tc := range []struct {
+		extra    string
+		fallback bool
+	}{
+		{"", false},
+		{"UND-x-0", false},
+		{"und-x-20", true},
+		{"und-u-nu-thai-x-0", true},
+	} {
+		requested := slices.Clone(misses)
+		if tc.extra != "" {
+			requested = append(requested, locale.MustParse(tc.extra))
+		}
+		requested = append(requested, locale.MustParse(fr))
+		for _, matcher := range []intl.LocaleMatcher{intl.BestFit, intl.Lookup} {
+			f := checkLocaleRequest(t, requested, Options{LocaleMatcher: matcher}, fr)
+			want, wantText := fr, "๑๒๓"
+			if matcher == intl.BestFit && tc.fallback {
+				want, wantText = "en", "123"
+			}
+			if got, text := f.ResolvedOptions().Locale.String(), f.FormatInt(123); got != want || text != wantText {
+				t.Errorf("%s extra %q: got %s %q, want %s %q", matcher, tc.extra, got, text, want, wantText)
+			}
+		}
+	}
 }
 
 func TestSupportedLocalesOfConcurrentConstructionAndResultIsolation(t *testing.T) {

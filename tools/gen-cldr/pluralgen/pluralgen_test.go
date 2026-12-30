@@ -198,6 +198,20 @@ func TestParsePluralRulesRejectsMisCasedLocaleAndConditionalOther(t *testing.T) 
 	}
 }
 
+func TestParsePluralRulesRejectsMalformedKey(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []pluralRuleKind{cardinalRuleKind, ordinalRuleKind} {
+		for _, key := range []string{"pluralRule-cout-one", "pluralRange-start-other-end-one"} {
+			rules := map[string]string{"pluralRule-count-other": "", key: "n = 1"}
+			_, err := parsePluralLocaleRules("rules.json", kind.cldrTypeKey(), "de", rules)
+			if err == nil || !containsAll(err.Error(), "rules.json", kind.cldrTypeKey(), "de", key) {
+				t.Errorf("%s key %q: got %v, want invalid key with source context", kind, key, err)
+			}
+		}
+	}
+}
+
 func TestParsePluralRulesRequiresCondition(t *testing.T) {
 	t.Parallel()
 
@@ -246,13 +260,15 @@ func TestParsePluralRangesRejectsIncompleteKey(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "pluralRanges.json")
-	writeTestFile(t, path, `{"supplemental":{"plurals":{"de":{
-		"pluralRange-start-one-end-other":"other",
-		"pluralRange-start-other-en-one":"one"
-	}}}}`)
-	_, err := parsePluralRanges(path, []string{"de"})
-	if err == nil || !containsAll(err.Error(), path, "pluralRanges de", "pluralRange-start-other-en-one") {
-		t.Fatalf("parsePluralRanges() error = %v, want path, locale and incomplete key", err)
+	for _, key := range []string{"pluralRange-start-other-en-one", "pluralRange-from-other-end-one", "pluralRule-count-one"} {
+		writeTestFile(t, path, `{"supplemental":{"plurals":{"de":{
+			"pluralRange-start-one-end-other":"other",
+			"`+key+`":"one"
+		}}}}`)
+		_, err := parsePluralRanges(path, []string{"de"})
+		if err == nil || !containsAll(err.Error(), path, "pluralRanges de", key) {
+			t.Errorf("key %q: got %v, want invalid key with source context", key, err)
+		}
 	}
 }
 
@@ -528,7 +544,7 @@ func TestRenderRuleFileRejectsInvalidComparison(t *testing.T) {
 func writePluralRuleFixtures(t *testing.T, dir string) {
 	t.Helper()
 	plurals := `{"supplemental":{"plurals-type-cardinal":{
-		"en":{"pluralRule-count-one":"i = 1 and v = 0 @integer 1","pluralRule-count-other":" @integer 0, 2"},
+		"en":{"displayName":"English","pluralRule-count-one":"i = 1 and v = 0 @integer 1","pluralRule-count-other":" @integer 0, 2"},
 		"pl":{"pluralRule-count-one":"i = 1 and v = 0 @integer 1","pluralRule-count-few":"v = 0 and i % 10 = 2..4 and i % 100 != 12..14 @integer 2","pluralRule-count-other":" @integer 0"},
 		"ar":{"pluralRule-count-few":"n % 100 = 3..10 @integer 3","pluralRule-count-other":" @integer 0"},
 		"fr":{"pluralRule-count-one":"i = 0,1 @integer 0, 1","pluralRule-count-other":" @integer 2"},

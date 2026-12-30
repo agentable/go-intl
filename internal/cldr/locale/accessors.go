@@ -62,6 +62,8 @@ func IntersectSupportedLocales(primary []string, required ...[]string) []string 
 
 // Maximize fills missing subtags for matching, using und as a last resort.
 func Maximize(tag string) string {
+	// Private use matters for exact matches and ties, but not for likely subtags.
+	tag, _, _ = strings.Cut(tag, "-x-")
 	return localeid.Maximize(tag, maximizeForMatching)
 }
 

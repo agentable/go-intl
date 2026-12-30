@@ -10,7 +10,7 @@ import (
 	"github.com/agentable/go-intl/locale"
 )
 
-func BenchmarkDisplayNames_New(b *testing.B) {
+func BenchmarkDisplayNames_NewForLocales(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en")}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -81,12 +81,15 @@ func BenchmarkLanguageVariants(b *testing.B) {
 	dn := benchmarkDisplayNames(b, displaynames.Language, displaynames.Options{})
 	for _, count := range []int{1024, 2048, 4096} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
-			var tag strings.Builder
-			tag.WriteString("en")
-			for i := range count {
-				fmt.Fprintf(&tag, "-%05d", i)
+			ids := make([]string, count)
+			for i := range ids {
+				ids[i] = fmt.Sprintf("%05d", i)
 			}
-			code := tag.String()
+			code := "en-" + strings.Join(ids, "-")
+			want := "English (" + strings.Join(ids, ", ") + ")"
+			if got, ok, err := dn.Of(code); err != nil || !ok || got != want {
+				b.Fatalf("Of lost variants: ok=%v, error=%v", ok, err)
+			}
 			b.ReportAllocs()
 			for b.Loop() {
 				if _, ok, err := dn.Of(code); err != nil || !ok {

@@ -3,15 +3,25 @@ package durationformat
 import "testing"
 
 func BenchmarkDurationFormat_Short_PerCall(b *testing.B) {
-	duration := benchmarkDuration()
+	benchmarkPerCall(b, Options{}, benchmarkDuration())
+}
 
+// Include the first use of all ten text units in each construction.
+func BenchmarkDurationFormat_Long_PerCall(b *testing.B) {
+	d := benchmarkDuration()
+	d.Microseconds, d.Nanoseconds = 9, 10
+	benchmarkPerCall(b, Options{Style: LongStyle}, d)
+}
+
+func benchmarkPerCall(b *testing.B, opts Options, d Duration) {
+	b.Helper()
 	b.ReportAllocs()
 	for b.Loop() {
-		format, err := New("en-US", Options{})
+		f, err := New("en-US", opts)
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := format.Format(duration); err != nil {
+		if _, err := f.Format(d); err != nil {
 			b.Fatal(err)
 		}
 	}

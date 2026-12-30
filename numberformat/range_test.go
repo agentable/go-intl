@@ -628,6 +628,22 @@ func TestNumberFormatRangeUsesPluralRangeCategory(t *testing.T) {
 func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 	t.Parallel()
 
+	hebrewLongRange := func(kind PartType, name string) []RangePart {
+		return []RangePart{
+			{Type: PartLiteral, Value: "\u200f", Source: intl.StartRange},
+			{Type: PartInteger, Value: "1", Source: intl.StartRange},
+			{Type: PartLiteral, Value: " ", Source: intl.StartRange},
+			{Type: PartCompact, Value: "אלף", Source: intl.StartRange},
+			{Type: PartLiteral, Value: "–", Source: intl.Shared},
+			{Type: PartLiteral, Value: "\u200f", Source: intl.EndRange},
+			{Type: PartInteger, Value: "2", Source: intl.EndRange},
+			{Type: PartLiteral, Value: " ", Source: intl.EndRange},
+			{Type: PartCompact, Value: "מיליון", Source: intl.EndRange},
+			{Type: PartLiteral, Value: " ", Source: intl.Shared},
+			{Type: kind, Value: name, Source: intl.Shared},
+		}
+	}
+
 	tests := []struct {
 		name    string
 		locale  string
@@ -664,6 +680,64 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 				{Type: PartLiteral, Value: "\u200f", Source: intl.EndRange},
 				{Type: PartPercentSign, Value: "%", Source: intl.EndRange},
 			},
+		},
+		{
+			name: "long compact percent keeps both leading marks", locale: "he",
+			options: Options{Style: PercentStyle, Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			start:   pubdecimal.Int(10), end: pubdecimal.Int(20000), want: "\u200f1 אלף%–\u200f2 מיליון%",
+			parts: []RangePart{
+				{Type: PartLiteral, Value: "\u200f", Source: intl.StartRange},
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: " ", Source: intl.StartRange},
+				{Type: PartCompact, Value: "אלף", Source: intl.StartRange},
+				{Type: PartPercentSign, Value: "%", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartLiteral, Value: "\u200f", Source: intl.EndRange},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.EndRange},
+				{Type: PartCompact, Value: "מיליון", Source: intl.EndRange},
+				{Type: PartPercentSign, Value: "%", Source: intl.EndRange},
+			},
+		},
+		{
+			name: "long compact percent with hidden signs", locale: "he",
+			options: Options{Style: PercentStyle, Notation: CompactNotation, CompactDisplay: LongCompactDisplay, SignDisplay: NeverSignDisplay},
+			start:   pubdecimal.Int(-20), end: pubdecimal.Int(-10), want: "\u200f2 אלף%–\u200f1 אלף%",
+		},
+		{
+			name: "long compact shared unit", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			start:   pubdecimal.Int(1000), end: pubdecimal.Int(2000000), want: "\u200f1 אלף–\u200f2 מיליון ימים",
+			parts: hebrewLongRange(PartUnit, "ימים"),
+		},
+		{
+			name: "long compact shared currency name", locale: "he",
+			options: Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayName, Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			start:   pubdecimal.Int(1000), end: pubdecimal.Int(2000000), want: "\u200f1 אלף–\u200f2 מיליון דולר אמריקאי",
+			parts: hebrewLongRange(PartCurrency, "דולר אמריקאי"),
+		},
+		{
+			name: "long compact mark on end only", locale: "he",
+			options: Options{Style: PercentStyle, Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			start:   pubdecimal.Int(0), end: pubdecimal.Int(20), want: "0%–\u200f2 אלף%",
+		},
+		{
+			name: "equal long compact percent", locale: "he",
+			options: Options{Style: PercentStyle, Notation: CompactNotation, CompactDisplay: LongCompactDisplay},
+			start:   pubdecimal.Int(10), end: pubdecimal.Int(10), want: "~\u200f1 אלף%",
+			parts: []RangePart{
+				{Type: PartApproximatelySign, Value: "~", Source: intl.Shared},
+				{Type: PartLiteral, Value: "\u200f", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.Shared},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartCompact, Value: "אלף", Source: intl.Shared},
+				{Type: PartPercentSign, Value: "%", Source: intl.Shared},
+			},
+		},
+		{
+			name: "compact currency pattern shares its leading mark", locale: "ar",
+			options: Options{Style: CurrencyStyle, Currency: "USD", Notation: CompactNotation},
+			start:   pubdecimal.Int(10000), end: pubdecimal.Int(2000000), want: "\u200f10\u00a0ألف–2\u00a0مليون\u00a0US$",
 		},
 		{
 			name: "negative compact percent", locale: "he", options: Options{Style: PercentStyle, Notation: CompactNotation},

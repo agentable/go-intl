@@ -160,9 +160,12 @@ type numberRangeParts struct {
 func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, state *decimalFormatState) numberRangeParts {
 	startNumber, startOperand := formatDecimalOperandToPartsAppend(startBuf, start, state)
 	endNumber, endOperand := formatDecimalOperandToPartsAppend(endBuf, end, state)
-	// A percent pattern can add its own marks next to a compact part.
-	// Only marks from the magnitude itself belong to each endpoint.
-	keepMarks := state.resolved.Notation == CompactNotation && (hasCompactMark(startNumber) || hasCompactMark(endNumber))
+	// Identify the magnitude's marks before a style adds its own literals.
+	var keepLeading, keepTrailing bool
+	if state.resolved.Notation == CompactNotation {
+		keepLeading = hasLeadingCompactMark(startNumber) || hasLeadingCompactMark(endNumber)
+		keepTrailing = hasTrailingCompactMark(startNumber) || hasTrailingCompactMark(endNumber)
+	}
 	startParts, startCategory := applyStylePattern(startNumber, startOperand, state)
 	endParts, endCategory := applyStylePattern(endNumber, endOperand, state)
 	if partValuesEqual(startParts, endParts) {
@@ -189,7 +192,7 @@ func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, s
 		}
 	}
 	var parts numberRangeParts
-	parts.prefix, parts.start, parts.end, parts.suffix = collapseRangeEndpointParts(startParts, endParts, keepMarks)
+	parts.prefix, parts.start, parts.end, parts.suffix = collapseRangeEndpointParts(startParts, endParts, keepLeading, keepTrailing)
 	// Only shared names take the range plural. A compound unit may
 	// share its denominator while repeating the numerator.
 	if pluralPart != "" && (containsPartType(parts.start, pluralPart) || containsPartType(parts.end, pluralPart)) {
@@ -198,7 +201,13 @@ func formatRangeEndpoints(startBuf, endBuf []Part, start, end decimal.Decimal, s
 	return parts
 }
 
-func hasCompactMark(parts []Part) bool {
+func hasLeadingCompactMark(parts []Part) bool {
+	// A complete compact currency pattern owns its leading mark.
+	return len(parts) > 1 && parts[0].Type == PartLiteral && parts[1].Type == PartInteger &&
+		strings.TrimFunc(parts[0].Value, isBidiSignMark) == "" && !containsPartType(parts, PartCurrency)
+}
+
+func hasTrailingCompactMark(parts []Part) bool {
 	for i := 1; i < len(parts); i++ {
 		if parts[i-1].Type == PartCompact && parts[i].Type == PartLiteral && strings.IndexFunc(parts[i].Value, isBidiSignMark) >= 0 {
 			return true
@@ -238,9 +247,9 @@ func fillRangeParts(out []RangePart, parts []Part, source intl.RangeSource) {
 	}
 }
 
-func collapseRangeEndpointParts(startParts, endParts []Part, keepMarks bool) (prefix, start, end, suffix []Part) {
-	prefixCount := commonCollapsiblePrefixCount(startParts, endParts)
-	suffixCount := compatibleCollapsibleSuffixCount(startParts[prefixCount:], endParts[prefixCount:], keepMarks)
+func collapseRangeEndpointParts(startParts, endParts []Part, keepLeading, keepTrailing bool) (prefix, start, end, suffix []Part) {
+	prefixCount := commonCollapsiblePrefixCount(startParts, endParts, keepLeading)
+	suffixCount := compatibleCollapsibleSuffixCount(startParts[prefixCount:], endParts[prefixCount:], keepTrailing)
 	// Currency spacing depends on the adjacent digit. If only one endpoint
 	// needs it, keep both complete affixes, including accounting parentheses.
 	if splitsCurrencySpacing(startParts, prefixCount, suffixCount) || splitsCurrencySpacing(endParts, prefixCount, suffixCount) {
@@ -315,7 +324,7 @@ func compatibleCollapsibleSuffixCount(startParts, endParts []Part, keepMarks boo
 	return count
 }
 
-func commonCollapsiblePrefixCount(startParts, endParts []Part) int {
+func commonCollapsiblePrefixCount(startParts, endParts []Part, keepMarks bool) int {
 	count := 0
 	for count < len(startParts) && count < len(endParts) {
 		start := startParts[count]
@@ -327,6 +336,9 @@ func commonCollapsiblePrefixCount(startParts, endParts []Part) int {
 			return 0
 		}
 		if !isCollapsibleRangePart(start.Type) || start != end {
+			break
+		}
+		if keepMarks && start.Type == PartLiteral && strings.TrimFunc(start.Value, isBidiSignMark) == "" {
 			break
 		}
 		count++

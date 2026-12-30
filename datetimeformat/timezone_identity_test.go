@@ -199,27 +199,8 @@ func TestHostZoneInfoPrecedence(t *testing.T) {
 	}
 	dir := t.TempDir()
 	t.Setenv("ZONEINFO", dir)
-	// TZif v1 with one transition at the Unix epoch, from UTC to UTC+05:45.
-	data := make([]byte, 20)
-	copy(data, "TZif")
-	for _, n := range []uint32{0, 0, 0, 1, 2, 8} {
-		data = binary.BigEndian.AppendUint32(data, n)
-	}
-	data = append(data,
-		0, 0, 0, 0, 1, // transition time and type
-		0, 0, 0, 0, 0, 0, // initial offset, DST flag and name index
-	)
-	data = binary.BigEndian.AppendUint32(data, 20700)
-	data = append(data, 1, 4)
-	data = append(data, "AAA\x00BBB\x00"...)
 	for _, name := range []string{"America/New_York", "Test/City"} {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, data, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeZoneTransition(t, dir, name, time.Unix(0, 0), 0, 20700)
 	}
 	if _, err := time.LoadLocation("Test/City"); err != nil {
 		t.Fatal(err)
@@ -240,5 +221,29 @@ func TestHostZoneInfoPrecedence(t *testing.T) {
 				t.Errorf("%s at %d ms = %q, want %q", name, ms, got, want)
 			}
 		}
+	}
+}
+
+// writeZoneTransition writes a TZif v1 file with one transition and offsets in seconds.
+func writeZoneTransition(t *testing.T, dir, name string, at time.Time, before, after int32) {
+	t.Helper()
+	data := make([]byte, 20)
+	copy(data, "TZif")
+	for _, n := range []uint32{0, 0, 0, 1, 2, 8} {
+		data = binary.BigEndian.AppendUint32(data, n)
+	}
+	data = binary.BigEndian.AppendUint32(data, uint32(at.Unix()))
+	data = append(data, 1) // transition to the second type
+	data = binary.BigEndian.AppendUint32(data, uint32(before))
+	data = append(data, 0, 0) // DST flag and name index
+	data = binary.BigEndian.AppendUint32(data, uint32(after))
+	data = append(data, 1, 4)
+	data = append(data, "AAA\x00BBB\x00"...)
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

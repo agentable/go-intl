@@ -36,6 +36,8 @@ test results separately.
 
 For first-use costs, run one benchmark iteration per fresh process, for
 example `go test ./listformat -run '^$' -bench '^BenchmarkListFormat_New$' -benchmem -benchtime=1x -count=1`.
+This measures `New` with a string tag. Run `BenchmarkListFormat_NewForLocales`
+in a separate process to measure construction with a parsed list.
 For repeated construction, use `-benchtime=1000x -count=10` and report
 the first batch separately when it includes initial data loading.
 

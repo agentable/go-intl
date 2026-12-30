@@ -36,7 +36,7 @@ func TestValidateNodeWitnessCoverageRequiresMatrixTopics(t *testing.T) {
 	const edges = `[
 		{"id":"numberformat-node-v26-negative-zero-sign","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"signDisplay":"auto"},"input":"-0","expected":"-0","expectedParts":[{"type":"minusSign","value":"-"},{"type":"integer","value":"0"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-rounding-increment","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"minimumFractionDigits":2,"maximumFractionDigits":2,"roundingIncrement":5},"input":1.234,"expected":"1.25","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}},
-		{"id":"numberformat-node-v26-rounding-priority-more-precision","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"minimumSignificantDigits":2,"maximumFractionDigits":0,"roundingPriority":"morePrecision"},"input":1.234,"expected":"1.2","expectedParts":[{"type":"integer","value":"1"}],"expectedResolvedOptions":{"locale":"en-US"}},
+		{"id":"numberformat-node-v26-rounding-priority-more-precision","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"minimumSignificantDigits":2,"maximumFractionDigits":0,"roundingPriority":"morePrecision"},"input":1.234,"expected":"1.234","expectedParts":[{"type":"integer","value":"1"},{"type":"decimal","value":"."},{"type":"fraction","value":"234"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-compact-plural-few","source":"node:v26.0.0:numberformat:edge","locale":"ru","options":{"notation":"compact","compactDisplay":"long"},"input":2000,"expected":"2 тысячи","expectedParts":[{"type":"integer","value":"2"},{"type":"compact","value":"тысячи"}],"expectedResolvedOptions":{"locale":"ru"}},
 		{"id":"numberformat-node-v26-range-collapse","source":"node:v26.0.0:numberformat:edge","locale":"en-US","options":{"maximumFractionDigits":0},"input":{"start":1.2,"end":1.4},"expectedRange":"~1","expectedRangeParts":[{"type":"approximatelySign","value":"~","source":"shared"},{"type":"integer","value":"1","source":"shared"}],"expectedResolvedOptions":{"locale":"en-US"}},
 		{"id":"numberformat-node-v26-czech-plural-range-unit","source":"node:v26.0.0:numberformat:edge","locale":"cs","options":{"style":"unit","unit":"meter","unitDisplay":"long"},"input":{"start":2,"end":1},"expectedRange":"2–1 metrů","expectedRangeParts":[{"type":"integer","value":"2","source":"startRange"},{"type":"literal","value":"–","source":"shared"},{"type":"integer","value":"1","source":"endRange"},{"type":"literal","value":" ","source":"shared"},{"type":"unit","value":"metrů","source":"shared"}],"expectedResolvedOptions":{"locale":"cs"}},
@@ -47,6 +47,8 @@ func TestValidateNodeWitnessCoverageRequiresMatrixTopics(t *testing.T) {
 		{"rounding increment edge", `"input":1.234`, `"input":1.249`},
 		{"rounding increment edge", `"roundingIncrement":5`, `"roundingIncrement":1`},
 		{"rounding priority edge", `"morePrecision"`, `"auto"`},
+		{"rounding priority edge", `"maximumFractionDigits":0`, `"maximumFractionDigits":3`},
+		{"rounding priority edge", `"expected":"1.234"`, `"expected":"1"`},
 		{"compact plural edge", `"input":2000`, `"input":1`},
 		{"range collapse edge", `"end":1.4`, `"end":1.2`},
 		{"range collapse edge", `"approximatelySign"`, `"literal"`},
@@ -151,6 +153,11 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 	dated := []RangePart{{Type: "year", Value: "2021", Source: "shared"}, {Type: "hour", Value: "12", Source: "startRange"}, {Type: "hour", Value: "3", Source: "endRange"}}
 	collapsedInput := jsontext.Value(`{"start":1.2,"end":1.4}`)
 	collapsedParts := []RangePart{{Type: "approximatelySign", Value: "~", Source: "shared"}, rangeParts[0]}
+
+	digital := jsontext.Value(`{"style":"digital"}`)
+	short := jsontext.Value(`{"style":"short"}`)
+	clock := []Part{{Type: "integer", Value: "03", Unit: "minute"}, {Type: "literal", Value: "."}, {Type: "integer", Value: "04", Unit: "second"}}
+	digitalSource := nodeWitnessSource(nodeSourceDurationFormatDigital)
 
 	tests := []struct {
 		name     string
@@ -259,13 +266,17 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 			},
 		},
 		{
-			name:  "parts resolved",
-			match: nodeWitnessHasPartsResolved(nodeSourceDurationFormatDigital),
-			valid: Fixture{Source: nodeWitnessSource(nodeSourceDurationFormatDigital), ExpectedParts: parts, ExpectedResolved: resolved},
+			name:  "digital duration",
+			match: nodeWitnessTopicMatch(t, "durationformat", "digital parts and resolved options"),
+			valid: Fixture{Source: digitalSource, Options: digital, ExpectedParts: clock, ExpectedResolved: digital},
 			invalids: []Fixture{
-				{Source: "manual", ExpectedParts: parts, ExpectedResolved: resolved},
-				{Source: nodeWitnessSource(nodeSourceDurationFormatDigital), ExpectedResolved: resolved},
-				{Source: nodeWitnessSource(nodeSourceDurationFormatDigital), ExpectedParts: parts},
+				{Source: "manual", Options: digital, ExpectedParts: clock, ExpectedResolved: digital},
+				{Source: digitalSource, Options: short, ExpectedParts: clock, ExpectedResolved: short},
+				{Source: digitalSource, Options: short, ExpectedParts: clock, ExpectedResolved: digital},
+				{Source: digitalSource, Options: digital, ExpectedParts: clock, ExpectedResolved: short},
+				{Source: digitalSource, Options: digital, ExpectedParts: clock[:2], ExpectedResolved: digital},
+				{Source: digitalSource, Options: digital, ExpectedParts: []Part{clock[0], clock[2]}, ExpectedResolved: digital},
+				{Source: digitalSource, Options: digital, ExpectedParts: []Part{clock[2], clock[1], clock[0]}, ExpectedResolved: digital},
 			},
 		},
 		{
@@ -433,6 +444,23 @@ func TestNodeWitnessBoundaryInputs(t *testing.T) {
 	locale.Input, locale.Locale = jsontext.Value(`"en-Latn-US"`), "en-Latn-US"
 	if maximize(locale) {
 		t.Error("already maximized input counted")
+	}
+
+	canonicalize := nodeWitnessTopicMatch(t, "locale", "Unicode extension canonicalization")
+	for _, tc := range []struct {
+		input, want string
+		covered     bool
+	}{
+		{"en-u-ca-buddhist-ca-gregory", "en-u-ca-buddhist", true},
+		{"en-u-ca-buddhist-ca-gregory", "en-u-ca-gregory", false},
+		{"en-x-u-ca-buddhist-ca-gregory", "en-x-u-ca-buddhist-ca-gregory", false},
+		{"en", "en", false},
+	} {
+		obs := Fixture{ID: "renamed", Feature: "canonicalize", Source: "node:v26.15.0:locale:canonicalization",
+			Options: jsontext.Value(`{}`), Input: jsontext.Value(`"` + tc.input + `"`), Expected: &tc.want}
+		if canonicalize(obs) != tc.covered {
+			t.Errorf("extension witness for %s -> %s, want coverage %v", tc.input, tc.want, tc.covered)
+		}
 	}
 
 	negativeZero := nodeWitnessTopicMatch(t, "numberformat", "negative zero edge")

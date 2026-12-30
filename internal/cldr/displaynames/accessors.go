@@ -122,7 +122,13 @@ func (rec languageRecord) languageName(tag, style, code string) (string, bool) {
 
 func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode, dialect bool) (string, bool) {
 	var partsBuf [8]string
-	parts := splitDashInto(partsBuf[:0], code)
+	parts := partsBuf[:0]
+	if n := 1 + strings.Count(code, "-"); n > cap(parts) {
+		parts = make([]string, 0, n)
+	}
+	for part := range strings.SplitSeq(code, "-") {
+		parts = append(parts, part)
+	}
 	index := 1
 	script := ""
 	if index < len(parts) && localeid.IsUnicodeScriptSubtag(parts[index]) {
@@ -167,8 +173,9 @@ func (rec languageRecord) composeLanguage(tag, style, code string, fallbackCode,
 		}
 		base = parts[0]
 	}
-	var compBuf [6]string
-	components := compBuf[:0]
+	// The language is already saved. Each remaining subtag contributes at
+	// most one name, so writes always trail the unread variants.
+	components := parts[:0]
 	appendName := func(value string, found bool, code string) bool {
 		if !found {
 			if !fallbackCode {
@@ -219,17 +226,6 @@ func joinQualifiers(parts []string, separator string) string {
 		joined = pattern.FormatIndexed(separator, joined, part)
 	}
 	return joined
-}
-
-func splitDashInto(dst []string, s string) []string {
-	for {
-		i := strings.IndexByte(s, '-')
-		if i < 0 {
-			return append(dst, s)
-		}
-		dst = append(dst, s[:i])
-		s = s[i+1:]
-	}
 }
 
 func applyLocalePattern(text, language, region string) string {

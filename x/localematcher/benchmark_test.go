@@ -12,6 +12,7 @@ import (
 
 func BenchmarkMatcherNew(b *testing.B) {
 	for _, available := range []locale.List{
+		nil,
 		locale.MustParseList("en", "fr"),
 		locale.MustParseList(cldrnumber.SupportedLocales()...),
 	} {
@@ -22,6 +23,29 @@ func BenchmarkMatcherNew(b *testing.B) {
 				for b.Loop() {
 					if _, err := localematcher.New(available, opts); err != nil {
 						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkMatcherEmpty(b *testing.B) {
+	requested := make(locale.List, 256)
+	for i := range requested {
+		requested[i] = locale.MustParse("fr-u-nu-arab-x-" + strconv.Itoa(i))
+	}
+	for _, algorithm := range []intl.LocaleMatcher{intl.Lookup, intl.BestFit} {
+		m, err := localematcher.New(nil, localematcher.Options{Algorithm: algorithm})
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, n := range []int{1, 21, 256} {
+			b.Run(string(algorithm)+"/"+strconv.Itoa(n), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, ok := m.Match(requested[:n]); ok {
+						b.Fatal("empty catalog matched")
 					}
 				}
 			})

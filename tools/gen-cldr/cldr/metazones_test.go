@@ -349,6 +349,29 @@ func TestLoadTimeZoneNamesRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestLoadTimeZoneNamesRejectsDuplicateZone(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, zone, key string }{
+		{"names", `"America":{"New_York":{"long":{"standard":"A"}}},"America/New_York":{"long":{"standard":"B"}}`, "America/New_York"},
+		{"cities", `"America/New_York":{"exemplarCity":"A"},"America":{"New_York":{"exemplarCity":"B"}}`, "America/New_York"},
+		{"split", `"America":{"New_York":{"exemplarCity":"A"}},"America/New_York":{"short":{"generic":"B"}}`, "America/New_York"},
+		{"identical", `"America":{"Argentina/La_Rioja":{"exemplarCity":"A"},"Argentina":{"La_Rioja":{"exemplarCity":"A"}}}`, "America/Argentina/La_Rioja"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			path := filepath.Join(root, "cldr-dates-full", "main", "en", "timeZoneNames.json")
+			raw := `{"main":{"en":{"dates":{"timeZoneNames":{"gmtFormat":"GMT{0}","gmtZeroFormat":"GMT","hourFormat":"+HH:mm;-HH:mm","zone":{` + tc.zone + `}}}}}}`
+			mustWriteFile(t, path, raw)
+			_, _, _, _, err := loadTimeZoneNames(root, []string{"en"})
+			if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.key) {
+				t.Fatalf("loadTimeZoneNames() error = %v, want %s and duplicate zone %s", err, path, tc.key)
+			}
+		})
+	}
+}
+
 func TestLoadTimeZoneNamesRejectsInvalidFormats(t *testing.T) {
 	t.Parallel()
 
@@ -499,6 +522,7 @@ func mustWriteTimeZoneNamesFixture(t *testing.T, root, locale string) {
 							}
 						},
 						"zone": {
+							"America/New_York": {"_type":"zone"},
 							"America": {
 								"Argentina": {
 									"Rio_Gallegos": {"_type":"zone", "exemplarCity":"Río Gallegos"},

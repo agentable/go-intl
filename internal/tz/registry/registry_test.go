@@ -114,3 +114,21 @@ func TestTimeZonesForRegionContract(t *testing.T) {
 		t.Fatalf("TimeZonesForRegion(CA) = %d zones, want multi-zone projection", len(got))
 	}
 }
+
+func TestIdentifierLengthBoundary(t *testing.T) {
+	t.Parallel()
+	var longest IdentifierRecord
+	for _, record := range timeZoneIdentifierRecords {
+		if len(record.Identifier) > len(longest.Identifier) {
+			longest = record
+		}
+	}
+	if got, ok := LookupIdentifier(strings.ToUpper(longest.Identifier)); !ok || got != longest {
+		t.Errorf("longest identifier = %+v, %t, want %+v", got, ok, longest)
+	}
+	for _, name := range []string{longest.Identifier + "X", strings.Repeat("Z", 1<<16)} {
+		if _, ok := LookupIdentifier(name); ok {
+			t.Errorf("accepted identifier with %d bytes", len(name))
+		}
+	}
+}

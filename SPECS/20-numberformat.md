@@ -74,8 +74,11 @@ stay in the `unit` part. When applying a percent pattern, move only
 the direction marks belonging to the sign. Keep any leading mark from
 the compact pattern next to the number, including in an equal range.
 For Hebrew compact percentages, 10 to 20,000 displays as
-`1K\u200f%–2M\u200f%`. Each endpoint owns its magnitude's right-to-left
-mark. A mark supplied by the percent pattern can follow a shared sign.
+`1K\u200f%–2M\u200f%` in short form and
+`\u200f1 אלף%–\u200f2 מיליון%` in long form. Each endpoint owns its
+magnitude's right-to-left mark, even when the range shares a unit or
+currency name. A complete compact currency pattern can share its own
+leading mark. A mark supplied by the percent pattern can follow a shared sign.
 
 Apply the [plural rules](40-pluralrules.md) to the rounded quantity when choosing a unit name. With `ar` and long day units, `3.5` displays as `3.5 يوم`. With zero maximum fraction digits it displays as `4 أيام`. The `unit` part carries the same word.
 

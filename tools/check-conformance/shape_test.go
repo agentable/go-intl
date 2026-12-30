@@ -48,6 +48,7 @@ func TestRunPreservesEmptyAndIndependentExpectations(t *testing.T) {
 	for _, expectation := range []string{
 		`"expected":""`, `"expectedOk":false`, `"expectedParts":[]`,
 		`"expectedRangeParts":[]`, `"expectedLocales":[]`, `"expectedResolvedOptions":{}`,
+		`"feature":"format","expected":""`, `"feature":"formatToParts","expectedParts":[]`,
 	} {
 		t.Run(expectation, func(t *testing.T) {
 			t.Parallel()

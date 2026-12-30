@@ -93,6 +93,43 @@ func BenchmarkDateTimeFormat_DateTimeRange_Cached(b *testing.B) {
 	}
 }
 
+// Warm shared locale data, then measure the first range on each new formatter.
+func BenchmarkDateTimeFormat_NewAndRange(b *testing.B) {
+	start := benchmarkDate()
+	for _, tc := range []struct {
+		name      string
+		timeStyle Style
+		end       time.Time
+	}{
+		{"equal", ShortStyle, start},
+		{"same-minute", ShortStyle, start.Add(time.Second)},
+		{"same-day", ShortStyle, start.Add(time.Hour)},
+		{"cross-day", ShortStyle, start.AddDate(0, 0, 2)},
+		{"date-only", "", start.AddDate(0, 0, 2)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			opts := Options{DateStyle: MediumStyle, TimeStyle: tc.timeStyle, TimeZone: "UTC"}
+			warm, err := New("en-US", opts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			want := warm.FormatRange(start, tc.end)
+			var got string
+			b.ReportAllocs()
+			for b.Loop() {
+				f, err := New("en-US", opts)
+				if err != nil {
+					b.Fatal(err)
+				}
+				got = f.FormatRange(start, tc.end)
+			}
+			if got != want {
+				b.Fatalf("first range = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func BenchmarkDateTimeFormat_FormatToParts_Cached(b *testing.B) {
 	format := benchmarkDateTimeFormat(b)
 	date := benchmarkDate()
@@ -124,6 +161,8 @@ func BenchmarkDateTimeFormat_Options(b *testing.B) {
 		{"day-only", "en-US", Options{Day: NumericFieldStyle, TimeZone: "UTC"}},
 		{"styles", "en-US", Options{DateStyle: ShortStyle, TimeStyle: LongStyle, TimeZone: "America/New_York"}},
 		{"date-clock", "en", Options{TimeZone: "UTC", HourCycle: H12HourCycle, Hour: NumericFieldStyle, Minute: TwoDigitFieldStyle, Year: NumericFieldStyle, Month: NumericMonthStyle, Day: NumericFieldStyle}},
+		{"date-fraction-zone", "en-US", withFractionalClockAndZone(Options{Year: NumericFieldStyle, Month: NumericMonthStyle, Day: NumericFieldStyle, HourCycle: H23HourCycle})},
+		{"weekday-fraction-zone", "en-US", withFractionalClockAndZone(Options{Weekday: LongFieldStyle, HourCycle: H12HourCycle})},
 		{"hour", "en", hour},
 		{"hour-extensions", "en-u-ca-gregory-hc-h23-nu-arab", hour},
 	} {

@@ -101,17 +101,35 @@ func BenchmarkNumberFormat_AppendFormat_Currency(b *testing.B) {
 				if err := v.UnmarshalText([]byte(strings.Repeat("1", digits))); err != nil {
 					b.Fatal(err)
 				}
-				want := partsText(f.FormatToParts(v))
-				dst := make([]byte, 0, len(want))
-				b.ReportAllocs()
-				for b.Loop() {
-					dst = f.AppendFormat(dst[:0], v)
-				}
-				if string(dst) != want {
-					b.Fatal("AppendFormat differs from parts")
-				}
+				benchmarkAppendCurrency(b, f, v)
 			})
 		}
+	}
+}
+
+func BenchmarkNumberFormat_AppendFormat_CompactCurrency(b *testing.B) {
+	for _, tag := range []string{"en", "he"} {
+		f, err := New(tag, Options{Style: CurrencyStyle, Currency: "USD", CurrencyDisplay: CurrencyDisplayCode, Notation: CompactNotation})
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, n := range []int64{19, -1000, 1234567} {
+			b.Run(tag+"/"+strconv.FormatInt(n, 10), func(b *testing.B) {
+				benchmarkAppendCurrency(b, f, pubdecimal.Int(n))
+			})
+		}
+	}
+}
+
+func benchmarkAppendCurrency(b *testing.B, f *NumberFormat, v pubdecimal.Value) {
+	want := partsText(f.FormatToParts(v))
+	dst := make([]byte, 0, len(want))
+	b.ReportAllocs()
+	for b.Loop() {
+		dst = f.AppendFormat(dst[:0], v)
+	}
+	if string(dst) != want {
+		b.Fatal("AppendFormat differs from parts")
 	}
 }
 
@@ -202,7 +220,7 @@ func BenchmarkNumberFormat_FormatRange_Cached(b *testing.B) {
 	}
 }
 
-func BenchmarkNumberFormat_New(b *testing.B) {
+func BenchmarkNumberFormat_NewForLocales(b *testing.B) {
 	loc := intltest.Locale(b, "en-US")
 
 	b.ReportAllocs()

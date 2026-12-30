@@ -225,7 +225,7 @@ func (f *DateTimeFormat) appendPatternToken(dst []byte, token patternToken, t lo
 	case 'v':
 		return append(dst, f.genericTimeZonePatternName(width, t.Time)...), true
 	case 'Z', 'O', 'X', 'x':
-		return append(dst, f.offsetTimeZonePatternName(t.Time)...), true
+		return f.appendOffsetTimeZonePatternName(dst, t.Time), true
 	}
 	for range width {
 		dst = utf8.AppendRune(dst, field)
@@ -314,7 +314,8 @@ func (f *DateTimeFormat) timePatternPart(field rune, width int, t localTime) (Pa
 	case 'v':
 		return Part{Type: PartTimeZoneName, Value: f.genericTimeZonePatternName(width, t.Time)}, true
 	case 'Z', 'O', 'X', 'x':
-		return Part{Type: PartTimeZoneName, Value: f.offsetTimeZonePatternName(t.Time)}, true
+		var buf [48]byte
+		return Part{Type: PartTimeZoneName, Value: string(f.appendOffsetTimeZonePatternName(buf[:0], t.Time))}, true
 	}
 	return Part{Type: PartLiteral, Value: strings.Repeat(string(field), width)}, true
 }

@@ -5,6 +5,51 @@ import (
 	"testing"
 )
 
+func TestDurationUnitAffixes(t *testing.T) {
+	t.Parallel()
+
+	d := Duration{Seconds: -2, Nanoseconds: -1}
+	for _, tc := range []struct {
+		tag   string
+		style Style
+		parts []Part
+	}{
+		{"si", LongStyle, []Part{
+			{PartUnit, "තත්පර", Second}, {PartLiteral, " ", Second},
+			{PartMinusSign, "-", Second}, {PartInteger, "2", Second},
+			{PartDecimal, ".", Second}, {PartFraction, "000", Second},
+		}},
+		{"fr", LongStyle, []Part{
+			{PartMinusSign, "-", Second}, {PartInteger, "2", Second},
+			{PartDecimal, ",", Second}, {PartFraction, "000", Second},
+			{PartLiteral, "\u00a0", Second}, {PartUnit, "secondes", Second},
+		}},
+		{"fr", ShortStyle, []Part{
+			{PartMinusSign, "-", Second}, {PartInteger, "2", Second},
+			{PartDecimal, ",", Second}, {PartFraction, "000", Second},
+			{PartLiteral, "\u202f", Second}, {PartUnit, "s", Second},
+		}},
+		{"ar-EG", LongStyle, []Part{
+			{PartLiteral, "\u061c", Second}, {PartMinusSign, "-", Second}, {PartUnit, "ثانيتان", Second},
+		}},
+	} {
+		t.Run(tc.tag+"/"+string(tc.style), func(t *testing.T) {
+			t.Parallel()
+			f, err := New(tc.tag, Options{Style: tc.style, Milliseconds: NumericUnitStyle, FractionalDigits: new(3)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := f.FormatToParts(d); err != nil || !slices.Equal(got, tc.parts) {
+				t.Errorf("FormatToParts() = %q, %v, want %q", got, err, tc.parts)
+			}
+			want := ">" + durationPartsText(tc.parts)
+			if got, err := f.AppendFormat([]byte(">"), d); err != nil || string(got) != want {
+				t.Errorf("AppendFormat() = %q, %v, want %q", got, err, want)
+			}
+		})
+	}
+}
+
 func TestSpanishDurationParts(t *testing.T) {
 	t.Parallel()
 

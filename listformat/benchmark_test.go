@@ -11,6 +11,15 @@ import (
 )
 
 func BenchmarkListFormat_New(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := New("en-US", Options{}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkListFormat_NewForLocales(b *testing.B) {
 	locales := locale.List{intltest.Locale(b, "en-US")}
 	b.ReportAllocs()
 	for b.Loop() {

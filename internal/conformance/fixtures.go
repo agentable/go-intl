@@ -308,11 +308,19 @@ func validateFixtureShape(path string, fixture Fixture) error {
 		return fmt.Errorf("%s: fixture %q expectedResolvedOptions must be an object: %w", path, fixture.ID, errInvalidFixtureShape)
 	}
 	if fixture.ErrorCode == "" {
-		if fixture.Feature == "formatToParts" && fixture.ExpectedParts == nil {
-			return fmt.Errorf("%s: fixture %q requires expectedParts: %w", path, fixture.ID, errInvalidFixtureShape)
+		var missing string
+		switch {
+		case (fixture.Feature == "format" || fixture.Feature == "select" || fixture.Feature == "selectRange") && fixture.Expected == nil:
+			missing = "expected"
+		case fixture.Feature == "formatRange" && fixture.ExpectedRange == nil:
+			missing = "expectedRange"
+		case fixture.Feature == "formatToParts" && fixture.ExpectedParts == nil:
+			missing = "expectedParts"
+		case fixture.Feature == "formatRangeToParts" && fixture.ExpectedRangeParts == nil:
+			missing = "expectedRangeParts"
 		}
-		if fixture.Feature == "formatRangeToParts" && fixture.ExpectedRangeParts == nil {
-			return fmt.Errorf("%s: fixture %q requires expectedRangeParts: %w", path, fixture.ID, errInvalidFixtureShape)
+		if missing != "" {
+			return fmt.Errorf("%s: fixture %q requires %s: %w", path, fixture.ID, missing, errInvalidFixtureShape)
 		}
 	}
 	if !fixtureHasExpectation(fixture) {

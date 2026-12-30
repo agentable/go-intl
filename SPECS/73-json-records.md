@@ -211,9 +211,10 @@ Reusing a destination can retain omitted fields such as `currency` or
 `fractionalDigits`. Replace the old record only after decoding and validation
 succeed. A shallow copy can share a locale list or digit pointer with the
 active settings. The [configuration reload example](../numberformat/example_test.go)
-constructs a candidate formatter from a fresh record. Invalid JSON options
-or a failed constructor leave the active formatter in place. Omitting a
-field in the next complete record restores its default.
+requires an object. A top-level `null`, invalid options, or a failed
+constructor leave the active formatter in place. An empty object `{}`
+restores all defaults. For the optional `maximumFractionDigits` pointer,
+`null` and omission both select the default, while `0` is explicit.
 
 For a required amount, a pointer distinguishes a missing or `null`
 total from `"0"` and `"-0"`.

@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +11,25 @@ import (
 	"github.com/agentable/go-intl/tools/gen-cldr/cldr"
 	"github.com/agentable/go-intl/tools/gen-cldr/extract"
 )
+
+// A round trip alone cannot catch a name missing from both calendars.
+func TestBundledDateNames(t *testing.T) {
+	t.Parallel()
+	for _, tag := range date.SupportedLocales() {
+		g := date.GregorianFor(resolveKernelLocale(t, tag))
+		for _, row := range [][]string{
+			g.Eras.Wide[:], g.Eras.Abbr[:], g.Eras.Narrow[:],
+			g.Months.Wide[:], g.Months.Abbr[:], g.Months.Narrow[:],
+			g.Months.StandWide[:], g.Months.StandAbbr[:], g.Months.StandNarrow[:],
+			g.Weekdays.Wide[:], g.Weekdays.Abbr[:], g.Weekdays.Narrow[:],
+			g.Weekdays.StandWide[:], g.Weekdays.StandAbbr[:], g.Weekdays.StandNarrow[:],
+		} {
+			if slices.Contains(row, "") {
+				t.Errorf("%s: missing calendar name in %q", tag, row)
+			}
+		}
+	}
+}
 
 // TestDateRoundTrip compares pinned loader rows with production accessors over
 // committed generated blobs. Encoder unit tests and regeneration separately

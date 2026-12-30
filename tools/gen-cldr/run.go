@@ -149,6 +149,11 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		if err := cldr.ValidateDisplayNames(defaultLocale, input.DisplayNames, input.Currencies.Currencies); err != nil {
 			return fmt.Errorf("default locale %q in %s: %w", defaultLocale, source.Root, err)
 		}
+		for _, tag := range slices.Sorted(maps.Keys(input.Dates)) {
+			if err := input.Dates[tag].ValidateCoverage(); err != nil {
+				return fmt.Errorf("date locale %q in %s: %w", tag, source.Root, err)
+			}
+		}
 	}
 	// NumberFormat uses the same data locale for numbers, units and currencies.
 	for _, tag := range slices.Sorted(maps.Keys(input.Numbers)) {

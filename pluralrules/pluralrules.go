@@ -147,6 +147,9 @@ func (f *PluralRules) SelectInt(n int64) Category {
 // SelectFloat returns the plural category after rounding. NaN and either
 // infinity select [Other].
 func (f *PluralRules) SelectFloat(v float64) Category {
+	if f.selectsOnlyOther() {
+		return Other
+	}
 	var scratch [64]byte
 	_, _, category := f.resolveDecimalAppend(scratch[:0], decimal.FromFloat64(v))
 	return category
@@ -156,7 +159,7 @@ func (f *PluralRules) SelectFloat(v float64) Category {
 // category. Visible trailing zeros can affect the result. Non-finite values
 // select [Other].
 func (f *PluralRules) Select(v pubdecimal.Value) Category {
-	if len(f.resolved.PluralCategories) == 1 {
+	if f.selectsOnlyOther() {
 		return Other
 	}
 	input := decimal.Input(v)
@@ -168,6 +171,11 @@ func (f *PluralRules) Select(v pubdecimal.Value) Category {
 	var scratch [64]byte
 	_, _, category := f.resolveDecimalAppend(scratch[:0], input.Decimal())
 	return category
+}
+
+// Every generated category list includes other.
+func (f *PluralRules) selectsOnlyOther() bool {
+	return len(f.resolved.PluralCategories) == 1
 }
 
 func integerMagnitude(v decimal.Input) (uint64, bool) {

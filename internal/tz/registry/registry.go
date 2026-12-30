@@ -16,23 +16,29 @@ type timeZoneRegionRecord struct {
 	zones  []string
 }
 
-var timeZoneIdentifierIndex = sync.OnceValue(func() map[string]int {
+var timeZoneIdentifierIndex = sync.OnceValues(func() (map[string]int, int) {
 	index := make(map[string]int, len(timeZoneIdentifierRecords))
+	maxLen := 0
 	for i, record := range &timeZoneIdentifierRecords {
+		maxLen = max(maxLen, len(record.Identifier))
 		folded, _ := foldASCIIIdentifier(record.Identifier)
 		index[folded] = i
 	}
-	return index
+	return index, maxLen
 })
 
 // LookupIdentifier performs the ECMA-402 ASCII-case-insensitive identifier
 // lookup and returns source casing plus the stable primary identifier.
 func LookupIdentifier(name string) (IdentifierRecord, bool) {
+	index, maxLen := timeZoneIdentifierIndex()
+	if len(name) > maxLen {
+		return IdentifierRecord{}, false
+	}
 	folded, ascii := foldASCIIIdentifier(name)
 	if !ascii {
 		return IdentifierRecord{}, false
 	}
-	idx, ok := timeZoneIdentifierIndex()[folded]
+	idx, ok := index[folded]
 	if !ok {
 		return IdentifierRecord{}, false
 	}

@@ -78,6 +78,15 @@ if (replay) {
 function check(name, fixture) {
   const Constructor = Intl[name];
   const { locale, options, input, feature, errorCode } = fixture;
+  if (!("errorCode" in fixture)) {
+    if (["format", "select", "selectRange", "formatRange"].includes(feature)) {
+      const field = feature === "formatRange" ? "expectedRange" : "expected";
+      assert.ok(Object.hasOwn(fixture, field) && typeof fixture[field] === "string", feature + " requires " + field);
+    } else if (feature === "formatToParts" || feature === "formatRangeToParts") {
+      const field = feature === "formatToParts" ? "expectedParts" : "expectedRangeParts";
+      assert.ok(Array.isArray(fixture[field]), feature + " requires " + field);
+    }
+  }
   const range = "expectedRange" in fixture || "expectedRangeParts" in fixture;
   if (range) {
     assert.ok(name === "DateTimeFormat" || name === "NumberFormat", "unsupported range");
@@ -95,10 +104,6 @@ function check(name, fixture) {
     return;
   }
 
-  if (feature === "formatToParts" || feature === "formatRangeToParts") {
-    const field = feature === "formatToParts" ? "expectedParts" : "expectedRangeParts";
-    assert.ok(Array.isArray(fixture[field]), feature + " requires " + field);
-  }
   assert.ok(fields.length, "missing observation");
   const formatter = create();
   const value = (v) => name === "DateTimeFormat" ? new Date(v) : v;

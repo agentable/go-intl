@@ -18,6 +18,33 @@ type Dates struct {
 	DayPeriodRules map[string][]DayPeriodRange
 }
 
+// ValidateCoverage checks the shared names used without a runtime fallback.
+func (d Dates) ValidateCoverage() error {
+	names := d.Calendars[gregorianCalendarType].Names
+	for _, width := range calendarNameWidths {
+		eras := names[CalendarNameKey{Width: width, Context: calendarNameContextFormat}].Eras
+		for i := range 2 {
+			if i >= len(eras) || eras[i] == "" {
+				return fmt.Errorf("missing eras.%s.%d", width, i)
+			}
+		}
+		for _, context := range calendarNameContexts {
+			row := names[CalendarNameKey{Width: width, Context: context}]
+			for i := range 12 {
+				if i >= len(row.Months) || row.Months[i] == "" {
+					return fmt.Errorf("missing months.%s.%s.%d", context, width, i+1)
+				}
+			}
+			for i, day := range weekdayNameOrder {
+				if i >= len(row.Weekdays) || row.Weekdays[i] == "" {
+					return fmt.Errorf("missing days.%s.%s.%s", context, width, day)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 type Calendar struct {
 	Names             map[CalendarNameKey]CalendarNames
 	DateFormats       map[string]string

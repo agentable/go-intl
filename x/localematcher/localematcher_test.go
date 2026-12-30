@@ -49,6 +49,7 @@ func TestNewValidation(t *testing.T) {
 		field     string
 	}{
 		{"unknown algorithm", []string{"en"}, intl.LocaleMatcher("invalid"), intl.ErrInvalidOption, "algorithm"},
+		{"unknown algorithm without resources", nil, "bad", intl.ErrInvalidOption, "algorithm"},
 		{"algorithm casing", []string{"en"}, intl.LocaleMatcher("LOOKUP"), intl.ErrInvalidOption, "algorithm"},
 		{"available keyword", []string{"en-u-ca-gregory"}, "", intl.ErrInvalidValue, "availableLocales"},
 		{"available attribute", []string{"en-u-foobar"}, "", intl.ErrInvalidValue, "availableLocales"},
@@ -298,5 +299,23 @@ func TestZeroMatcher(t *testing.T) {
 	var matcher localematcher.Matcher
 	if got, ok := matcher.Match(intltest.LocaleList(t, "en")); ok {
 		t.Fatalf("zero matcher = %s", got.String())
+	}
+}
+
+func TestEmptyCatalogAndUnd(t *testing.T) {
+	t.Parallel()
+	requested := locale.MustParseList("und-u-nu-thai")
+	und := locale.List{{}}
+	for _, algorithm := range []intl.LocaleMatcher{"", intl.BestFit, intl.Lookup} {
+		for _, available := range []locale.List{nil, und} {
+			m, err := localematcher.New(available, localematcher.Options{Algorithm: algorithm})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, ok := m.Match(requested)
+			if ok != (len(available) != 0) || ok && got.String() != "und" {
+				t.Errorf("%q with %v: Match = (%s, %v)", algorithm, available, got, ok)
+			}
+		}
 	}
 }

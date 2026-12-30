@@ -80,6 +80,8 @@ func TestPluralRulesIntegerRanges(t *testing.T) {
 		{"ar", Options{}, 3.5, Other},
 		{"ar", Options{}, 103.5, Other},
 		{"ar", Options{MinimumFractionDigits: new(1)}, 3, Few},
+		{"ar", Options{Type: Ordinal}, 3, Other},
+		{"zh", Options{}, math.MaxFloat64, Other},
 		{"ar", Options{MaximumFractionDigits: new(0)}, 3.5, Few},
 		{"ar", Options{MinimumFractionDigits: new(18)}, 123, Many},
 		{"ar", Options{MinimumFractionDigits: new(18)}, 123.5, Other},

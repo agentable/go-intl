@@ -63,16 +63,21 @@ func newRangePatternRecord(selected selectedPattern, patterns *patternData, form
 	if selected.dateStyle != "" && selected.dateFormat.Pattern == "" {
 		selected.dateFormat = styleDateIntervalFormat(patterns, selected.dateStyle, formatMatcher)
 	}
-	record := rangePatternRecord{fallback: compileRangeFallbackProgram(formats.IntervalFallback)}
-	record.addDatePatterns(selected.dateFormat, formats.IntervalFormats)
-	// Clock fields need a local date for cross-day ranges. A zone label alone
-	// leaves the precision of the displayed date unchanged.
-	if selected.fields&(localFieldClock|localFieldNano) != 0 {
-		record.dateEnd = dateRangeDay
+	record := rangePatternRecord{
+		fallback: compileRangeFallbackProgram(formats.IntervalFallback),
+		dateEnd:  selected.dateRangePrecision(),
 	}
-	record.addTimePatterns(selected.timeFormat, formats.IntervalFormats)
-	for _, program := range record.timeFields {
-		program.shareClockUnit(selected.timeProgram)
+	// Combined formats share a date or render two complete endpoints.
+	if selected.kind == patternDate {
+		intervals := formats.IntervalFormats[selected.dateFormat.Skeleton]
+		for field, key := range dateRangeKeys {
+			record.dateFields[field] = adjustedRangePattern(intervals[string(key)], selected.dateFormat)
+		}
+	} else {
+		record.addTimePatterns(selected.timeFormat, formats.IntervalFormats)
+		for _, program := range record.timeFields {
+			program.shareClockUnit(selected.timeProgram)
+		}
 	}
 	record.addDateFallbackPatterns(selected, patterns, formatMatcher)
 	return record
@@ -174,22 +179,18 @@ func combineRangeEndpointPattern(dateTimePattern, datePattern, timePattern strin
 	return pattern.FormatIndexed(dateTimePattern, timePattern, datePattern)
 }
 
-func (r *rangePatternRecord) addDatePatterns(format skeletonFormat, intervals map[string]map[string]string) {
-	// Precision comes from the selected date fields, even when CLDR
-	// has no matching interval pattern. Weekdays represent specific days.
+// A clock or weekday needs day precision. A zone label alone preserves the
+// selected date precision, even when CLDR has no matching interval pattern.
+func (p *selectedPattern) dateRangePrecision() dateRangeField {
 	switch {
-	case format.Day != "" || format.Weekday != "":
-		r.dateEnd = dateRangeDay
-	case format.Month != "":
-		r.dateEnd = dateRangeMonth
-	case format.Year != "":
-		r.dateEnd = dateRangeYear
+	case p.fields&(localFieldClock|localFieldNano) != 0 || p.dateFormat.Day != "" || p.dateFormat.Weekday != "":
+		return dateRangeDay
+	case p.dateFormat.Month != "":
+		return dateRangeMonth
+	case p.dateFormat.Year != "":
+		return dateRangeYear
 	default:
-		r.dateEnd = dateRangeEra
-	}
-	patterns := intervals[format.Skeleton]
-	for field, key := range dateRangeKeys {
-		r.dateFields[field] = adjustedRangePattern(patterns[string(key)], format)
+		return dateRangeEra
 	}
 }
 
@@ -235,14 +236,17 @@ func adjustedRangePattern(pattern string, format skeletonFormat) intervalProgram
 	opts := formatOptions(format)
 	adjusted := adjustHourCycle(adjustFieldTypes(parsed, opts), format.HourCycle)
 	program := compileIntervalPattern(adjusted.Pattern)
-	// In MMMd the abbreviated month supplies the only separator (1月12).
-	// Preserve its unit and use the selected digits for the numeric month.
+	// In MMMd the abbreviated name separates month and day (1月12).
+	// In y年MMM–MMM it carries the unit written explicitly in y年M月.
 	if parsed.Month == ShortMonthStyle && (isNumericMonthStyle(opts.Month) || opts.Month == NarrowMonthStyle) {
-		for i := 1; i < len(program); i++ {
-			month := &program[i-1]
-			if intervalFieldKey(month.token.field) == 'M' && program[i].token.field == 'd' {
-				month.token.width = 3
-				month.localizeMonth = true
+		keepUnit := strings.HasSuffix(format.Pattern, "M月") && !strings.Contains(pattern, "月")
+		for i := range program {
+			if intervalFieldKey(program[i].token.field) != 'M' {
+				continue
+			}
+			if keepUnit || i+1 < len(program) && program[i+1].token.field == 'd' {
+				program[i].token.width = 3
+				program[i].localizeMonth = true
 			}
 		}
 	}

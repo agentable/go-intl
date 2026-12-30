@@ -45,6 +45,7 @@ func TestLanguageCompositionRetainsScriptAndRegion(t *testing.T) {
 }
 
 func TestLanguageVariantsAndFallback(t *testing.T) {
+	const variants = "Traditional German orthography, Standardized Resian orthography, German orthography of 1996, IPA Phonetics, Oxford English Dictionary spelling, Resian"
 	t.Parallel()
 	for _, fallback := range []displaynames.Fallback{displaynames.CodeFallback, displaynames.NoneFallback} {
 		d, err := displaynames.New("en", displaynames.Language, displaynames.Options{Fallback: fallback})
@@ -62,6 +63,9 @@ func TestLanguageVariantsAndFallback(t *testing.T) {
 			{"zh-Hans-CN", "Simplified Chinese (China)", false},
 			{"sl-rozaj-abcde", "Slovenian (abcde, Resian)", true},
 			{"en-Qaaa", "English (Qaaa)", true},
+			{"en-US-rozaj-1996-1901-1994-fonipa-oxendict", "American English (" + variants + ")", false},
+			{"en-Latn-US-rozaj-1996-1901-1994-fonipa-oxendict", "English (Latin, United States, " + variants + ")", false},
+			{"en-Latn-US-rozaj-1996-1901-1994-fonipa-oxendict-zzzzz", "English (Latin, United States, " + variants + ", zzzzz)", true},
 		} {
 			want, wantOK := tc.want, true
 			if tc.missing && fallback == displaynames.NoneFallback {

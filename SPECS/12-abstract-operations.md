@@ -24,11 +24,23 @@ and observed parts, even if a case is renamed. For the time-zone name topic,
 request a name style and observe a nonempty `timeZoneName` part alongside
 the resolved options. A year alone cannot cover this topic.
 
-A successful `formatToParts` or `formatRangeToParts` fixture must include
-`expectedParts` or `expectedRangeParts` respectively. An empty array is
-a valid observation. For maximization, check that `en` gains both missing
-subtags in `en-Latn-US`. For rounding increments, `1.234` at two fraction
-digits gives `1.25` in steps of `0.05` and `1.23` in steps of `0.01`.
+When a successful fixture names an operation, include its result. Use
+`expected` for `format`, `select` and `selectRange`, and `expectedRange` for
+`formatRange`. Use `expectedParts` for `formatToParts` and `expectedRangeParts`
+for `formatRangeToParts`. Empty strings and empty arrays are valid observations.
+To check resolved options alone, the fixture may omit `feature`.
+
+For maximization, check that `en` gains both missing subtags in `en-Latn-US`.
+For Unicode extension canonicalization, use `en-u-ca-buddhist-ca-gregory`
+without options and check that the first calendar wins. For digital
+durations, request and resolve `digital` and observe minute and second
+integers with a literal separator between them.
+
+For rounding increments, `1.234` at two fraction digits gives `1.25` in
+steps of `0.05` and `1.23` in steps of `0.01`. For rounding priority, use
+the same input with `minimumSignificantDigits` set to 2 and
+`maximumFractionDigits` set to 0. The `morePrecision` result is `1.234`, whereas
+`lessPrecision` gives `1`.
 
 NumberFormat and PluralRules
 convert a JSON `null` input or range endpoint to zero. Require both keys in

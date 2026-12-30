@@ -40,6 +40,9 @@ func New(available locale.List, opts Options) (*Matcher, error) {
 	if err := ecma402.ValidateStringOption("localematcher", "", "algorithm", string(algorithmValue), true, []string{string(intl.Lookup), string(intl.BestFit)}); err != nil {
 		return nil, err
 	}
+	if len(canonical) == 0 {
+		return &Matcher{}, nil
+	}
 	algorithm, _ := ecma402.LocaleMatcherAlgorithm(algorithmValue)
 	m := &Matcher{
 		compiled:  localematcher.NewExactMatcher(canonical.Strings(), algorithm, cldrlocale.Maximize),
