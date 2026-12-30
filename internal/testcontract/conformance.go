@@ -20,6 +20,30 @@ func AssertFormatFeature(t testing.TB, owner string, fixture conformance.Fixture
 	}
 }
 
+// StringOptions reads only requested keys. An omitted option uses the Go default.
+func StringOptions(t testing.TB, id string, fields map[string]jsontext.Value) func(string) string {
+	return func(key string) string {
+		t.Helper()
+		if raw, ok := fields[key]; ok {
+			return StringOption(t, id, key, raw)
+		}
+		return ""
+	}
+}
+
+// BoolOption preserves absence and converts an explicit JSON null to false.
+func BoolOption(t testing.TB, id, key string, raw jsontext.Value) *bool {
+	t.Helper()
+	if raw == nil {
+		return nil
+	}
+	var value bool
+	if json.Unmarshal(raw, &value) != nil {
+		t.Fatalf("fixture %s: options.%s must be a boolean or null, got %s", id, key, raw)
+	}
+	return &value
+}
+
 // StringOption decodes a present option without treating an empty value as omission.
 func StringOption(t testing.TB, fixtureID, name string, raw jsontext.Value) string {
 	t.Helper()

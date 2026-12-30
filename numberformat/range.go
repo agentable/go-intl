@@ -123,6 +123,12 @@ func partitionNumberRange(start, end decimal.Decimal, formatState *decimalFormat
 	}
 	var startBuf, endBuf [16]Part
 	parts := formatRangeEndpoints(startBuf[:0], endBuf[:0], start, end, formatState)
+	if formatState.unit != nil {
+		parts.prefix = joinUnitSpacing(parts.prefix)
+		parts.start = joinUnitSpacing(parts.start)
+		parts.end = joinUnitSpacing(parts.end)
+		parts.suffix = joinUnitSpacing(parts.suffix)
+	}
 	if parts.approximate {
 		out := make([]RangePart, len(parts.start)+1)
 		out[0] = RangePart{Type: PartApproximatelySign, Value: formatState.symbols.ApproxSign, Source: intl.Shared}

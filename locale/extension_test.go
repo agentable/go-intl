@@ -126,6 +126,20 @@ func TestNewOptionsPreserveUnknownUnicodeKeywordsWhileReplacingKnownKeywords(t *
 	}
 }
 
+func TestNumericOptionPreservesExtensionOrder(t *testing.T) {
+	t.Parallel()
+	for input, want := range map[string]string{
+		"de-v-foo-x-keep": "de-u-kn-v-foo-x-keep",
+		"de-t-iw-m0-names-u-kn-false-z-foo-x-u-nu-arab": "de-t-he-m0-prprname-u-kn-z-foo-x-u-nu-arab",
+		"de-t-en-x-keep": "de-t-en-u-kn-x-keep",
+	} {
+		loc, err := New(input, Options{Numeric: new(true)})
+		if err != nil || loc.String() != want {
+			t.Errorf("New(%q, numeric) = %q, %v, want %q", input, loc, err, want)
+		}
+	}
+}
+
 func TestParseInvalidUnicodeExtensions(t *testing.T) {
 	t.Parallel()
 

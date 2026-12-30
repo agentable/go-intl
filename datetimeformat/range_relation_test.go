@@ -584,8 +584,53 @@ func assertRangePartsHaveEndpoints(t *testing.T, parts []RangePart) {
 	}
 }
 
-// Node v26 / ICU 78.3 witnesses, checked against pinned IANA 2025b transition instants.
-// No whitespace normalization applies.
+func assertRangeField(t *testing.T, parts []RangePart, field PartType, first, last string) {
+	t.Helper()
+	want := []RangePart{
+		{Type: field, Value: first, Source: intl.StartRange},
+		{Type: field, Value: last, Source: intl.EndRange},
+	}
+	var got []RangePart
+	for _, p := range parts {
+		if p.Type == field {
+			got = append(got, p)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("range %s = %v, want %v", field, got, want)
+	}
+}
+
+func TestRangeHundredths(t *testing.T) {
+	t.Parallel()
+	f, err := New("en-US", Options{TimeZone: "UTC", HourCycle: "h23", Hour: "2-digit", Minute: "2-digit", Second: "2-digit", FractionalSecondDigits: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := time.UnixMilli(120), time.UnixMilli(129)
+	parts := f.FormatRangeToParts(a, b)
+	assertRangePartsShared(t, parts)
+	if got := f.FormatRange(a, b); got != "00:00:00.12" || joinRangePartValues(parts) != got {
+		t.Errorf("same hundredth = %q, parts %v", got, parts)
+	}
+	for _, tc := range []struct {
+		a, b        int64
+		first, last string
+	}{{129, 130, "12", "13"}, {130, 129, "13", "12"}, {-1, 0, "99", "00"}} {
+		a, b := time.UnixMilli(tc.a), time.UnixMilli(tc.b)
+		parts := f.FormatRangeToParts(a, b)
+		assertRangeField(t, parts, PartFractionalSecond, tc.first, tc.last)
+		if tc.a == -1 {
+			assertRangeField(t, parts, PartYear, "1969", "1970")
+		}
+		if got := f.FormatRange(a, b); joinRangePartValues(parts) != got || string(f.AppendFormatRange([]byte(">"), a, b)) != ">"+got {
+			t.Errorf("range = %q, parts %v", got, parts)
+		}
+	}
+}
+
+// The transition instants use IANA 2025b. Both offsets must remain attached
+// to their own endpoints when the displayed clocks differ.
 func TestDateTimeFormatTransitionWitnesses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ zone, instant, before, after string }{
@@ -613,12 +658,42 @@ func TestDateTimeFormatTransitionWitnesses(t *testing.T) {
 					t.Fatalf("Format(%s) = %q, want %q", sample.at, got, sample.want)
 				}
 			}
-			parts := f.FormatRangeToParts(at.Add(-time.Millisecond), at)
-			assertRangePartsHaveEndpoints(t, parts)
-			if got := joinRangePartValues(parts); got != f.FormatRange(at.Add(-time.Millisecond), at) {
-				t.Fatal("range parts disagree")
+			a, b := at.Add(-time.Millisecond), at
+			first, last := tc.before, tc.after
+			for range 2 {
+				parts := f.FormatRangeToParts(a, b)
+				_, startOffset, _ := strings.Cut(first, " ")
+				_, endOffset, _ := strings.Cut(last, " ")
+				assertRangeField(t, parts, PartTimeZoneName, startOffset, endOffset)
+				want := first + "\u2009–\u2009" + last
+				if got := f.FormatRange(a, b); got != want || joinRangePartValues(parts) != want || string(f.AppendFormatRange([]byte(">"), a, b)) != ">"+want {
+					t.Errorf("range = %q, parts %v, want %q", got, parts, want)
+				}
+				a, b, first, last = b, a, last, first
 			}
 		})
+	}
+}
+
+func TestHistoricalDateTransitions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ zone, instant, before, after string }{
+		{"Pacific/Apia", "2011-12-30T10:00:00Z", "12/29/2011, 23:59:59 GMT-10:00", "12/31/2011, 00:00:00 GMT+14:00"},
+		{"Africa/Monrovia", "1972-01-07T00:44:30Z", "01/06/1972, 23:59:59 GMT-00:44:30", "01/07/1972, 00:44:30 GMT+00:00"},
+	} {
+		f, err := New("en-US", Options{TimeZone: tc.zone, TimeZoneName: LongOffsetTimeZoneName,
+			Year: "numeric", Month: "2-digit", Day: "2-digit", HourCycle: "h23", Hour: "2-digit", Minute: "2-digit", Second: "2-digit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, err := time.Parse(time.RFC3339, tc.instant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := at.Add(-time.Millisecond)
+		if a, b := f.Format(before), f.Format(at); a != tc.before || b != tc.after {
+			t.Errorf("%s transition: %q to %q, want %q to %q", tc.zone, a, b, tc.before, tc.after)
+		}
 	}
 }
 

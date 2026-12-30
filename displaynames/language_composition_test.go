@@ -124,6 +124,8 @@ func TestLanguageDisplayLocaleInheritance(t *testing.T) {
 		{"zh-Hant", "en-US-oxendict", displaynames.CodeFallback, "英文（美國，牛津英文字典拼音）", "英文（美國，牛津英文字典拼音）"},
 		{"zh-Hant", "skr", displaynames.CodeFallback, "skr", "skr"},
 		{"zh-Hant", "skr", displaynames.NoneFallback, "", ""},
+		{"zh-Hant-HK", "sl-rozaj", displaynames.CodeFallback, "斯洛文尼亞文（雷西亞方言）", "斯洛文尼亞文（雷西亞方言）"},
+		{"zh-Hant-HK", "sl-rozaj", displaynames.NoneFallback, "斯洛文尼亞文（雷西亞方言）", "斯洛文尼亞文（雷西亞方言）"},
 		{"zh-Hant-HK", "en-Kawi", displaynames.CodeFallback, "英文（Kawi）", "英文（Kawi）"},
 		{"zh-Hant-HK", "en-Kawi", displaynames.NoneFallback, "", ""},
 		{"zh-Hant", "en-basiceng", displaynames.NoneFallback, "", ""},

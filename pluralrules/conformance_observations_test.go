@@ -17,6 +17,12 @@ func TestPluralConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"empty type", conformance.Fixture{Options: jsontext.Value(`{"type":""}`), Expected: new("one")}, "options.type"},
+		{"null rounding mode", conformance.Fixture{Options: jsontext.Value(`{"roundingMode":null}`), Expected: new("one")}, "options.roundingMode"},
+		{"null value", conformance.Fixture{Locale: "ar", Input: jsontext.Value(`null`), Expected: new("zero")}, ""},
+		{"null start", conformance.Fixture{Locale: "ar", Feature: "selectRange", Input: jsontext.Value(`{"start":null,"end":1}`), Expected: new("zero")}, ""},
+		{"missing start", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`{"end":1}`), Expected: new("one")}, "input.start is missing"},
+
 		{"integer digits zero", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":0}`), Expected: new("one")}, "fixture observation: options.minimumIntegerDigits"},
 		{"integer digits null", conformance.Fixture{Options: jsontext.Value(`{"minimumIntegerDigits":null}`), Expected: new("one")}, "fixture observation: options.minimumIntegerDigits"},
 		{"null fraction limit", conformance.Fixture{Options: jsontext.Value(`{"maximumFractionDigits":null}`), Expected: new("one")}, "options.maximumFractionDigits"},
@@ -33,7 +39,7 @@ func TestPluralConformanceObservations(t *testing.T) {
 		{"wrong resolved", conformance.Fixture{Expected: new("one"), ExpectedResolved: jsontext.Value(`{"locale":"wrong"}`)}, "ResolvedOptions"},
 		{"missing resolved", conformance.Fixture{Expected: new("one"), ExpectedResolved: jsontext.Value(`{}`)}, "ResolvedOptions"},
 		{"extra resolved", conformance.Fixture{Expected: new("one"), ExpectedResolved: jsontext.Value(`{"locale":"en","type":"cardinal","notation":"standard","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":3,"pluralCategories":["one","other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto","extra":true}`)}, "ResolvedOptions"},
-		{"range missing end", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`{"start":1}`), ErrorCode: "invalid_value"}, "fixture observation: input.end is missing or null"},
+		{"range missing end", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`{"start":1}`), ErrorCode: "invalid_value"}, "fixture observation: input.end is missing"},
 		{"range boolean start", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`{"start":false,"end":2}`), ErrorCode: "invalid_value"}, "fixture observation: input.start must be a number or numeric string, got bool"},
 		{"range array", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`[1,2]`), ErrorCode: "invalid_value"}, "fixture observation: input must be an object"},
 		{"range invalid decimal after NaN", conformance.Fixture{Feature: "selectRange", Input: jsontext.Value(`{"start":"NaN","end":"bad"}`), ErrorCode: "invalid_value"}, "fixture observation: input.end"},
@@ -52,7 +58,10 @@ func TestPluralConformanceObservations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := tc.fixture
-			f.ID, f.Source, f.Locale = "observation", "manual:adapter", "en"
+			f.ID, f.Source = "observation", "manual:adapter"
+			if f.Locale == "" {
+				f.Locale = "en"
+			}
 			if f.Options == nil {
 				f.Options = jsontext.Value(`{}`)
 			}

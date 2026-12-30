@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -54,6 +55,8 @@ func TestGenerationFailurePreservesTargets(t *testing.T) {
 			}
 			if err := generate(t.Context(), root, stage, plurals); err == nil {
 				t.Fatal("generation unexpectedly succeeded")
+			} else if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+				t.Fatalf("generator did not run: %v", err)
 			}
 			after, err := generateddata.Read(filepath.Join(root, "internal"))
 			if err != nil {

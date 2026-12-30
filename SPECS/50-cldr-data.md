@@ -26,6 +26,12 @@ For list patterns and relative-time fields, use a locale's own record when avail
 Display names may inherit a language table while retaining local territory
 and script translations. A present empty translation stops fallback.
 Inherit missing name composition patterns from the nearest ancestor.
+For the default locale, require a calendar name reachable through a
+valid Unicode type, including `gregory` for the CLDR key `gregorian`.
+
+Normalize region separators within each preference field before merging
+week data. Reject two keys for the same region within one field. Preserve
+the first occurrence of each hour cycle in CLDR preference order.
 
 Compact patterns use powers of ten from 10³ through 10¹⁹. The `other`
 pattern must contain a number, including for currency alternatives.
@@ -53,6 +59,11 @@ A complete installation must serve the implementation default locale `en` in eve
 For every locale with number data, a complete installation must include currency data under the same tag and an `other` pattern for every sanctioned simple unit in all three widths. A parent currency table alone cannot supply a child locale's number formatter.
 
 If the candidate changes the alias or locale tables used to canonicalize the profile, `tools/generate-data` rebuilds the generator against those candidate files and regenerates before installation. For example, a profile containing `iw` must select `he` consistently in the manifest, formatting data and plural rules. If the installed aliases prevent the first pass from loading the profile during an upgrade, use the canonical spellings from the new CLDR release.
+
+After inheritance, require a nonempty plus and minus sign in each symbol
+row. Every populated compact magnitude needs a base `other` pattern,
+even if a currency alternative has its own `other`. Validate both before
+writing the candidate. An absent magnitude may still use fallback.
 
 Resolve symbols, standard currency and percent patterns independently.
 Use the requested numbering system's explicit locale row first. If absent,

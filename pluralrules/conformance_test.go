@@ -57,8 +57,15 @@ func runPluralConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 		if !ok {
 			t.Fatalf("fixture %s: input must be an object, got %T", fixture.ID, input)
 		}
-		start := decimalFixtureValue(t, fixture.ID, "input.start", values["start"])
-		end := decimalFixtureValue(t, fixture.ID, "input.end", values["end"])
+		endpoint := func(key string) pubdecimal.Value {
+			t.Helper()
+			v, ok := values[key]
+			if !ok {
+				t.Fatalf("fixture %s: input.%s is missing", fixture.ID, key)
+			}
+			return decimalFixtureValue(t, fixture.ID, "input."+key, v)
+		}
+		start, end := endpoint("start"), endpoint("end")
 		got, err = rules.SelectRange(start, end)
 		if testcontract.AssertErrorCode(t, "SelectRange()", err, fixture.ErrorCode, func(code string) error {
 			return testcontract.IntlErrorCode(t, "pluralrules runtime", code, "invalid_value")
@@ -91,7 +98,7 @@ func decimalFixtureValue(t testing.TB, id, field string, value any) pubdecimal.V
 
 	switch value := value.(type) {
 	case nil:
-		t.Fatalf("fixture %s: %s is missing or null", id, field)
+		return pubdecimal.Int(0)
 	case float64:
 		return pubdecimal.Float(value)
 	case string:
@@ -108,39 +115,22 @@ func decimalFixtureValue(t testing.TB, id, field string, value any) pubdecimal.V
 
 func conformancePluralOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
-
-	fixture.CheckDigitOptions(t)
-	var options struct {
-		LocaleMatcher            intl.LocaleMatcher  `json:"localeMatcher"`
-		Type                     Type                `json:"type"`
-		MinimumIntegerDigits     int                 `json:"minimumIntegerDigits"`
-		MinimumFractionDigits    *int                `json:"minimumFractionDigits"`
-		MaximumFractionDigits    *int                `json:"maximumFractionDigits"`
-		MinimumSignificantDigits int                 `json:"minimumSignificantDigits"`
-		MaximumSignificantDigits int                 `json:"maximumSignificantDigits"`
-		RoundingIncrement        int                 `json:"roundingIncrement"`
-		RoundingMode             RoundingMode        `json:"roundingMode"`
-		RoundingPriority         RoundingPriority    `json:"roundingPriority"`
-		TrailingZeroDisplay      TrailingZeroDisplay `json:"trailingZeroDisplay"`
-		Notation                 Notation            `json:"notation"`
-		CompactDisplay           CompactDisplay      `json:"compactDisplay"`
-	}
-	if err := json.Unmarshal(fixture.Options, &options); err != nil {
-		t.Fatal(err)
-	}
+	fields := fixture.OptionFields(t)
+	str := testcontract.StringOptions(t, fixture.ID, fields)
+	digits := fixture.DigitOptions(t, fields)
 	return Options{
-		LocaleMatcher:            options.LocaleMatcher,
-		Type:                     options.Type,
-		MinimumIntegerDigits:     options.MinimumIntegerDigits,
-		MinimumFractionDigits:    options.MinimumFractionDigits,
-		MaximumFractionDigits:    options.MaximumFractionDigits,
-		MinimumSignificantDigits: options.MinimumSignificantDigits,
-		MaximumSignificantDigits: options.MaximumSignificantDigits,
-		RoundingIncrement:        options.RoundingIncrement,
-		RoundingMode:             options.RoundingMode,
-		RoundingPriority:         options.RoundingPriority,
-		TrailingZeroDisplay:      options.TrailingZeroDisplay,
-		Notation:                 options.Notation,
-		CompactDisplay:           options.CompactDisplay,
+		LocaleMatcher:            intl.LocaleMatcher(str("localeMatcher")),
+		Type:                     Type(str("type")),
+		MinimumIntegerDigits:     digits.MinimumIntegerDigits,
+		MinimumFractionDigits:    digits.MinimumFractionDigits,
+		MaximumFractionDigits:    digits.MaximumFractionDigits,
+		MinimumSignificantDigits: digits.MinimumSignificantDigits,
+		MaximumSignificantDigits: digits.MaximumSignificantDigits,
+		RoundingIncrement:        digits.RoundingIncrement,
+		RoundingMode:             RoundingMode(str("roundingMode")),
+		RoundingPriority:         RoundingPriority(str("roundingPriority")),
+		TrailingZeroDisplay:      TrailingZeroDisplay(str("trailingZeroDisplay")),
+		Notation:                 Notation(str("notation")),
+		CompactDisplay:           CompactDisplay(str("compactDisplay")),
 	}
 }

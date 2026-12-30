@@ -1,0 +1,61 @@
+[
+  {
+    "id": "datetimeformat-manual-hundredths",
+    "source": "manual",
+    "locale": "en-US",
+    "feature": "formatRange",
+    "options": {
+      "timeZone": "UTC",
+      "hourCycle": "h23",
+      "hour": "2-digit",
+      "minute": "2-digit",
+      "second": "2-digit",
+      "fractionalSecondDigits": 2
+    },
+    "input": {
+      "start": "1970-01-01T00:00:00.120Z",
+      "end": "1970-01-01T00:00:00.129Z"
+    },
+    "expectedRange": "00:00:00.12",
+    "expectedRangeParts": [
+      {"type": "hour", "value": "00", "source": "shared"},
+      {"type": "literal", "value": ":", "source": "shared"},
+      {"type": "minute", "value": "00", "source": "shared"},
+      {"type": "literal", "value": ":", "source": "shared"},
+      {"type": "second", "value": "00", "source": "shared"},
+      {"type": "literal", "value": ".", "source": "shared"},
+      {"type": "fractionalSecond", "value": "12", "source": "shared"}
+    ]
+  },
+  {
+    "id": "datetimeformat-manual-lord-howe",
+    "source": "manual",
+    "locale": "en-US",
+    "feature": "formatRange",
+    "options": {
+      "timeZone": "Australia/Lord_Howe",
+      "hourCycle": "h23",
+      "hour": "2-digit",
+      "minute": "2-digit",
+      "timeZoneName": "shortOffset"
+    },
+    "input": {
+      "start": "2024-04-06T14:59:59.999Z",
+      "end": "2024-04-06T15:00:00.000Z"
+    },
+    "expectedRange": "01:59 GMT+11 – 01:30 GMT+10:30",
+    "expectedRangeParts": [
+      {"type": "hour", "value": "01", "source": "startRange"},
+      {"type": "literal", "value": ":", "source": "startRange"},
+      {"type": "minute", "value": "59", "source": "startRange"},
+      {"type": "literal", "value": " ", "source": "startRange"},
+      {"type": "timeZoneName", "value": "GMT+11", "source": "startRange"},
+      {"type": "literal", "value": " – ", "source": "shared"},
+      {"type": "hour", "value": "01", "source": "endRange"},
+      {"type": "literal", "value": ":", "source": "endRange"},
+      {"type": "minute", "value": "30", "source": "endRange"},
+      {"type": "literal", "value": " ", "source": "endRange"},
+      {"type": "timeZoneName", "value": "GMT+10:30", "source": "endRange"}
+    ]
+  }
+]

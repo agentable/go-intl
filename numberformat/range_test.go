@@ -383,6 +383,27 @@ func TestNumberFormatRangeEqualAfterRoundingUsesApproximateSign(t *testing.T) {
 	}
 }
 
+func TestNumberFormatRangeHiddenSigns(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		opts  Options
+		value float64
+		want  string
+	}{
+		{Options{SignDisplay: NegativeSignDisplay, MaximumFractionDigits: new(0)}, 0.01, "~0"},
+		{Options{SignDisplay: NeverSignDisplay, Style: CurrencyStyle, Currency: "USD"}, 1, "~$1.00"},
+		{Options{SignDisplay: NeverSignDisplay}, math.Inf(1), "~∞"},
+	} {
+		f, err := New("en", tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mustFormatRange(t, f, pubdecimal.Float(-tc.value), pubdecimal.Float(tc.value)); got != tc.want {
+			t.Errorf("range ±%v = %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
+
 func TestNumberFormatRangeEqualAfterRoundingPreservesNegativeZero(t *testing.T) {
 	t.Parallel()
 
@@ -427,6 +448,18 @@ func TestNumberFormatRangeScientificExponentChangesVisibleOutput(t *testing.T) {
 	}
 	if got := mustFormatRangeToParts(t, format, pubdecimal.Int(1000), pubdecimal.Int(10000)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatRangeToParts(1000, 10000) = %#v, want %#v", got, want)
+	}
+	for _, tc := range []struct {
+		a, b float64
+		want string
+	}{{0.001, 0.0001, "1E-3–1E-4"}, {0.0001, 0.001, "1E-4–1E-3"}} {
+		a, b := pubdecimal.Float(tc.a), pubdecimal.Float(tc.b)
+		parts := mustFormatRangeToParts(t, format, a, b)
+		if got := mustFormatRange(t, format, a, b); got != tc.want || len(parts) != 9 ||
+			parts[2] != (RangePart{Type: PartExponentMinusSign, Value: "-", Source: intl.StartRange}) ||
+			parts[7] != (RangePart{Type: PartExponentMinusSign, Value: "-", Source: intl.EndRange}) {
+			t.Errorf("range = %q, parts %#v, want %q with separate exponent signs", got, parts, tc.want)
+		}
 	}
 }
 
@@ -604,6 +637,46 @@ func TestNumberFormatRangeCollapsesCallerVisibleAffixes(t *testing.T) {
 		want    string
 		parts   []RangePart
 	}{
+		{
+			name: "compact direction mark and unit space share one literal", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(1000), end: pubdecimal.Int(1000), want: "~1K\u200f ימים",
+			parts: []RangePart{
+				{Type: PartApproximatelySign, Value: "~", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.Shared},
+				{Type: PartCompact, Value: "K", Source: intl.Shared},
+				{Type: PartLiteral, Value: "\u200f ", Source: intl.Shared},
+				{Type: PartUnit, Value: "ימים", Source: intl.Shared},
+			},
+		},
+		{
+			name: "compact direction mark belongs to end only", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(1), end: pubdecimal.Int(2000), want: "1–2K\u200f ימים",
+			parts: []RangePart{
+				{Type: PartInteger, Value: "1", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "2", Source: intl.EndRange},
+				{Type: PartCompact, Value: "K", Source: intl.EndRange},
+				{Type: PartLiteral, Value: "\u200f", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartUnit, Value: "ימים", Source: intl.Shared},
+			},
+		},
+		{
+			name: "compact direction mark belongs to start only", locale: "he",
+			options: Options{Style: UnitStyle, Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation},
+			start:   pubdecimal.Int(2000), end: pubdecimal.Int(1), want: "2K\u200f–1 ימים",
+			parts: []RangePart{
+				{Type: PartInteger, Value: "2", Source: intl.StartRange},
+				{Type: PartCompact, Value: "K", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "\u200f", Source: intl.StartRange},
+				{Type: PartLiteral, Value: "–", Source: intl.Shared},
+				{Type: PartInteger, Value: "1", Source: intl.EndRange},
+				{Type: PartLiteral, Value: " ", Source: intl.Shared},
+				{Type: PartUnit, Value: "ימים", Source: intl.Shared},
+			},
+		},
 		{
 			name:    "fraction and whole degree stay distinct",
 			locale:  "he",

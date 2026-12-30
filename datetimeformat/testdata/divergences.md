@@ -33,3 +33,21 @@ reason: Reviewed 2026-10-03. The refreshed FormatJS assertion uses U+202F before
 native_witness: datetimeformat-node-v26-10-0-range-spacing-new-york
 review_after: 2026-12-31
 removal_path: Resolve if the source assertion or native/pinned locale pattern aligns. Recheck the exact input and spacing on data/reference refresh; do not transfer this exemption to a different observation after fixture ID changes.
+
+id: datetimeformat-node-v26-15-0-hundredths
+source: node:v26.15.0:datetimeformat:range-boundaries
+owner: datetimeformat
+status: accepted
+adopted_fixture: datetimeformat-manual-hundredths
+reason: Go compares at the selected two-digit precision. Node repeats the identical displayed time when the hidden millisecond differs. Observed with ICU 78.3 and CLDR 48.0.
+review_after: 2027-06-30
+removal_path: Replay after a Node or ICU upgrade and resolve when text and range sources agree.
+
+id: datetimeformat-node-v26-15-0-lord-howe
+source: node:v26.15.0:datetimeformat:range-boundaries
+owner: datetimeformat
+status: accepted
+adopted_fixture: datetimeformat-manual-lord-howe
+reason: The displayed times differ across the half-hour rollback. Go retains each requested short offset with its endpoint. Node drops both offsets from the range. Observed with ICU 78.3 and CLDR 48.0.
+review_after: 2027-06-30
+removal_path: Replay after a Node or ICU upgrade and resolve when text and range sources agree.

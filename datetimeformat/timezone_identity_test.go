@@ -1,8 +1,15 @@
 package datetimeformat
 
 import (
+	"encoding/binary"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	intl "github.com/agentable/go-intl"
+	"github.com/agentable/go-intl/internal/testprocess"
 )
 
 func TestPrimaryTimeZoneDisplayIdentity(t *testing.T) {
@@ -161,5 +168,56 @@ func TestTimeZoneLocationFallback(t *testing.T) {
 			assertZoneNameMethods(t, f, time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC), tc.january)
 			assertZoneNameMethods(t, f, time.Date(2025, time.July, 15, 12, 0, 0, 0, time.UTC), tc.july)
 		})
+	}
+}
+
+func TestHostZoneInfoPrecedence(t *testing.T) {
+	// Go reads ZONEINFO once, on the first lookup in this process.
+	if !testprocess.RunInFreshProcess(t, "GO_INTL_TEST_ZONEINFO") {
+		return
+	}
+	dir := t.TempDir()
+	t.Setenv("ZONEINFO", dir)
+	// TZif v1 with one transition at the Unix epoch, from UTC to UTC+05:45.
+	data := make([]byte, 20)
+	copy(data, "TZif")
+	for _, n := range []uint32{0, 0, 0, 1, 2, 8} {
+		data = binary.BigEndian.AppendUint32(data, n)
+	}
+	data = append(data,
+		0, 0, 0, 0, 1, // transition time and type
+		0, 0, 0, 0, 0, 0, // initial offset, DST flag and name index
+	)
+	data = binary.BigEndian.AppendUint32(data, 20700)
+	data = append(data, 1, 4)
+	data = append(data, "AAA\x00BBB\x00"...)
+	for _, name := range []string{"America/New_York", "Test/City"} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := time.LoadLocation("Test/City"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New("en", Options{TimeZone: "Test/City"}); !errors.Is(err, intl.ErrInvalidOption) {
+		t.Fatalf("unregistered host zone: %v", err)
+	}
+	for _, name := range []string{"us/eastern", "America/New_York"} {
+		f, err := New("en-US", Options{TimeZone: name, HourCycle: "h23", Hour: "2-digit", Minute: "2-digit", Second: "2-digit", TimeZoneName: LongOffsetTimeZoneName})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.ResolvedOptions().TimeZone; got != "America/New_York" {
+			t.Errorf("%s resolved to %s", name, got)
+		}
+		for ms, want := range map[int64]string{-1: "23:59:59 GMT+00:00", 0: "05:45:00 GMT+05:45"} {
+			if got := f.Format(time.UnixMilli(ms)); got != want {
+				t.Errorf("%s at %d ms = %q, want %q", name, ms, got, want)
+			}
+		}
 	}
 }

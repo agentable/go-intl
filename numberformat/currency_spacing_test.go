@@ -49,6 +49,8 @@ func TestCurrencySpacingAppendMatchesParts(t *testing.T) {
 		{"en-US", "(USD\u00a01,234.00)"},
 		{"en-u-nu-fullwide", "(USD\u00a0１,２３４.００)"},
 		{"en-u-nu-hanidec", "(USD一,二三四.〇〇)"},
+		{"en-u-nu-mymrepka", "(USD\u00a0\U000116DB,\U000116DC\U000116DD\U000116DE.\U000116DA\U000116DA)"},
+		{"en-u-nu-mymrpao", "(USD\u00a0\U000116D1,\U000116D2\U000116D3\U000116D4.\U000116D0\U000116D0)"},
 		{"fr-FR", "(1\u202f234,00\u00a0USD)"},
 	} {
 		f, err := numberformat.New(tc.tag, numberformat.Options{

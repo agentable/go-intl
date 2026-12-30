@@ -84,56 +84,33 @@ func conformanceDateTimeRangePart(part RangePart) conformance.RangePart {
 
 func conformanceDateTimeOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
-
-	var options struct {
-		NumberingSystem        string             `json:"numberingSystem"`
-		LocaleMatcher          intl.LocaleMatcher `json:"localeMatcher"`
-		FormatMatcher          FormatMatcher      `json:"formatMatcher"`
-		TimeZone               string             `json:"timeZone"`
-		TimeZoneName           TimeZoneName       `json:"timeZoneName"`
-		Weekday                FieldStyle         `json:"weekday"`
-		Era                    FieldStyle         `json:"era"`
-		Year                   NumericStyle       `json:"year"`
-		Month                  MonthStyle         `json:"month"`
-		Day                    NumericStyle       `json:"day"`
-		DayPeriod              FieldStyle         `json:"dayPeriod"`
-		Hour                   NumericStyle       `json:"hour"`
-		Minute                 NumericStyle       `json:"minute"`
-		Second                 NumericStyle       `json:"second"`
-		HourCycle              HourCycle          `json:"hourCycle"`
-		Hour12                 *bool              `json:"hour12"`
-		DateStyle              Style              `json:"dateStyle"`
-		TimeStyle              Style              `json:"timeStyle"`
-		FractionalSecondDigits int                `json:"fractionalSecondDigits"`
-	}
-	if err := json.Unmarshal(fixture.Options, &options); err != nil {
-		t.Fatal(err)
-	}
-	var calendar string
-	if raw, ok := fixture.OptionFields(t)["calendar"]; ok {
-		calendar = testcontract.StringOption(t, fixture.ID, "calendar", raw)
+	fields := fixture.OptionFields(t)
+	str := testcontract.StringOptions(t, fixture.ID, fields)
+	var precision int
+	if raw, ok := fields["fractionalSecondDigits"]; ok && (json.Unmarshal(raw, &precision) != nil || precision == 0) {
+		t.Fatalf("fixture %s: options.fractionalSecondDigits must be a nonzero integer, got %s", fixture.ID, raw)
 	}
 	return Options{
-		Calendar:               calendar,
-		NumberingSystem:        options.NumberingSystem,
-		LocaleMatcher:          options.LocaleMatcher,
-		FormatMatcher:          options.FormatMatcher,
-		TimeZone:               options.TimeZone,
-		TimeZoneName:           options.TimeZoneName,
-		Weekday:                options.Weekday,
-		Era:                    options.Era,
-		Year:                   options.Year,
-		Month:                  options.Month,
-		Day:                    options.Day,
-		DayPeriod:              options.DayPeriod,
-		Hour:                   options.Hour,
-		Minute:                 options.Minute,
-		Second:                 options.Second,
-		HourCycle:              options.HourCycle,
-		Hour12:                 options.Hour12,
-		DateStyle:              options.DateStyle,
-		TimeStyle:              options.TimeStyle,
-		FractionalSecondDigits: options.FractionalSecondDigits,
+		Calendar:               str("calendar"),
+		NumberingSystem:        str("numberingSystem"),
+		LocaleMatcher:          intl.LocaleMatcher(str("localeMatcher")),
+		FormatMatcher:          FormatMatcher(str("formatMatcher")),
+		TimeZone:               str("timeZone"),
+		TimeZoneName:           TimeZoneName(str("timeZoneName")),
+		Weekday:                FieldStyle(str("weekday")),
+		Era:                    FieldStyle(str("era")),
+		Year:                   NumericStyle(str("year")),
+		Month:                  MonthStyle(str("month")),
+		Day:                    NumericStyle(str("day")),
+		DayPeriod:              FieldStyle(str("dayPeriod")),
+		Hour:                   NumericStyle(str("hour")),
+		Minute:                 NumericStyle(str("minute")),
+		Second:                 NumericStyle(str("second")),
+		HourCycle:              HourCycle(str("hourCycle")),
+		Hour12:                 testcontract.BoolOption(t, fixture.ID, "hour12", fields["hour12"]),
+		DateStyle:              Style(str("dateStyle")),
+		TimeStyle:              Style(str("timeStyle")),
+		FractionalSecondDigits: precision,
 	}
 }
 

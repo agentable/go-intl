@@ -463,6 +463,28 @@ func TestNumberFormatResolvedOptionsCompactDefaults(t *testing.T) {
 		t.Fatalf("CompactDisplay = %q, want short", got.CompactDisplay)
 	}
 
+	if text := format.FormatInt(-1234); text != "-1.2K" {
+		t.Errorf("compact default = %q", text)
+	}
+	for _, tc := range []struct {
+		min, max *int
+		upper    int
+		want     string
+	}{
+		{new(0), nil, 3, "-1.234K"},
+		{nil, new(0), 0, "-1K"},
+	} {
+		f, err := New("en", Options{Notation: CompactNotation, MinimumFractionDigits: tc.min, MaximumFractionDigits: tc.max})
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := f.ResolvedOptions()
+		if o.MinimumFractionDigits == nil || *o.MinimumFractionDigits != 0 || o.MaximumFractionDigits == nil || *o.MaximumFractionDigits != tc.upper ||
+			o.MinimumSignificantDigits != 0 || o.MaximumSignificantDigits != 0 || o.RoundingPriority != AutoRoundingPriority || f.FormatInt(-1234) != tc.want {
+			t.Errorf("explicit zero: got %q, %+v, want %q", f.FormatInt(-1234), o, tc.want)
+		}
+	}
+
 	format, err = New("en", Options{Notation: CompactNotation, UseGrouping: UseGroupingAlways})
 	if err != nil {
 		t.Fatal(err)
@@ -591,19 +613,25 @@ func TestSupportedLocalesOfConcurrentConstructionAndResultIsolation(t *testing.T
 func TestSupportedLocalesOfRecognizesDerivedAvailableLocale(t *testing.T) {
 	t.Parallel()
 
-	requested := intltest.LocaleList(t, "zh-HK-u-nu-latn")
-	got, err := SupportedLocalesOf(requested, intl.Lookup)
-	if err != nil {
-		t.Fatalf("SupportedLocalesOf() error = %v", err)
-	}
-	testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{"zh-HK-u-nu-latn"})
-
-	format, err := NewForLocales(requested, Options{LocaleMatcher: intl.Lookup})
-	if err != nil {
-		t.Fatalf("NewForLocales() error = %v", err)
-	}
-	if got := format.ResolvedOptions().Locale.String(); got != "zh-HK-u-nu-latn" {
-		t.Fatalf("ResolvedOptions().Locale = %q, want zh-HK-u-nu-latn", got)
+	for _, tc := range []struct{ tag, unit string }{
+		{"zh-HK-u-nu-latn", "1 小時"},
+		{"zh-HK-u-nu-thai", "๑ 小時"},
+		{"zh-Hant-HK-u-nu-thai", "๑ 小時"},
+		{"zh-u-nu-thai", "๑小时"},
+	} {
+		requested := intltest.LocaleList(t, "und-u-nu-arab", tc.tag)
+		got, err := SupportedLocalesOf(requested, intl.Lookup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testcontract.AssertLocaleListStrings(t, "SupportedLocalesOf()", got, []string{tc.tag})
+		format, err := NewForLocales(requested, Options{LocaleMatcher: intl.Lookup, Style: UnitStyle, Unit: "hour", UnitDisplay: LongUnitDisplay})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tag, text := format.ResolvedOptions().Locale.String(), format.FormatInt(1); tag != tc.tag || text != tc.unit {
+			t.Errorf("lookup %q = %q / %q, want %q", tc.tag, tag, text, tc.unit)
+		}
 	}
 }
 

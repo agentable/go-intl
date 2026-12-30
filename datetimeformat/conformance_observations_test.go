@@ -25,6 +25,15 @@ func TestDateTimeConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"zero precision", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","year":"numeric","fractionalSecondDigits":0}`), Expected: new("1970")}, "options.fractionalSecondDigits"},
+		{"null precision", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","year":"numeric","fractionalSecondDigits":null}`), Expected: new("1970")}, "options.fractionalSecondDigits"},
+		{"empty day", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","year":"numeric","day":""}`), Expected: new("1970")}, "options.day"},
+		{"empty zone name", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","year":"numeric","timeZoneName":""}`), Expected: new("1970")}, "options.timeZoneName"},
+		{"false hour12", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","hour":"2-digit","hour12":false}`), Expected: new("00")}, ""},
+		{"null hour12", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","hour":"2-digit","hour12":null}`), Expected: new("00")}, ""},
+		{"default hour12", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","hour":"2-digit"}`), Expected: new("12 AM")}, ""},
+		{"zero with invalid style", conformance.Fixture{Options: jsontext.Value(`{"timeZone":"UTC","year":"numeric","fractionalSecondDigits":0,"dateStyle":"bad"}`), ErrorCode: "invalid_option"}, "options.fractionalSecondDigits"},
+
 		{"foreign ok", conformance.Fixture{Expected: new("1970"), ExpectedOK: new(false)}, "unsupported datetimeformat observation"},
 		{"foreign locales", conformance.Fixture{Expected: new("1970"), ExpectedLocales: []string{}}, "unsupported datetimeformat observation"},
 		{"constructor error and text", conformance.Fixture{Options: jsontext.Value(`{"year":"bad"}`), ErrorCode: "invalid_option", Expected: new("IMPOSSIBLE")}, "unsupported datetimeformat observation"},

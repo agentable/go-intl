@@ -60,7 +60,11 @@ Keep direction marks at the edges of a currency symbol or name in
 `literal` parts. For Egyptian pounds, the `currency` part is `ج.م.` at both
 standard and compact scales. The following right-to-left mark stays in the
 text. Between a number and a unit, group direction marks and adjacent
-spaces into a `literal` part. Spaces within a phrase such as `fluid ounces`
+spaces into a single `literal` part. For Hebrew compact days the separator
+after `1K` is `"\u200f "`. In a range, first determine which affixes are shared.
+Combine only literals with the same source. From 1 to 2000 days the mark
+belongs to `endRange` and the space before the unit is `shared`.
+Spaces within a phrase such as `fluid ounces`
 stay in the `unit` part. When applying a percent pattern, move only
 the direction marks belonging to the sign. Keep any leading mark from
 the compact pattern next to the number, including in an equal range.

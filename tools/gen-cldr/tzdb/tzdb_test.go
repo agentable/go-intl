@@ -16,8 +16,11 @@ func TestPinnedRegistryWitnesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := "../.tzdata/tzdata" + pin.Version + ".tar.gz"
-	if _, err := os.Stat(archive); os.IsNotExist(err) {
-		t.Skip("pinned tzdb archive not fetched")
+	if _, err := os.Stat(archive); err != nil {
+		if os.IsNotExist(err) && os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") != "1" {
+			t.Skip("pinned tzdb archive missing, run task data:verify")
+		}
+		t.Fatal(err)
 	}
 	aliases, err := LoadCLDRTimeZoneAliases("../.cldr-json/node_modules/cldr-bcp47/bcp47/timezone.json")
 	if err != nil {

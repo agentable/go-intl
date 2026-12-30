@@ -78,6 +78,18 @@ func TestDisplayNames_Fallback(t *testing.T) {
 		}
 	})
 
+	for _, style := range []displaynames.Style{displaynames.ShortStyle, displaynames.NarrowStyle} {
+		dn, err := displaynames.New("en", displaynames.Region, displaynames.Options{Style: style, Fallback: displaynames.NoneFallback})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for code, want := range map[string]string{"US": "US", "QQ": ""} {
+			if got, ok, err := dn.Of(code); err != nil || ok != (want != "") || got != want {
+				t.Errorf("%s Of(%s) = (%q,%v,%v), want (%q,%v,nil)", style, code, got, ok, err, want, want != "")
+			}
+		}
+	}
+
 	t.Run("none returns empty", func(t *testing.T) {
 		t.Parallel()
 		dn, err := displaynames.New("en", displaynames.Region, displaynames.Options{Fallback: displaynames.NoneFallback})

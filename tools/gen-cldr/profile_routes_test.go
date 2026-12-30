@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json/jsontext"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -265,4 +268,22 @@ func profileRunFixture(t *testing.T, profile, locale string) Config {
 	}
 	mustWriteGenCLDRFile(t, filepath.Join(dir, "pluralRanges.json"), `{"supplemental":{"plurals":{"`+locale+`":{"pluralRange-start-other-end-other":"other"}}}}`)
 	return cfg
+}
+
+func TestRunReportsInvalidPluralSource(t *testing.T) {
+	t.Parallel()
+	cfg := profileRunFixture(t, `{"locales":["en-US"]}`, "en")
+	cfg.PluralsFile = filepath.Join(cfg.CLDRDir, "cldr-core", "supplemental", "candidate.json")
+	log := slog.New(slog.DiscardHandler)
+	if err := Run(t.Context(), cfg, log); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), cfg.PluralsFile) {
+		t.Fatalf("missing plural input: %v", err)
+	}
+	mustWriteGenCLDRFile(t, cfg.PluralsFile, "{")
+	err := Run(t.Context(), cfg, log)
+	if _, ok := errors.AsType[*jsontext.SyntacticError](err); !ok || !strings.Contains(err.Error(), cfg.PluralsFile) {
+		t.Fatalf("malformed plural input: %v", err)
+	}
+	if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+		t.Fatalf("unexpected output, stat error = %v", err)
+	}
 }

@@ -28,6 +28,38 @@ type Numbers struct {
 	CurrencyCompactPatterns map[string]map[string]map[int]map[string]string
 }
 
+// ValidateCoverage checks the resolved rows of a complete installation.
+func (n Numbers) ValidateCoverage() error {
+	for _, system := range slices.Sorted(maps.Keys(n.Symbols)) {
+		symbols := n.Symbols[system]
+		if symbols.Minus == "" {
+			return fmt.Errorf("%s: missing minusSign", system)
+		}
+		if symbols.Plus == "" {
+			return fmt.Errorf("%s: missing plusSign", system)
+		}
+	}
+	if err := validateCompactFallbacks("decimal", n.CompactPatterns); err != nil {
+		return err
+	}
+	return validateCompactFallbacks("currency", n.CurrencyCompactPatterns)
+}
+
+func validateCompactFallbacks(kind string, systems map[string]map[string]map[int]map[string]string) error {
+	for _, system := range slices.Sorted(maps.Keys(systems)) {
+		widths := systems[system]
+		for _, width := range slices.Sorted(maps.Keys(widths)) {
+			groups := widths[width]
+			for _, exp := range slices.Sorted(maps.Keys(groups)) {
+				if forms := groups[exp]; len(forms) > 0 && forms["other"] == "" {
+					return fmt.Errorf("%s: missing %s %s 1%s-count-other", system, kind, width, strings.Repeat("0", exp))
+				}
+			}
+		}
+	}
+	return nil
+}
+
 type NumberSymbols struct {
 	Decimal, Group, Percent, Plus, Minus, NaN, Infinity, ApproxSign, RangeSign, PerMille, Exponential, SuperscriptingExponent, TimeSeparator string
 	CurrencyDecimal, CurrencyGroup                                                                                                           string

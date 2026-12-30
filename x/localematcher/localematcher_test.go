@@ -104,6 +104,12 @@ func TestMatcherMatch(t *testing.T) {
 		{"tie with a language rule", []string{"es-US", "en-Brai-US"}, []string{"sw-US"}, "", "es-US"},
 		{"reversed language rule tie", []string{"en-Brai-US", "es-US"}, []string{"sw-US"}, "", "en-Brai-US"},
 		{"tie above threshold", []string{"es-US", "en-Brai-US"}, []string{"sw-CA"}, "", ""},
+		{"outside Maghreb", []string{"ar-DZ", "ar-EG"}, []string{"ar-JO"}, "", "ar-EG"},
+		{"outside Maghreb reversed", []string{"ar-EG", "ar-DZ"}, []string{"ar-JO"}, "", "ar-EG"},
+		{"within Maghreb", []string{"ar-EG", "ar-DZ"}, []string{"ar-MA"}, "", "ar-DZ"},
+		{"within Maghreb reversed", []string{"ar-DZ", "ar-EG"}, []string{"ar-MA"}, "", "ar-DZ"},
+		{"Arabic region tie", []string{"ar-LB", "ar-EG"}, []string{"ar-JO"}, "", "ar-LB"},
+		{"Arabic region tie reversed", []string{"ar-EG", "ar-LB"}, []string{"ar-JO"}, "", "ar-EG"},
 		{"closer script", []string{"es-US", "en-Brai-US"}, []string{"sw-Brai-US"}, "", "en-Brai-US"},
 		{"duplicate preference", []string{"en", "fr"}, []string{"en-AU", "EN-au", "fr"}, "", "fr"},
 		{"distinct Unicode extensions", []string{"en", "fr"}, []string{"en-AU-u-nu-thai", "en-AU-u-nu-latn", "fr"}, "", "en"},
@@ -185,6 +191,21 @@ func TestMatcherRequestPenalty(t *testing.T) {
 		got, ok := matcher.Match(tc.requested)
 		if ok != tc.wantMatch || ok && got.String() != "fr-FR" {
 			t.Errorf("%s: Match = (%s, %v), want match %v", tc.name, got, ok, tc.wantMatch)
+		}
+	}
+	for _, tc := range []struct {
+		resource, request string
+		lastMatch         int
+	}{{"en-GB", "en-AU", 21}, {"en-US", "en-CA", 20}} {
+		m, err := localematcher.New(locale.MustParseList(tc.resource), localematcher.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, position := range []int{tc.lastMatch, tc.lastMatch + 1} {
+			request := slices.Concat(misses[:position-1], locale.MustParseList(tc.request))
+			if got, ok := m.Match(request); ok != (position == tc.lastMatch) || ok && got.String() != tc.resource {
+				t.Errorf("%s at choice %d for %s = (%s, %v), last match %d", tc.request, position, tc.resource, got, ok, tc.lastMatch)
+			}
 		}
 	}
 }

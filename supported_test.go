@@ -101,7 +101,7 @@ func supportedLocaleTests() []supportedLocaleTest {
 			supported: cldrdate.SupportedLocales(),
 			filter:    datetimeformat.SupportedLocalesOf,
 			resolve: func(locales locale.List) (string, error) {
-				f, err := datetimeformat.NewForLocales(locales, datetimeformat.Options{})
+				f, err := datetimeformat.NewForLocales(locales, datetimeformat.Options{TimeZone: "UTC"})
 				if err != nil {
 					return "", err
 				}
@@ -238,7 +238,7 @@ func TestSupportedValuesAreBackedByConstructors(t *testing.T) {
 		t.Run("calendar/"+calendar, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := datetimeformat.NewForLocales(en, datetimeformat.Options{Calendar: calendar})
+			_, err := datetimeformat.NewForLocales(en, datetimeformat.Options{Calendar: calendar, TimeZone: "UTC"})
 			if err != nil {
 				t.Fatalf("DateTimeFormat calendar %q error = %v", calendar, err)
 			}
@@ -263,9 +263,23 @@ func TestSupportedValuesAreBackedByConstructors(t *testing.T) {
 		t.Run("numberingSystem/"+numberingSystem, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := numberformat.NewForLocales(en, numberformat.Options{NumberingSystem: numberingSystem})
+			f, err := numberformat.NewForLocales(en, numberformat.Options{NumberingSystem: numberingSystem})
 			if err != nil {
 				t.Fatalf("NumberFormat numberingSystem %q error = %v", numberingSystem, err)
+			}
+			if got := f.ResolvedOptions().NumberingSystem; got != numberingSystem {
+				t.Errorf("option resolved to %q, want %q", got, numberingSystem)
+			}
+			tag := "en-u-nu-" + numberingSystem
+			byTag, err := numberformat.New(tag, numberformat.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := byTag.ResolvedOptions(); got.Locale.String() != tag || got.NumberingSystem != numberingSystem {
+				t.Errorf("%s resolved to %s / %s", tag, got.Locale, got.NumberingSystem)
+			}
+			if numberingSystem == "fullwide" && byTag.FormatInt(1) != "１" {
+				t.Errorf("%s did not render fullwidth digits", tag)
 			}
 		})
 	}

@@ -53,7 +53,8 @@ func languageNameKey(code string) (string, bool) {
 }
 
 func calendarNameKey(code string) (string, bool) {
-	return localeid.CalendarDisplayNameKey(code), true
+	typ := calendarType(strings.ToLower(code))
+	return localeid.CalendarDisplayNameKey(typ), localeid.IsUnicodeType(typ)
 }
 
 // ValidateDisplayNames checks that every display type has a name in the

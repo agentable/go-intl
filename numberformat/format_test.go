@@ -1396,6 +1396,26 @@ func TestNumberFormatRoundingPriority(t *testing.T) {
 func TestNumberFormatRoundingIncrementRequiresFixedFractionDigits(t *testing.T) {
 	t.Parallel()
 
+	fixed, err := New("en", Options{RoundingIncrement: 5, MinimumFractionDigits: new(2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exact, err := pubdecimal.Parse("-1.025")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts := fixed.ResolvedOptions(); opts.MaximumFractionDigits == nil || *opts.MaximumFractionDigits != 2 || fixed.Format(exact) != "-1.05" {
+		t.Errorf("minimum-only increment: got %q, %+v", fixed.Format(exact), opts)
+	}
+	for _, opts := range []Options{
+		{RoundingIncrement: 5, MaximumFractionDigits: new(2)},
+		{Style: CurrencyStyle, Currency: "USD", RoundingIncrement: 5, MinimumFractionDigits: new(1)},
+	} {
+		if _, err := New("en", opts); !errors.Is(err, intl.ErrInvalidOption) || errors.Is(err, intl.ErrRoundingTypeConflict) {
+			t.Errorf("unequal fraction limits: %v", err)
+		}
+	}
+
 	defaults, err := New("en", Options{RoundingIncrement: 5})
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)

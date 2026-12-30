@@ -108,3 +108,28 @@ func currenciesJSON(locale string) string {
 	}
 	return `{"main":{"` + locale + `":{"numbers":{"currencies":{"USD":{"displayName":"` + usd + `","displayName-count-one":"` + usd + `","displayName-count-other":"` + usd + `","symbol":"$","symbol-alt-narrow":"$"},"JPY":{"displayName":"` + jpy + `","displayName-count-other":"` + jpy + `","symbol":"¥","symbol-alt-narrow":"¥"}}}}}}`
 }
+
+func TestRunRejectsIncompleteNumberData(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"missing minus", `"minusSign":"-",`, "", "minusSign"},
+		{"empty minus", `"minusSign":"-"`, `"minusSign":""`, "minusSign"},
+		{"null plus", `"plusSign":"+"`, `"plusSign":null`, "plusSign"},
+		{"missing decimal fallback", `,"1000-count-other":"0K"`, "", "decimal short 1000-count-other"},
+		{"empty decimal fallback", `"1000-count-other":"0K"`, `"1000-count-other":""`, "decimal short 1000-count-other"},
+		{"currency variant only", `"1000-count-one":"¤0K","1000-count-other":"¤0K"`, `"1000-count-other-alt-alphaNextToNumber":"¤0K"`, "currency short 1000-count-other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")
+			path := filepath.Join(cfg.CLDRDir, "cldr-numbers-full", "main", "en-US", "numbers.json")
+			mustWriteGenCLDRFile(t, path, strings.Replace(numbersJSON("en-US"), tc.before, tc.after, 1))
+			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if err == nil || !containsAll(err.Error(), "en-US", "latn", tc.want) {
+				t.Fatalf("Run() = %v, want incomplete en-US latn %s", err, tc.want)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("unexpected output, stat error = %v", err)
+			}
+		})
+	}
+}

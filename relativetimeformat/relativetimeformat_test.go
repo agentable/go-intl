@@ -73,6 +73,31 @@ func TestRelativeTimeFormatFormatValuePastSecond(t *testing.T) {
 	}
 }
 
+func TestQuarterStyles(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		style  Style
+		suffix string
+	}{{LongStyle, " quarters"}, {ShortStyle, " qtrs."}, {NarrowStyle, "q"}} {
+		t.Run(string(tc.style), func(t *testing.T) {
+			t.Parallel()
+			f, err := New("en-US", Options{Style: tc.style})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []Part{{PartLiteral, "in ", ""}, {PartInteger, "3", Quarter}, {PartLiteral, tc.suffix, ""}}
+			for _, unit := range []Unit{Quarter, "quarters"} {
+				if got, err := f.Format(3, unit); err != nil || got != "in 3"+tc.suffix {
+					t.Errorf("Format(3,%s) = %q, %v, want in 3%s", unit, got, err, tc.suffix)
+				}
+				if got, err := f.FormatToParts(3, unit); err != nil || !slices.Equal(got, want) {
+					t.Errorf("FormatToParts(3,%s) = %v, %v, want %v", unit, got, err, want)
+				}
+			}
+		})
+	}
+}
+
 func TestSingularUnitAliases(t *testing.T) {
 	t.Parallel()
 
@@ -418,6 +443,19 @@ func TestRelativeTimeFormatErrors(t *testing.T) {
 	} else {
 		testcontract.AssertIntlError(t, err, intl.InvalidValue, "relativetimeformat", "value", "NaN", format.ResolvedOptions().Locale.String())
 		testcontract.AssertErrorExpected(t, err, "a finite number")
+	}
+	for _, tc := range []struct {
+		value       float64
+		name, input string
+	}{{1, "unit", "bad"}, {math.Inf(1), "value", "+Inf"}} {
+		buf, err := format.AppendFormat([]byte(">"), tc.value, "bad")
+		if !errors.Is(err, intl.ErrInvalidValue) || string(buf) != ">" {
+			t.Fatalf("AppendFormat(%v, bad) = %q, %v", tc.value, buf, err)
+		}
+		testcontract.AssertIntlError(t, err, intl.InvalidValue, "relativetimeformat", tc.name, tc.input, "en-US")
+		if got, err := format.AppendFormat(buf, 1, Day); err != nil || string(got) != ">in 1 day" {
+			t.Errorf("AppendFormat after %s failure = %q, %v", tc.name, got, err)
+		}
 	}
 	_, err = SupportedLocalesOf(nil, intl.LocaleMatcher("bad"))
 	if !errors.Is(err, intl.ErrInvalidOption) {

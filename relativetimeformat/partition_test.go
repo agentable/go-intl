@@ -90,6 +90,23 @@ func TestArabicDayParts(t *testing.T) {
 	})
 }
 
+func TestArabicAutoDayRounding(t *testing.T) {
+	t.Parallel()
+	f, err := New("ar-EG", Options{Numeric: NumericAuto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDayParts(t, f, 2, []Part{{PartLiteral, "بعد الغد", ""}})
+	assertDayParts(t, f, 1.9995, []Part{{PartLiteral, "خلال يومين", ""}})
+	assertDayParts(t, f, -1.9996, []Part{{PartLiteral, "قبل يومين", ""}})
+	assertDayParts(t, f, 1.9994, []Part{
+		{PartLiteral, "خلال ", ""}, {PartInteger, "١", Day}, {PartDecimal, "٫", Day},
+		{PartFraction, "٩٩٩", Day}, {PartLiteral, " يوم", ""},
+	})
+	assertDayParts(t, f, -0.0004, []Part{{PartLiteral, "قبل ", ""}, {PartInteger, "٠", Day}, {PartLiteral, " يوم", ""}})
+	assertDayParts(t, f, math.Copysign(0, -1), []Part{{PartLiteral, "اليوم", ""}})
+}
+
 func assertDayParts(t *testing.T, f *RelativeTimeFormat, value float64, want []Part) {
 	t.Helper()
 	text := partsText(want)

@@ -155,33 +155,68 @@ func TestDurationFormatNanosecondCarry(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sign := range []int64{1, -1} {
-		d := Duration{Seconds: sign * (1<<53 - 1), Milliseconds: sign * 999, Microseconds: sign * 999, Nanoseconds: sign * 999}
-		want := "0:00:9007199254740991.999999999"
-		if sign < 0 {
-			want = "-" + want
-		}
-		if got, err := f.Format(d); err != nil || got != want {
-			t.Errorf("Format(%+v) = %q, %v, want %q", d, got, err, want)
-		}
-		if got, err := f.AppendFormat([]byte("+"), d); err != nil || string(got) != "+"+want {
-			t.Errorf("AppendFormat(%+v) = %q, %v, want %q", d, got, err, "+"+want)
-		}
-		parts, err := f.FormatToParts(d)
-		fraction := Part{Type: PartFraction, Value: "999999999", Unit: Second}
-		if err != nil || durationPartsText(parts) != want || parts[len(parts)-1] != fraction {
-			t.Errorf("FormatToParts(%+v) = %v, %v, want %q ending in %v", d, parts, err, want, fraction)
-		}
+		for _, tc := range []struct {
+			d    Duration
+			want string
+		}{
+			{Duration{Seconds: sign * (1<<53 - 1), Milliseconds: sign * 999, Microseconds: sign * 999, Nanoseconds: sign * 999}, "0:00:9007199254740991.999999999"},
+			{Duration{Days: sign * 104_249_991_374, Hours: sign * 7, Minutes: sign * 36, Seconds: sign * 31, Nanoseconds: sign * 999_999_999}, "104,249,991,374 days, 7:36:31.999999999"},
+		} {
+			d, want := tc.d, tc.want
+			if sign < 0 {
+				want = "-" + want
+			}
+			if got, err := f.Format(d); err != nil || got != want {
+				t.Errorf("Format(%+v) = %q, %v, want %q", d, got, err, want)
+			}
+			if got, err := f.AppendFormat([]byte("+"), d); err != nil || string(got) != "+"+want {
+				t.Errorf("AppendFormat(%+v) = %q, %v, want %q", d, got, err, "+"+want)
+			}
+			parts, err := f.FormatToParts(d)
+			fraction := Part{Type: PartFraction, Value: "999999999", Unit: Second}
+			if err != nil || durationPartsText(parts) != want || parts[len(parts)-1] != fraction {
+				t.Errorf("FormatToParts(%+v) = %v, %v, want %q ending in %v", d, parts, err, want, fraction)
+			}
 
-		for _, ns := range []int64{1000, 1001} {
-			d.Nanoseconds = sign * ns
-			if got, err := f.Format(d); !errors.Is(err, intl.ErrInvalidValue) || got != "" {
-				t.Errorf("Format(%+v) = %q, %v, want empty text and ErrInvalidValue", d, got, err)
+			for range 2 {
+				d.Nanoseconds += sign
+				if got, err := f.Format(d); !errors.Is(err, intl.ErrInvalidValue) || got != "" {
+					t.Errorf("Format(%+v) = %q, %v, want empty text and ErrInvalidValue", d, got, err)
+				}
+				if got, err := f.AppendFormat([]byte("+"), d); !errors.Is(err, intl.ErrInvalidValue) || string(got) != "+" {
+					t.Errorf("AppendFormat(%+v) = %q, %v, want unchanged prefix and ErrInvalidValue", d, got, err)
+				}
+				if got, err := f.FormatToParts(d); !errors.Is(err, intl.ErrInvalidValue) || got != nil {
+					t.Errorf("FormatToParts(%+v) = %v, %v, want nil and ErrInvalidValue", d, got, err)
+				}
 			}
-			if got, err := f.AppendFormat([]byte("+"), d); !errors.Is(err, intl.ErrInvalidValue) || string(got) != "+" {
-				t.Errorf("AppendFormat(%+v) = %q, %v, want unchanged prefix and ErrInvalidValue", d, got, err)
+		}
+	}
+}
+
+func TestDurationLowWordCarry(t *testing.T) {
+	t.Parallel()
+	f, err := New("en", Options{Style: DigitalStyle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2^64 nanoseconds and its immediate neighbors straddle an addition carry.
+	for _, tc := range []struct {
+		ns       int64
+		fraction string
+	}{{615, "709551615"}, {616, "709551616"}, {617, "709551617"}} {
+		for _, sign := range []int64{1, -1} {
+			d := Duration{Seconds: sign * 18_446_744_073, Milliseconds: sign * 709, Microseconds: sign * 551, Nanoseconds: sign * tc.ns}
+			want := "0:00:18446744073." + tc.fraction
+			if sign < 0 {
+				want = "-" + want
 			}
-			if got, err := f.FormatToParts(d); !errors.Is(err, intl.ErrInvalidValue) || got != nil {
-				t.Errorf("FormatToParts(%+v) = %v, %v, want nil and ErrInvalidValue", d, got, err)
+			if got, err := f.AppendFormat([]byte(">"), d); err != nil || string(got) != ">"+want {
+				t.Errorf("AppendFormat(%+v) = %q, %v, want >%s", d, got, err, want)
+			}
+			parts, err := f.FormatToParts(d)
+			if err != nil || durationPartsText(parts) != want || parts[len(parts)-1] != (Part{Type: PartFraction, Value: tc.fraction, Unit: Second}) {
+				t.Errorf("FormatToParts(%+v) = %v, %v, want %q", d, parts, err, want)
 			}
 		}
 	}
@@ -197,6 +232,21 @@ func TestDurationFormatPreservesExactValuesAcrossUnitStyles(t *testing.T) {
 		want     string
 		wantPart []Part
 	}{
+		{
+			name:     "group only days in a digital duration",
+			options:  Options{Style: DigitalStyle},
+			duration: Duration{Days: -1234567, Hours: -1234, Minutes: -1234567, Seconds: -12345678},
+			want:     "-1,234,567 days, 1234:1234567:12345678",
+			wantPart: []Part{
+				{Type: PartMinusSign, Value: "-", Unit: Day}, {Type: PartInteger, Value: "1", Unit: Day},
+				{Type: PartGroup, Value: ",", Unit: Day}, {Type: PartInteger, Value: "234", Unit: Day},
+				{Type: PartGroup, Value: ",", Unit: Day}, {Type: PartInteger, Value: "567", Unit: Day},
+				{Type: PartLiteral, Value: " ", Unit: Day}, {Type: PartUnit, Value: "days", Unit: Day},
+				{Type: PartLiteral, Value: ", "}, {Type: PartInteger, Value: "1234", Unit: Hour},
+				{Type: PartLiteral, Value: ":"}, {Type: PartInteger, Value: "1234567", Unit: Minute},
+				{Type: PartLiteral, Value: ":"}, {Type: PartInteger, Value: "12345678", Unit: Second},
+			},
+		},
 		{
 			name:     "wide negative year",
 			options:  Options{Style: LongStyle},

@@ -72,13 +72,16 @@ func loadHourCyclePreference(root string) (map[string][]string, error) {
 	if !ok || world.Allowed == "" {
 		return nil, fmt.Errorf("expected supplemental timeData %s default", worldRegion)
 	}
+	if err := normalizePreferenceRegions("timeData", doc.Supplemental.TimeData); err != nil {
+		return nil, err
+	}
 	out := make(map[string][]string, len(doc.Supplemental.TimeData))
 	for region, data := range doc.Supplemental.TimeData {
 		cycles, err := hourCycles(data.Allowed)
 		if err != nil {
 			return nil, fmt.Errorf("parse hour cycles for %s: %w", region, err)
 		}
-		out[preferenceRegionKey(region)] = cycles
+		out[region] = cycles
 	}
 	return out, nil
 }
@@ -86,20 +89,25 @@ func loadHourCyclePreference(root string) (map[string][]string, error) {
 func hourCycles(raw string) ([]string, error) {
 	out := make([]string, 0, 4)
 	for token := range strings.FieldsSeq(raw) {
+		var cycle string
 		switch token {
 		case "h":
-			out = append(out, "h12")
+			cycle = "h12"
 		case "H":
-			out = append(out, "h23")
+			cycle = "h23"
 		case "K":
-			out = append(out, "h11")
+			cycle = "h11"
 		case "k":
-			out = append(out, "h24")
+			cycle = "h24"
 		case "hb", "hB":
 			// CLDR timeData may include day-period hour symbols; ECMA-402
 			// hourCycle records only the base h/H/K/k cycle.
+			continue
 		default:
 			return nil, fmt.Errorf("invalid hour cycle token %q", token)
+		}
+		if !slices.Contains(out, cycle) {
+			out = append(out, cycle)
 		}
 	}
 	return out, nil
@@ -123,6 +131,9 @@ func loadWeekRegions(root string, week rawWeekData) (map[string]struct{}, error)
 	regions := doc.Supplemental.TerritoryInfo
 	if len(regions) == 0 {
 		return nil, fmt.Errorf("%s: missing territoryInfo", path)
+	}
+	if err := normalizePreferenceRegions("territoryInfo", regions); err != nil {
+		return nil, err
 	}
 	for _, field := range []map[string]string{week.FirstDay, week.WeekendStart, week.WeekendEnd, week.MinDays} {
 		for region := range field {
@@ -183,7 +194,7 @@ func loadWeekData(root string) (map[string]WeekData, error) {
 			}
 			record.MinDays = days
 		}
-		out[preferenceRegionKey(region)] = record
+		out[region] = record
 	}
 	return out, nil
 }
@@ -212,6 +223,9 @@ func validateWeekDataMap(name string, values map[string]string) error {
 	}
 	if values[worldRegion] == "" {
 		return fmt.Errorf("expected supplemental weekData %s %s default", name, worldRegion)
+	}
+	if err := normalizePreferenceRegions(name, values); err != nil {
+		return err
 	}
 	if name != "minDays" {
 		for region, day := range values {
@@ -243,29 +257,48 @@ func loadCalendarPreference(root string) (map[string][]string, error) {
 	if calendars, ok := doc.Supplemental.CalendarPreferenceData[worldRegion]; !ok || len(calendars) == 0 {
 		return nil, fmt.Errorf("expected supplemental calendarPreferenceData %s default", worldRegion)
 	}
+	if err := normalizePreferenceRegions("calendarPreferenceData", doc.Supplemental.CalendarPreferenceData); err != nil {
+		return nil, err
+	}
 	out := make(map[string][]string, len(doc.Supplemental.CalendarPreferenceData))
 	for region, calendars := range doc.Supplemental.CalendarPreferenceData {
 		canonical := make([]string, len(calendars))
 		for i, calendar := range calendars {
-			// CLDR legacy calendar names are not Unicode locale type spellings.
-			value := calendar
-			switch value {
-			case "gregorian":
-				value = "gregory"
-			case "ethiopic-amete-alem":
-				value = "ethioaa"
-			}
-			value, ok := localeid.CanonicalUnicodeType("ca", value)
+			value, ok := localeid.CanonicalUnicodeType("ca", calendarType(calendar))
 			if !ok {
 				return nil, fmt.Errorf("%s region %s: invalid calendar %q", path, region, calendar)
 			}
 			canonical[i] = value
 		}
-		out[preferenceRegionKey(region)] = canonical
+		out[region] = canonical
 	}
 	return out, nil
 }
 
-func preferenceRegionKey(region string) string {
-	return strings.ReplaceAll(region, "_", "-")
+// Normalize each field separately so different fields can describe the same region.
+func normalizePreferenceRegions[T any](name string, values map[string]T) error {
+	for raw, value := range values {
+		key := strings.ReplaceAll(raw, "_", "-")
+		if key == raw {
+			continue
+		}
+		if _, exists := values[key]; exists {
+			return fmt.Errorf("%s: duplicate region %q", name, key)
+		}
+		values[key] = value
+		delete(values, raw)
+	}
+	return nil
+}
+
+// CLDR stores some calendar names under legacy keys.
+func calendarType(key string) string {
+	switch key {
+	case "gregorian":
+		return "gregory"
+	case "ethiopic-amete-alem":
+		return "ethioaa"
+	default:
+		return key
+	}
 }

@@ -34,9 +34,20 @@ func runLocaleConformanceFixture(t testing.TB, fixture conformance.Fixture) {
 	if err := json.Unmarshal(fixture.Input, &input); err != nil {
 		t.Fatal(err)
 	}
-	var opts Options
-	if err := json.Unmarshal(fixture.Options, &opts, json.MatchCaseInsensitiveNames(true)); err != nil {
-		t.Fatal(err)
+	fields := fixture.OptionFields(t)
+	str := testcontract.StringOptions(t, fixture.ID, fields)
+	opts := Options{
+		Language:        str("language"),
+		Script:          str("script"),
+		Region:          str("region"),
+		Variants:        str("variants"),
+		Calendar:        str("calendar"),
+		Collation:       str("collation"),
+		HourCycle:       str("hourCycle"),
+		CaseFirst:       str("caseFirst"),
+		Numeric:         testcontract.BoolOption(t, fixture.ID, "numeric", fields["numeric"]),
+		NumberingSystem: str("numberingSystem"),
+		FirstDayOfWeek:  str("firstDayOfWeek"),
 	}
 	loc, err := New(input, opts)
 	if testcontract.AssertErrorCode(t, "New("+input+")", err, fixture.ErrorCode, func(code string) error {
@@ -108,6 +119,11 @@ func TestLocaleConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"empty language", conformance.Fixture{Options: jsontext.Value(`{"language":""}`), Expected: new("en-US")}, "options.language"},
+		{"null region", conformance.Fixture{Options: jsontext.Value(`{"region":null}`), Expected: new("en-US")}, "options.region"},
+		{"null numbering system", conformance.Fixture{Options: jsontext.Value(`{"numberingSystem":null}`), Expected: new("en-US-u-nu-null")}, ""},
+		{"null numeric", conformance.Fixture{Options: jsontext.Value(`{"numeric":null}`), Expected: new("en-US-u-kn-false")}, ""},
+
 		{"canonicalize", conformance.Fixture{Expected: new("en-US")}, ""},
 		{"foreign ok", conformance.Fixture{Expected: new("en-US"), ExpectedOK: new(false)}, "unsupported locale observation"},
 		{"canonicalize and resolved", conformance.Fixture{Expected: new("en-US"), ExpectedResolved: week}, "unsupported locale observation"},
@@ -122,7 +138,9 @@ func TestLocaleConformanceObservations(t *testing.T) {
 			t.Parallel()
 			f := tc.fixture
 			f.ID, f.Source, f.Locale = "observation", "manual:adapter", "en-US"
-			f.Options = jsontext.Value(`{}`)
+			if f.Options == nil {
+				f.Options = jsontext.Value(`{}`)
+			}
 			if f.Input == nil {
 				f.Input = jsontext.Value(`"en-US"`)
 			}

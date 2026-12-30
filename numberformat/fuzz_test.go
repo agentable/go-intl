@@ -23,6 +23,9 @@ func FuzzNumberFormatPartition(f *testing.F) {
 	for _, start := range []float64{0, 2} {
 		f.Add(math.Float64bits(start), math.Float64bits(1), uint8(6), uint8(0), uint8(0), uint8(0), uint8(6))
 	}
+	// Equal display after rounding a negative zero or suppressing the sign of a currency amount.
+	f.Add(math.Float64bits(-0.01), math.Float64bits(0.01), uint8(7), uint8(0), uint8(0), uint8(0), uint8(6))
+	f.Add(math.Float64bits(-1), math.Float64bits(1), uint8(15), uint8(0), uint8(0), uint8(2), uint8(6))
 	for bridge := uint8(1); bridge < 5; bridge++ {
 		f.Add(uint64(9007199254740993), uint64(17), uint8(0), bridge, uint8(0), uint8(0), uint8(8))
 	}
@@ -32,6 +35,8 @@ func FuzzNumberFormatPartition(f *testing.F) {
 		modes := []RoundingMode{"ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven", "invalid"}
 		mode := modes[int(rounding)%len(modes)]
 		opts := Options{MaximumFractionDigits: new(digits), RoundingMode: mode}
+		signs := [...]SignDisplay{AutoSignDisplay, NegativeSignDisplay, NeverSignDisplay, ExceptZeroSignDisplay, AlwaysSignDisplay}
+		opts.SignDisplay = signs[int(scenario/7)%len(signs)]
 		switch scenario % 7 {
 		case 1:
 			opts.Style, opts.Currency = CurrencyStyle, "USD"
@@ -98,7 +103,11 @@ func FuzzNumberFormatPartition(f *testing.F) {
 			}
 			joined.Reset()
 			var hasStart, hasEnd bool
+			approx := 0
 			for _, part := range parts {
+				if part.Type == PartApproximatelySign {
+					approx++
+				}
 				switch part.Source {
 				case intl.StartRange:
 					hasStart = true
@@ -110,7 +119,11 @@ func FuzzNumberFormatPartition(f *testing.F) {
 				}
 				joined.WriteString(part.Value)
 			}
-			if (!hasStart || !hasEnd) && startText != format.Format(endpoint) {
+			if startText == format.Format(endpoint) {
+				if hasStart || hasEnd || approx != 1 {
+					t.Fatalf("equal display %q needs one shared approximation: %#v", startText, parts)
+				}
+			} else if !hasStart || !hasEnd || approx != 0 {
 				t.Fatalf("distinct endpoints lost in range %q: %#v", text, parts)
 			}
 			if text != joined.String() {

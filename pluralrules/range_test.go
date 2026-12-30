@@ -192,6 +192,18 @@ func TestPluralRulesSelectRangeAcceptsInfinity(t *testing.T) {
 			}
 		})
 	}
+	sl, err := New("sl", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, inf := range []pubdecimal.Value{pubdecimal.Float(math.Inf(1)), negativeInfinity} {
+		if got, err := sl.SelectRange(inf, pubdecimal.Int(1)); err != nil || got != Few {
+			t.Errorf("sl SelectRange(%v, 1) = %s, %v, want few", inf, got, err)
+		}
+		if got, err := sl.SelectRange(pubdecimal.Int(1), inf); err != nil || got != Other {
+			t.Errorf("sl SelectRange(1, %v) = %s, %v, want other", inf, got, err)
+		}
+	}
 }
 
 func TestPluralRulesSelectRangeRejectsNaN(t *testing.T) {

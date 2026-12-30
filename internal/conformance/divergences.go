@@ -282,7 +282,11 @@ func validateDivergenceWitness(entry divergenceEntry, original Fixture, index ma
 	field, id, source := divergenceFieldAdoptedFixture, entry.AdoptedFixture, fixtureSourceManual
 	switch entry.Owner {
 	case "datetimeformat":
-		field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
+		// FormatJS differences require a native observation. When Node itself
+		// differs, require a manual fixture for the adopted behavior.
+		if fixtureSourceKindOf(original.Source) != fixtureSourceNode {
+			field, id, source = divergenceFieldNativeWitness, entry.NativeWitness, fixtureSourceNode
+		}
 	case "numberformat", "relativetimeformat", "durationformat", "listformat", "locale", "displaynames":
 		// These packages record the adopted behavior in independent manual fixtures.
 	default:

@@ -2,6 +2,7 @@ package numberformat
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,6 +135,12 @@ func TestUnitPatternPreservesRoundedQuantity(t *testing.T) {
 
 func TestUnitDirectionMarksAreLiteral(t *testing.T) {
 	t.Parallel()
+
+	compact := Options{Unit: "day", UnitDisplay: LongUnitDisplay, Notation: CompactNotation}
+	want := []Part{{Type: PartInteger, Value: "1"}, {Type: PartCompact, Value: "K"}, {Type: PartLiteral, Value: "\u200f "}, {Type: PartUnit, Value: "ימים"}}
+	checkUnitOutput(t, "he", compact, pubdecimal.Int(1000), want...)
+	negative := []Part{{Type: PartLiteral, Value: "\u200e"}, {Type: PartMinusSign, Value: "-"}}
+	checkUnitOutput(t, "he", compact, pubdecimal.Int(-1000), slices.Concat(negative, want)...)
 
 	checkUnitOutput(t, "fa", Options{Unit: "kilometer-per-hour"}, pubdecimal.Int(-3),
 		Part{Type: PartLiteral, Value: "\u200e"}, Part{Type: PartMinusSign, Value: "−"},

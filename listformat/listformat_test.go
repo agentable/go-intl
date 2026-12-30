@@ -109,6 +109,7 @@ func TestListFormatFormatBoundaryLengths(t *testing.T) {
 		{name: "single", list: []string{"A"}, want: "A"},
 		{name: "pair", list: []string{"A", "B"}, want: "A and B"},
 		{name: "many", list: []string{"A", "B", "C", "D"}, want: "A, B, C, and D"},
+		{name: "multiple middle elements", list: []string{"A", "B", "C", "D", "E"}, want: "A, B, C, D, and E"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

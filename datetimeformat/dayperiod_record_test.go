@@ -378,3 +378,30 @@ func TestWeekdayFlexibleDayPeriodRange(t *testing.T) {
 		}
 	}
 }
+
+func TestOvernightPeriodStart(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		tag           string
+		hour          int
+		before, after string
+	}{{"ja", 23, "夜", "夜中"}, {"ru", 22, "вечера", "ночи"}} {
+		f, err := New(tc.tag, Options{TimeZone: "UTC", HourCycle: "h12", Hour: "numeric", Minute: "2-digit", Second: "2-digit", DayPeriod: "long"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Date(2026, 5, 8, tc.hour, 0, 0, 0, time.UTC)
+		for i, want := range []string{tc.before, tc.after, tc.after} {
+			at := start.Add(time.Duration(i-1) * time.Second)
+			var periods []string
+			for _, p := range f.FormatToParts(at) {
+				if p.Type == PartDayPeriod {
+					periods = append(periods, p.Value)
+				}
+			}
+			if !slices.Equal(periods, []string{want}) {
+				t.Errorf("%s %v: day periods = %q, want %q", tc.tag, at, periods, want)
+			}
+		}
+	}
+}

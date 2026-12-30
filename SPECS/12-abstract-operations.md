@@ -7,12 +7,27 @@ options would silently treat an explicit value as omitted, such as
 `"calendar": ""` in DateTimeFormat or `"minimumIntegerDigits": 0` in NumberFormat,
 reject the fixture before construction so only a constructor error can
 satisfy an `invalid_option` expectation. The calendar rejection case must
-isolate one malformed, nonempty calendar identifier.
+isolate one malformed, nonempty calendar identifier. Likewise, test unit
+casing with just `style` and `unit` so an earlier option cannot hide the error.
+A static `supportedLocalesOf` call or a failure during formatting cannot
+satisfy a constructor-error check.
+
+Keep omitted keys distinct from JSON `null`. A null `hour12` or `numeric`
+boolean becomes false. A null `numberingSystem` becomes the string `"null"`.
+A zero `maximumFractionDigits` is valid. An explicit zero or null
+`fractionalSecondDigits` must never select the DateTimeFormat default.
 
 Keep each Node case under its matching major version directory, such as
 `node-v26/`. Replay visits nested directories and includes the original
-cases for recorded differences. For NumberFormat input and range endpoints,
-JSON `null` converts to zero. Use the string `"NaN"` for a NaN input.
+cases for recorded differences. Verify coverage from the operation, options
+and observed parts, even if a case is renamed. NumberFormat and PluralRules
+convert a JSON `null` input or range endpoint to zero. Require both keys in
+a range. Use the string `"NaN"` for a NaN input.
+
+For a DateTimeFormat difference with FormatJS, keep an equivalent Node
+observation as the native witness. When Node itself differs, record its
+original result and an independent manual fixture with the same inputs.
+See the [date range differences](../datetimeformat/testdata/divergences.md).
 
 Keep abstract operations private. Share locale resolution, option grammar, pure decimal formatting, and mathematical-value conversion across the formatters that need the same semantics. Each formatter retains its own public inputs and error-returning operations. Preserve immutable internal slots. Return fresh slices or copies of pointed-to results whenever a caller could otherwise mutate subsequent observations.
 

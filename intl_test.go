@@ -81,7 +81,7 @@ func TestSupportedCalendarsMatchActiveDateTimeFormat(t *testing.T) {
 	}
 
 	for _, calendar := range got {
-		format, err := datetimeformat.New("en-US", datetimeformat.Options{Calendar: calendar})
+		format, err := datetimeformat.New("en-US", datetimeformat.Options{Calendar: calendar, TimeZone: "UTC"})
 		if err != nil {
 			t.Fatalf("datetimeformat.New(calendar=%q) error = %v, want advertised calendar accepted", calendar, err)
 		}
@@ -109,6 +109,7 @@ func TestSupportedCalendarsMatchActiveDateTimeFormat(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			tc.options.TimeZone = "UTC"
 			format, err := datetimeformat.New(tc.tag, tc.options)
 			if err != nil {
 				t.Fatalf("datetimeformat.New() error = %v", err)

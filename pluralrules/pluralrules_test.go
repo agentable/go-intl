@@ -181,6 +181,32 @@ func TestPluralRulesLargeVisibleFraction(t *testing.T) {
 	}
 }
 
+// Icelandic counts fractional digits without trailing zeros, Macedonian includes them.
+func TestPluralRulesFractionTrailingZeros(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		digits int
+		input  string
+		is, mk Category
+	}{
+		{1, "2.1", One, One},
+		{2, "2.1", One, Other},
+		{2, "-2.11", Other, Other},
+		{22, "-2.1234567890123456789210", One, Other},
+		{22, "-2.1234567890123456789110", Other, Other},
+	} {
+		for tag, want := range map[string]Category{"is": tc.is, "mk": tc.mk} {
+			rules, err := New(tag, Options{MinimumFractionDigits: &tc.digits, MaximumFractionDigits: &tc.digits})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := rules.Select(decimalValue(tc.input)); got != want {
+				t.Errorf("%s Select(%s) at %d digits = %s, want %s", tag, tc.input, tc.digits, got, want)
+			}
+		}
+	}
+}
+
 func TestPluralRulesDecimalInputUsesMathematicalValue(t *testing.T) {
 	t.Parallel()
 

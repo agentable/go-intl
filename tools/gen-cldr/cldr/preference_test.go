@@ -357,7 +357,7 @@ func mustWritePreferenceFixtures(t *testing.T, root string) {
 		"supplemental": {
 			"timeData": {
 				"001": {"_allowed": "H h K k hB hb"},
-				"US_POSIX": {"_allowed": "h H"},
+				"US_POSIX": {"_allowed": "h h H hb hB h"},
 				"ZZ": {"_allowed": ""}
 			}
 		}
@@ -401,5 +401,24 @@ func TestCalendarPreferenceRejectsMalformedType(t *testing.T) {
 	_, err := loadCalendarPreference(root)
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "not_a_calendar") {
 		t.Fatalf("loadCalendarPreference error = %v, want path and invalid identifier", err)
+	}
+}
+
+func TestPreferenceRegionCollisions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ file, data string }{
+		{"timeData", `{"001":{"_allowed":"H"},"fr_CA":{"_allowed":"H h"},"fr-CA":{"_allowed":"h H"}}`},
+		{"timeData", `{"001":{"_allowed":"H"},"fr-CA":{"_allowed":"h H"},"fr_CA":{"_allowed":"H h"}}`},
+		{"calendarPreferenceData", `{"001":["gregorian"],"fr_CA":["gregorian"],"fr-CA":["iso8601"]}`},
+		{"weekData", `{"firstDay":{"001":"mon","fr_CA":"mon","fr-CA":"sun"},"weekendStart":{"001":"sat"},"weekendEnd":{"001":"sun"},"minDays":{"001":"1"}}`},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			root := t.TempDir()
+			mustWritePreferenceFixtures(t, root)
+			mustWriteFile(t, filepath.Join(root, "cldr-core", "supplemental", tc.file+".json"), `{"supplemental":{"`+tc.file+`":`+tc.data+`}}`)
+			if _, err := loadPreferenceData(root); err == nil || !strings.Contains(err.Error(), "fr-CA") {
+				t.Errorf("loadPreferenceData() = %v, want conflicting fr-CA keys", err)
+			}
+		})
 	}
 }

@@ -96,16 +96,25 @@ func TestLoadAllBuildsTypedSource(t *testing.T) {
 	}
 }
 
-func TestLoadAllPreservesPinnedSymbolOverrides(t *testing.T) {
-	t.Parallel()
+func pinnedNumberSource(t *testing.T, tags ...string) *cldr.Source {
+	t.Helper()
 	root := filepath.Join(".cldr-json", "node_modules")
-	if _, err := os.Stat(filepath.Join(root, "cldr-core", "package.json")); os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
+	if _, err := os.Stat(filepath.Join(root, "cldr-core", "package.json")); err != nil {
+		if os.IsNotExist(err) && os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") != "1" {
+			t.Skip("pinned CLDR inputs missing, run task data:verify")
+		}
+		t.Fatal(err)
 	}
-	source, err := cldr.LoadAll(context.Background(), root, cldr.Versions{CLDR: "48.1.0", ICU: "78", TZData: "2025b"}, []string{"ar", "ur"})
+	source, err := cldr.LoadAll(t.Context(), root, cldr.Versions{CLDR: "48.1.0", ICU: "78", TZData: "2025b"}, tags)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return source
+}
+
+func TestLoadAllPreservesPinnedSymbolOverrides(t *testing.T) {
+	t.Parallel()
+	source := pinnedNumberSource(t, "ar", "ur")
 	if got := source.Numbers["ar"].Symbols["arab"]; got.NaN != "ليس\u00a0رقمًا" || got.Exponential != "أس" {
 		t.Errorf("ar/arab symbols lost locale override: %+v", got)
 	}
@@ -116,14 +125,7 @@ func TestLoadAllPreservesPinnedSymbolOverrides(t *testing.T) {
 
 func TestLoadAllPreservesPinnedNumberFormats(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join(".cldr-json", "node_modules")
-	if _, err := os.Stat(filepath.Join(root, "cldr-core", "package.json")); os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
-	}
-	source, err := cldr.LoadAll(context.Background(), root, cldr.Versions{CLDR: "48.1.0", ICU: "78", TZData: "2025b"}, []string{"gu"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	source := pinnedNumberSource(t, "gu")
 	numbers := source.Numbers["gu"]
 	if got := numbers.PercentPatterns["gujr"]; got != "#,##0%" {
 		t.Errorf("gu/gujr percent lost explicit pattern: %q", got)

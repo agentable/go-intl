@@ -24,6 +24,11 @@ func TestNumberConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"null currency", conformance.Fixture{Options: jsontext.Value(`{"currency":null}`), Expected: new("1")}, "options.currency"},
+		{"empty unit", conformance.Fixture{Options: jsontext.Value(`{"unit":""}`), Expected: new("1")}, "options.unit"},
+		{"null rounding mode", conformance.Fixture{Options: jsontext.Value(`{"roundingMode":null}`), Expected: new("1")}, "options.roundingMode"},
+		{"null numbering system", conformance.Fixture{Options: jsontext.Value(`{"numberingSystem":null}`), Expected: new("1")}, ""},
+
 		{"unsupported feature", conformance.Fixture{Feature: "supportedLocalesOf", Options: jsontext.Value(`{"minimumIntegerDigits":0}`), Expected: new("1")}, "unsupported numberformat feature"},
 		{"range feature on single", conformance.Fixture{Feature: "formatRange", Expected: new("1")}, "unsupported numberformat feature"},
 		{"single feature on range", conformance.Fixture{Feature: "format", Input: rangeInput, ExpectedRange: new("1–2")}, "unsupported numberformat feature"},

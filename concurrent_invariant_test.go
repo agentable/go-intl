@@ -350,3 +350,39 @@ func concurrentFirstParts[P comparable](t *testing.T, want []P, read func() ([]P
 	close(start)
 	workers.Wait()
 }
+
+func TestConcurrentPrecisionSnapshots(t *testing.T) {
+	t.Parallel()
+	lo, hi := 1, 2
+	f := mustNumberFormat(t, numberformat.Options{MinimumFractionDigits: &lo, MaximumFractionDigits: &hi})
+	pr := mustPluralRules(t, pluralrules.Options{MinimumFractionDigits: &lo, MaximumFractionDigits: &hi})
+	lo, hi = 0, 0
+	check := func(t *testing.T) {
+		t.Helper()
+		a, b := f.ResolvedOptions(), pr.ResolvedOptions()
+		otherF, otherPR := f.ResolvedOptions(), pr.ResolvedOptions()
+		if a.MinimumFractionDigits == nil || a.MaximumFractionDigits == nil || b.MinimumFractionDigits == nil || b.MaximumFractionDigits == nil {
+			t.Fatal("missing precision")
+		}
+		*a.MinimumFractionDigits, *a.MaximumFractionDigits = 0, 0
+		*b.MinimumFractionDigits, *b.MaximumFractionDigits = 0, 0
+		clear(b.PluralCategories)
+		for _, o := range []numberformat.ResolvedOptions{otherF, f.ResolvedOptions()} {
+			if o.MinimumFractionDigits == nil || o.MaximumFractionDigits == nil || *o.MinimumFractionDigits != 1 || *o.MaximumFractionDigits != 2 {
+				t.Errorf("number precision changed: %+v", o)
+			}
+		}
+		for _, o := range []pluralrules.ResolvedOptions{otherPR, pr.ResolvedOptions()} {
+			if o.MinimumFractionDigits == nil || o.MaximumFractionDigits == nil || *o.MinimumFractionDigits != 1 || *o.MaximumFractionDigits != 2 || !slices.Equal(o.PluralCategories, []pluralrules.Category{pluralrules.One, pluralrules.Other}) {
+				t.Errorf("plural options changed: %+v", o)
+			}
+		}
+		if f.FormatInt(1) != "1.0" || f.FormatFloat(1.256) != "1.26" || pr.SelectInt(1) != pluralrules.Other {
+			t.Error("mutating the snapshot changed the formatter")
+		}
+	}
+	check(t)
+	for range 8 {
+		t.Run("isolated", func(t *testing.T) { t.Parallel(); check(t) })
+	}
+}

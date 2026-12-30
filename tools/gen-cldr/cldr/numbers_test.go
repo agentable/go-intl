@@ -256,17 +256,28 @@ func TestLoadNumbersPreservesNonDefaultSymbols(t *testing.T) {
 	}
 }
 
-func TestLoadNumbersPreservesPinnedNonDefaultFormats(t *testing.T) {
-	t.Parallel()
+func pinnedNumbers(t *testing.T, tags ...string) map[string]Numbers {
+	t.Helper()
 	root := filepath.Join("..", ".cldr-json", "node_modules")
-	path := filepath.Join(root, "cldr-numbers-full", "main", "gu", "numbers.json")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
+	for _, tag := range tags {
+		path := filepath.Join(root, "cldr-numbers-full", "main", tag, "numbers.json")
+		if _, err := os.Stat(path); err != nil {
+			if os.IsNotExist(err) && os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") != "1" {
+				t.Skip("pinned CLDR inputs missing, run task data:verify")
+			}
+			t.Fatal(err)
+		}
 	}
-	data, err := loadNumbers(root, []string{"gu"})
+	data, err := loadNumbers(root, tags)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return data
+}
+
+func TestLoadNumbersPreservesPinnedNonDefaultFormats(t *testing.T) {
+	t.Parallel()
+	data := pinnedNumbers(t, "gu")
 	numbers := data["gu"]
 	for _, tc := range []struct {
 		system, decimal, percent, scientific, currency string
@@ -423,14 +434,7 @@ func writeNonDefaultNumberFormat(t *testing.T, family, raw string) string {
 
 func TestLoadNumbersPreservesPinnedSymbolOverrides(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", ".cldr-json", "node_modules")
-	if _, err := os.Stat(filepath.Join(root, "cldr-numbers-full", "main", "ar", "numbers.json")); os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
-	}
-	data, err := loadNumbers(root, []string{"ar", "ur"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := pinnedNumbers(t, "ar", "ur")
 	// CLDR 48.1.0 explicit rows, independent of the runtime projection.
 	if got := data["ar"].Symbols["arab"]; got.NaN != "ليس\u00a0رقمًا" || got.Exponential != "أس" {
 		t.Errorf("ar/arab override = %+v, want local NaN and exponent", got)
@@ -1305,15 +1309,7 @@ func TestLoadNumbersRejectsUnclosedCompactQuote(t *testing.T) {
 
 func TestLoadNumbersCurrencyCompactPatterns(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", ".cldr-json", "node_modules")
-	path := filepath.Join(root, "cldr-numbers-full", "main", "en", "numbers.json")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
-	}
-	data, err := loadNumbers(root, []string{"en"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := pinnedNumbers(t, "en")
 	numbers := data["en"]
 	for _, tc := range []struct{ count, want string }{
 		{"one", "¤00K"},
@@ -1340,8 +1336,8 @@ func TestLoadNumbersRejectsUnsupportedCurrencySpacing(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join("..", ".cldr-json", "node_modules", "cldr-numbers-full", "main", "en", "numbers.json")
 	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
+	if os.IsNotExist(err) && os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") != "1" {
+		t.Skip("pinned CLDR inputs missing, run task data:verify")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -1374,15 +1370,7 @@ func TestLoadNumbersRejectsUnsupportedCurrencySpacing(t *testing.T) {
 
 func TestLoadNumbersCurrencySpacing(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", ".cldr-json", "node_modules")
-	path := filepath.Join(root, "cldr-numbers-full", "main", "en", "numbers.json")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		t.Skip("pinned CLDR checkout missing; run task data:fetch:cldr")
-	}
-	data, err := loadNumbers(root, []string{"en"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := pinnedNumbers(t, "en")
 	want := CurrencySpacing{BeforeCurrency: "\u00a0", AfterCurrency: "\u00a0"}
 	if got := data["en"].CurrencySpacing["latn"]; got != want {
 		t.Fatalf("pinned en spacing = %+v, want %+v", got, want)

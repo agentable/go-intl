@@ -85,22 +85,19 @@ func runDisplayNamesConformanceFixture(t testing.TB, fixture conformance.Fixture
 
 func conformanceDisplayNamesOptions(t testing.TB, fixture conformance.Fixture) (Type, Options) {
 	t.Helper()
-
-	var options struct {
-		LocaleMatcher   intl.LocaleMatcher `json:"localeMatcher"`
-		Type            Type               `json:"type"`
-		Style           Style              `json:"style"`
-		Fallback        Fallback           `json:"fallback"`
-		LanguageDisplay LanguageDisplay    `json:"languageDisplay"`
+	fields := fixture.OptionFields(t)
+	str := testcontract.StringOptions(t, fixture.ID, fields)
+	var typ Type
+	if raw, ok := fields["type"]; ok {
+		if err := json.Unmarshal(raw, &typ); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := json.Unmarshal(fixture.Options, &options); err != nil {
-		t.Fatal(err)
-	}
-	return options.Type, Options{
-		LocaleMatcher:   options.LocaleMatcher,
-		Style:           options.Style,
-		Fallback:        options.Fallback,
-		LanguageDisplay: options.LanguageDisplay,
+	return typ, Options{
+		LocaleMatcher:   intl.LocaleMatcher(str("localeMatcher")),
+		Style:           Style(str("style")),
+		Fallback:        Fallback(str("fallback")),
+		LanguageDisplay: LanguageDisplay(str("languageDisplay")),
 	}
 }
 

@@ -125,6 +125,10 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 	resolved := jsontext.Value(`{"locale":"en-US"}`)
 	parts := []Part{{Type: "integer", Value: "1"}}
 	rangeParts := []RangePart{{Type: "integer", Value: "1", Source: "shared"}}
+	edge := nodeWitnessSource(nodeSourceDateTimeFormatEdge)
+	spaced := []Part{{Type: "dayPeriod", Value: "AM"}, {Type: "literal", Value: " "}, {Type: "timeZoneName", Value: "GMT"}}
+	styles := jsontext.Value(`{"dateStyle":"medium","timeStyle":"short"}`)
+	dated := []RangePart{{Type: "year", Value: "2021", Source: "shared"}, {Type: "hour", Value: "12", Source: "startRange"}, {Type: "hour", Value: "3", Source: "endRange"}}
 	collapsedInput := jsontext.Value(`{"start":1.2,"end":1.4}`)
 	collapsedParts := []RangePart{{Type: "approximatelySign", Value: "~", Source: "shared"}, rangeParts[0]}
 
@@ -155,11 +159,13 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		},
 		{
 			name:  "error",
-			match: nodeWitnessHasError(nodeSourceNumberFormatErrors),
+			match: constructorErrorWitness(nodeSourceNumberFormatErrors),
 			valid: Fixture{Source: nodeWitnessSource(nodeSourceNumberFormatErrors), ErrorCode: "invalid_option"},
 			invalids: []Fixture{
 				{Source: "manual:errors", ErrorCode: "invalid_option"},
 				{Source: nodeWitnessSource(nodeSourceNumberFormatErrors)},
+				{Source: nodeWitnessSource(nodeSourceNumberFormatErrors), ErrorCode: "invalid_value"},
+				{Source: nodeWitnessSource(nodeSourceNumberFormatErrors), ErrorCode: "invalid_option", Feature: "supportedLocalesOf"},
 			},
 		},
 		{
@@ -199,13 +205,14 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		},
 		{
 			name:  "datetime edge",
-			match: dateTimeEdgeExpected("day-period-time-zone-name-spacing"),
-			valid: Fixture{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
+			match: nodeWitnessTopicMatch(t, "datetimeformat", "day-period time-zone-name spacing"),
+			valid: Fixture{Source: edge, Expected: &expected, ExpectedParts: spaced, ExpectedResolved: resolved},
 			invalids: []Fixture{
-				{ID: "datetimeformat-node-v26-time-zone-name", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedParts: parts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-day-period-time-zone-name-spacing", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), Expected: &expected, ExpectedParts: parts},
+				{ID: "day-period-time-zone-name-spacing", Source: edge, Expected: &expected, ExpectedParts: parts, ExpectedResolved: resolved},
+				{Source: edge, Expected: &expected, ExpectedParts: spaced[:2], ExpectedResolved: resolved},
+				{Source: edge, Expected: &expected, ExpectedParts: []Part{spaced[0], {Type: "literal", Value: "-"}, spaced[2]}, ExpectedResolved: resolved},
+				{Source: edge, ExpectedParts: spaced, ExpectedResolved: resolved},
+				{Source: edge, Expected: &expected, ExpectedParts: spaced},
 			},
 		},
 		{
@@ -221,13 +228,14 @@ func TestNodeWitnessPredicateHelpersRequireObservableFields(t *testing.T) {
 		{
 			name:  "datetime range resolved edge",
 			match: nodeWitnessTopicMatch(t, "datetimeformat", "dateStyle/timeStyle range parts"),
-			valid: Fixture{ID: "datetimeformat-node-v26-date-time-style-range-parts", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedRange: &expected, ExpectedRangeParts: rangeParts, ExpectedResolved: resolved},
+			valid: Fixture{Source: edge, Options: styles, ExpectedRange: &expected, ExpectedRangeParts: dated, ExpectedResolved: styles},
 			invalids: []Fixture{
-				{ID: "datetimeformat-node-v26-date-time-style-range-parts", Source: "manual", ExpectedRange: &expected, ExpectedRangeParts: rangeParts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-hour12-overrides-hour-cycle", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedRange: &expected, ExpectedRangeParts: rangeParts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-date-time-style-range-parts", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedRangeParts: rangeParts, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-date-time-style-range-parts", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedRange: &expected, ExpectedResolved: resolved},
-				{ID: "datetimeformat-node-v26-date-time-style-range-parts", Source: nodeWitnessSource(nodeSourceDateTimeFormatEdge), ExpectedRange: &expected, ExpectedRangeParts: rangeParts},
+				{ID: "date-time-style-range-parts", Source: edge, Options: styles, ExpectedRange: &expected, ExpectedRangeParts: dated[:1], ExpectedResolved: styles},
+				{Source: edge, Options: styles, ExpectedRange: &expected, ExpectedRangeParts: dated[1:], ExpectedResolved: styles},
+				{Source: edge, Options: styles, ExpectedRange: &expected, ExpectedRangeParts: dated[:2], ExpectedResolved: styles},
+				{Source: edge, ExpectedRange: &expected, ExpectedRangeParts: dated, ExpectedResolved: styles},
+				{Source: edge, Options: styles, ExpectedRange: &expected, ExpectedRangeParts: dated, ExpectedResolved: resolved},
+				{Source: edge, Options: styles, ExpectedRangeParts: dated, ExpectedResolved: styles},
 			},
 		},
 		{
@@ -368,6 +376,10 @@ func TestNodeWitnessOptionConflicts(t *testing.T) {
 		}
 	}
 
+	if casing(Fixture{Source: nodeWitnessSource(nodeSourceNumberFormatErrors), Options: jsontext.Value(`{"style":"unit","unit":"METER","currency":"!"}`), ErrorCode: "invalid_option"}) {
+		t.Error("currency rejection masks unit casing")
+	}
+
 	precedence := nodeWitnessTopicMatch(t, "datetimeformat", "hour12/hourCycle precedence")
 	const h12 = `{"hour12":true,"hourCycle":"h12"}`
 	const id = "hour12-overrides-hour-cycle"
@@ -453,5 +465,24 @@ func TestNodeWitnessListContext(t *testing.T) {
 	}
 	if err := ValidateNodeWitnessCoverage([]string{root}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNodeWitnessConstructorError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		pkg     string
+		suffix  nodeWitnessSourceSuffix
+		feature string
+	}{
+		{"pluralrules", nodeSourcePluralRulesErrors, "selectRange"},
+		{"durationformat", nodeSourceDurationFormatErrors, "format"},
+		{"displaynames", nodeSourceDisplayNamesErrors, "of"},
+		{"relativetimeformat", nodeSourceRelativeTimeFormatErrors, "format"},
+	} {
+		match := nodeWitnessTopicMatch(t, tc.pkg, "constructor error/refusal")
+		if match(Fixture{Source: nodeWitnessSource(tc.suffix), Feature: tc.feature, ErrorCode: "invalid_value"}) {
+			t.Errorf("%s runtime error counted as constructor rejection", tc.pkg)
+		}
 	}
 }

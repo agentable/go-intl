@@ -2,6 +2,8 @@ package listformat
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -13,44 +15,63 @@ func TestFormatEqualsConcatOfParts(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	long := make([]string, 1, 257)
+	long[0] = "first"
+	for i := range 32 {
+		long = append(long, "", "same", "same", ", ", "{1}", "\x00", "🍎", strconv.Itoa(i))
+	}
 	lists := [][]string{
 		nil,
 		{"a"},
 		{"a", "b"},
 		{"a", "b", "c"},
 		{"a", "b", "c", "d", "e"},
+		long,
 	}
 	for _, list := range lists {
+		original := slices.Clone(list)
 		got := f.Format(list)
-		want := ""
+		var text strings.Builder
+		var elements []string
 		for _, p := range f.FormatToParts(list) {
-			want += p.Value
+			text.WriteString(p.Value)
+			if p.Type == PartElement {
+				elements = append(elements, p.Value)
+			}
 		}
-		if got != want {
-			t.Errorf("Format(%v) = %q, concat(FormatToParts) = %q", list, got, want)
+		if got != text.String() || string(f.AppendFormat([]byte(">"), list)) != ">"+got {
+			t.Errorf("inconsistent output for %d elements: %q, parts %q", len(list), got, text.String())
 		}
-		if app := string(f.AppendFormat(nil, list)); app != got {
-			t.Errorf("AppendFormat(%v) = %q, want %q", list, app, got)
+		if !slices.Equal(elements, original) || !slices.Equal(list, original) {
+			t.Errorf("element order or input changed for %d elements", len(list))
 		}
 	}
 }
 
-func TestRegionalSpanishConnectors(t *testing.T) {
+func TestLocalizedConnectors(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		tag       string
 		kind      Type
+		style     Style
 		items     []string
 		connector string
 		want      string
 	}{
-		{"es-MX", Conjunction, []string{"uno", "iglesia"}, " e ", "uno e iglesia"},
-		{"es-MX", Conjunction, []string{"uno", "hielo"}, " y ", "uno y hielo"},
-		{"es-419", Disjunction, []string{"uno", "dos", "11 horas"}, " u ", "uno, dos u 11 horas"},
-		{"es-419", Disjunction, []string{"uno", "dos", "11\u00a0horas"}, " o ", "uno, dos o 11\u00a0horas"},
+		{"es-MX", Conjunction, LongStyle, []string{"uno", "iglesia"}, " e ", "uno e iglesia"},
+		{"es-MX", Conjunction, LongStyle, []string{"uno", "hielo"}, " y ", "uno y hielo"},
+		{"es-419", Disjunction, LongStyle, []string{"uno", "dos", "11 horas"}, " u ", "uno, dos u 11 horas"},
+		{"es-419", Disjunction, LongStyle, []string{"uno", "dos", "11\u00a0horas"}, " o ", "uno, dos o 11\u00a0horas"},
+		{"da", Disjunction, LongStyle, []string{"A", "B"}, " eller ", "A eller B"},
+		{"da", Disjunction, ShortStyle, []string{"A", "B"}, " el. ", "A el. B"},
+		{"da", Disjunction, NarrowStyle, []string{"A", "B", "C"}, " el. ", "A, B el. C"},
+		{"he", Conjunction, LongStyle, []string{"A", "\u200fב"}, " ו-", "A ו-\u200fב"},
+		{"he", Conjunction, LongStyle, []string{"A", "ב\u200f"}, " ו", "A וב\u200f"},
+		{"he", Conjunction, LongStyle, []string{"A", "B", "\u0301ב"}, " ו-", "A, B ו-\u0301ב"},
+		{"he", Conjunction, LongStyle, []string{"A", "B", "\u05b0A"}, " ו", "A, B ו\u05b0A"},
 	} {
-		f, err := New(tc.tag, Options{Type: tc.kind})
+		f, err := New(tc.tag, Options{Type: tc.kind, Style: tc.style})
 		if err != nil {
 			t.Fatal(err)
 		}

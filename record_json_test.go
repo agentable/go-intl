@@ -37,13 +37,15 @@ func TestECMA402RecordJSONShapes(t *testing.T) {
 		CompactDisplay: pluralrules.LongCompactDisplay,
 	}).ResolvedOptions()
 	componentDateTime := mustDateTimeFormat(t, datetimeformat.Options{
-		Year:   datetimeformat.NumericFieldStyle,
-		Month:  datetimeformat.ShortMonthStyle,
-		Day:    datetimeformat.NumericFieldStyle,
-		Hour:   datetimeformat.NumericFieldStyle,
-		Hour12: &hour12,
+		TimeZone: "UTC",
+		Year:     datetimeformat.NumericFieldStyle,
+		Month:    datetimeformat.ShortMonthStyle,
+		Day:      datetimeformat.NumericFieldStyle,
+		Hour:     datetimeformat.NumericFieldStyle,
+		Hour12:   &hour12,
 	}).ResolvedOptions()
 	styleDateTime := mustDateTimeFormat(t, datetimeformat.Options{
+		TimeZone:  "UTC",
 		DateStyle: datetimeformat.MediumStyle,
 		TimeStyle: datetimeformat.ShortStyle,
 	}).ResolvedOptions()
@@ -357,4 +359,29 @@ func mustMarshalJSON(t *testing.T, value any) string {
 		t.Fatalf("json.Marshal(%T) error = %v", value, err)
 	}
 	return string(data)
+}
+
+func TestDurationJSONPreservesNanoseconds(t *testing.T) {
+	t.Parallel()
+	f := mustDurationFormat(t, durationformat.Options{Style: durationformat.DigitalStyle})
+	for _, tc := range []struct {
+		n    int64
+		want string
+	}{
+		{1 << 53, "0:00:9007199.254740992"},
+		{1<<53 + 1, "0:00:9007199.254740993"},
+	} {
+		input := durationformat.Duration{Nanoseconds: tc.n}
+		data, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored durationformat.Duration
+		if err := json.Unmarshal(data, &restored); err != nil || restored != input {
+			t.Fatalf("round trip %s = %+v, %v, want %+v", data, restored, err, input)
+		}
+		if got, err := f.Format(restored); err != nil || got != tc.want {
+			t.Errorf("Format(%s) = %q, %v, want %q", data, got, err, tc.want)
+		}
+	}
 }

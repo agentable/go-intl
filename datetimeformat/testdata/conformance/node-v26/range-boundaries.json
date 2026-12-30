@@ -1,0 +1,65 @@
+[
+  {
+    "id": "datetimeformat-node-v26-15-0-hundredths",
+    "source": "node:v26.15.0:datetimeformat:range-boundaries",
+    "locale": "en-US",
+    "feature": "formatRange",
+    "options": {
+      "timeZone": "UTC",
+      "hourCycle": "h23",
+      "hour": "2-digit",
+      "minute": "2-digit",
+      "second": "2-digit",
+      "fractionalSecondDigits": 2
+    },
+    "input": {
+      "start": "1970-01-01T00:00:00.120Z",
+      "end": "1970-01-01T00:00:00.129Z"
+    },
+    "expectedRange": "00:00:00.12 – 00:00:00.12",
+    "expectedRangeParts": [
+      {"type": "hour", "value": "00", "source": "startRange"},
+      {"type": "literal", "value": ":", "source": "startRange"},
+      {"type": "minute", "value": "00", "source": "startRange"},
+      {"type": "literal", "value": ":", "source": "startRange"},
+      {"type": "second", "value": "00", "source": "startRange"},
+      {"type": "literal", "value": ".", "source": "startRange"},
+      {"type": "fractionalSecond", "value": "12", "source": "startRange"},
+      {"type": "literal", "value": " – ", "source": "shared"},
+      {"type": "hour", "value": "00", "source": "endRange"},
+      {"type": "literal", "value": ":", "source": "endRange"},
+      {"type": "minute", "value": "00", "source": "endRange"},
+      {"type": "literal", "value": ":", "source": "endRange"},
+      {"type": "second", "value": "00", "source": "endRange"},
+      {"type": "literal", "value": ".", "source": "endRange"},
+      {"type": "fractionalSecond", "value": "12", "source": "endRange"}
+    ]
+  },
+  {
+    "id": "datetimeformat-node-v26-15-0-lord-howe",
+    "source": "node:v26.15.0:datetimeformat:range-boundaries",
+    "locale": "en-US",
+    "feature": "formatRange",
+    "options": {
+      "timeZone": "Australia/Lord_Howe",
+      "hourCycle": "h23",
+      "hour": "2-digit",
+      "minute": "2-digit",
+      "timeZoneName": "shortOffset"
+    },
+    "input": {
+      "start": "2024-04-06T14:59:59.999Z",
+      "end": "2024-04-06T15:00:00.000Z"
+    },
+    "expectedRange": "01:59 – 01:30",
+    "expectedRangeParts": [
+      {"type": "hour", "value": "01", "source": "startRange"},
+      {"type": "literal", "value": ":", "source": "startRange"},
+      {"type": "minute", "value": "59", "source": "startRange"},
+      {"type": "literal", "value": " – ", "source": "shared"},
+      {"type": "hour", "value": "01", "source": "endRange"},
+      {"type": "literal", "value": ":", "source": "endRange"},
+      {"type": "minute", "value": "30", "source": "endRange"}
+    ]
+  }
+]

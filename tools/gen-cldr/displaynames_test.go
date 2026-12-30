@@ -44,3 +44,27 @@ func TestRunRequiresDefaultDisplayNames(t *testing.T) {
 		})
 	}
 }
+
+func TestRunRequiresReachableCalendarName(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"unmappedlong", "old_code", "gregorian", "foo"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := fullProfileRunFixture(t, `{"locales":["en-US"]}`, "en")
+			mustWriteGenCLDRFile(t, filepath.Join(cfg.CLDRDir, "cldr-bcp47", "bcp47", "calendar.json"), `{"keyword":{"u":{"ca":{"gregory":{"_alias":"gregorian"},"foo":{"_alias":"unmappedlong old_code"}}}}}`)
+			mustWriteGenCLDRFile(t, filepath.Join(cfg.CLDRDir, "cldr-localenames-full", "main", "en", "localeDisplayNames.json"), `{"main":{"en":{"localeDisplayNames":{"localeDisplayPattern":{"localePattern":"{0} ({1})"},"types":{"calendar":{"`+key+`":"name"}}}}}}`)
+			err := Run(t.Context(), cfg, slog.New(slog.DiscardHandler))
+			if key == "gregorian" || key == "foo" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !containsAll(err.Error(), "default locale", "calendar") {
+				t.Fatalf("Run() = %v, want inaccessible calendar", err)
+			}
+			if _, err := os.Stat(cfg.OutDir); !os.IsNotExist(err) {
+				t.Fatalf("unexpected output, stat error = %v", err)
+			}
+		})
+	}
+}

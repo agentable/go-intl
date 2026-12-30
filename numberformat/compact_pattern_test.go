@@ -290,3 +290,12 @@ func checkCompactOutput(t *testing.T, tag string, opts Options, v pubdecimal.Val
 		t.Errorf("%s FormatToParts(%v) = %#v, want %#v", tag, v, got, want)
 	}
 }
+
+func TestCompactCarryWithinScale(t *testing.T) {
+	t.Parallel()
+	// Both rows divide by 1000, but the ten-thousand row uses lowercase k.
+	space := Part{PartLiteral, "\u00a0"}
+	checkCompactOutput(t, "es-419", Options{}, pubdecimal.Int(9949), Part{PartInteger, "9"}, Part{PartDecimal, "."}, Part{PartFraction, "9"}, space, Part{PartCompact, "K"})
+	checkCompactOutput(t, "es-419", Options{}, pubdecimal.Int(9950), Part{PartInteger, "10"}, space, Part{PartCompact, "k"})
+	checkCompactOutput(t, "es-419", Options{RoundingMode: FloorRoundingMode}, pubdecimal.Int(-9950), Part{PartMinusSign, "-"}, Part{PartInteger, "10"}, space, Part{PartCompact, "k"})
+}

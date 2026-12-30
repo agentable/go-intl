@@ -365,3 +365,49 @@ func TestDecimalIntegerRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestDecimalNegativeHalfTrunc(t *testing.T) {
+	t.Parallel()
+	nf := mustNumberFormat(t, numberformat.Options{MaximumFractionDigits: new(0), RoundingMode: numberformat.HalfTruncRoundingMode})
+	pr := mustPluralRules(t, pluralrules.Options{MaximumFractionDigits: new(0), RoundingMode: pluralrules.HalfTruncRoundingMode})
+	for _, tc := range []struct {
+		input, text string
+		category    pluralrules.Category
+	}{
+		{"-1.5000000000000000000000001", "-2", pluralrules.Other},
+		{"-1.5", "-1", pluralrules.One},
+		{"-1.4999999999999999999999999", "-1", pluralrules.One},
+		{"-0.5", "-0", pluralrules.Other},
+	} {
+		v, err := decimal.Parse(tc.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, category := nf.Format(v), pr.Select(v); got != tc.text || category != tc.category {
+			t.Errorf("%s: got %q and %s, want %q and %s", tc.input, got, category, tc.text, tc.category)
+		}
+	}
+}
+
+func TestDecimalSubnormalRoundTrip(t *testing.T) {
+	t.Parallel()
+	f := mustNumberFormat(t, numberformat.Options{Notation: numberformat.ScientificNotation, MaximumSignificantDigits: 17})
+	for _, tc := range []struct {
+		x    float64
+		want string
+	}{
+		{math.SmallestNonzeroFloat64, "5E-324"},
+		{-math.SmallestNonzeroFloat64, "-5E-324"},
+		{math.Float64frombits(1<<52 - 1), "2.225073858507201E-308"},
+		{math.Float64frombits(1 << 52), "2.2250738585072014E-308"},
+	} {
+		if got := f.FormatFloat(tc.x); got != tc.want {
+			t.Errorf("FormatFloat(%v) = %q, want %q", tc.x, got, tc.want)
+		}
+		for _, v := range decimalRoundTrips(t, decimal.Float(tc.x)) {
+			if got := f.Format(v); got != tc.want {
+				t.Errorf("round trip of %v = %q, want %q", tc.x, got, tc.want)
+			}
+		}
+	}
+}

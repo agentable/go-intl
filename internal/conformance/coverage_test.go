@@ -414,27 +414,35 @@ func writeConformanceTestFile(t *testing.T, path, data string) {
 	}
 }
 
-func TestSkippedWitnessReferences(t *testing.T) {
+func TestDateTimeNodeWitnessReferences(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"self", "mutual"} {
+	for _, mode := range []string{"self", "mutual", "native only", "node as manual"} {
 		t.Run(mode, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "datetimeformat")
 			writeCoverageFixtureFile(t, root, "node-v26/test.json", `[
- {"id":"datetimeformat-node-v26-a","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2020-01-01T00:00:00Z","expected":"datetimeformat-node-v26-a"},
- {"id":"datetimeformat-node-v26-b","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2020-01-01T00:00:00Z","expected":"datetimeformat-node-v26-b"}]`)
+ {"id":"datetimeformat-node-v26-a","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2020-01-01T00:00:00Z","expected":"Jan 1"},
+ {"id":"datetimeformat-node-v26-b","source":"node:v26.0.0:datetimeformat","locale":"en","options":{},"input":"2020-01-01T00:00:00Z","expected":"1 Jan","expectedParts":[{"type":"day","value":"1"},{"type":"literal","value":" "},{"type":"month","value":"Jan"}]}]`)
 			entry := func(id, witness string) string {
-				return "id: " + id + "\nsource: node:v26.0.0:datetimeformat\nowner: datetimeformat\nstatus: accepted\nreason: test\nnative_witness: " + witness + "\nreview_after: 2999-01-01\nremoval_path: test\n"
+				return "id: " + id + "\nsource: node:v26.0.0:datetimeformat\nowner: datetimeformat\nstatus: accepted\nreason: test\nadopted_fixture: " + witness + "\nreview_after: 2999-01-01\nremoval_path: test\n"
 			}
 			ledger := entry("datetimeformat-node-v26-a", "datetimeformat-node-v26-b")
+			want := errInvalidDivergenceWitness
 			switch mode {
+			case "native only":
+				ledger = strings.Replace(ledger, "adopted_fixture:", "native_witness:", 1)
+				want = errMissingDivergenceWitness
 			case "self":
 				ledger = entry("datetimeformat-node-v26-a", "datetimeformat-node-v26-a")
 			case "mutual":
 				ledger += entry("datetimeformat-node-v26-b", "datetimeformat-node-v26-a")
 			}
 			writeDivergenceFile(t, root, ledger)
-			if err := ValidateDivergences(root); !errors.Is(err, errInvalidDivergenceWitness) {
-				t.Fatalf("accepted %s witness: %v", mode, err)
+			err := ValidateDivergences(root)
+			if !errors.Is(err, want) {
+				t.Fatalf("%s witness: %v, want %v", mode, err, want)
+			}
+			if (mode == "self" || mode == "mutual") && !strings.Contains(err.Error(), "is skipped") {
+				t.Fatalf("expected skipped witness error, got %v", err)
 			}
 		})
 	}

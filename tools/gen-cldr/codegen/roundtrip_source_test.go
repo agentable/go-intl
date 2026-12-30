@@ -22,10 +22,10 @@ func loadRoundTripSource(t *testing.T) roundTripSource {
 	repoRoot := filepath.Clean("../../..")
 	cldrDir := filepath.Join(repoRoot, "tools", "gen-cldr", ".cldr-json", "node_modules")
 	if _, err := os.Stat(cldrDir); err != nil {
-		if os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") == "1" {
-			t.Fatalf("pinned cldr-json checkout absent (%v); run task data:fetch", err)
+		if os.IsNotExist(err) && os.Getenv("GO_INTL_REQUIRE_CLDR_SOURCE") != "1" {
+			t.Skip("pinned CLDR inputs missing, run task data:verify")
 		}
-		t.Skipf("pinned cldr-json checkout absent (%v); run task data:fetch", err)
+		t.Fatal(err)
 	}
 
 	versions, err := cldr.ReadVersionFile(filepath.Join(repoRoot, "internal", "cldr", "VERSION"))

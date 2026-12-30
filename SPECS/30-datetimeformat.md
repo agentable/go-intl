@@ -75,7 +75,13 @@ May 8 to June 12 must show both `Mei` and `Jun`.
 
 For distinct local times, share a zone label only if both endpoints
 display the same label. A generic zone such as ET can stay shared, while
-a fallback to UTC−5 and UTC−4 requires both labels.
+a fallback to UTC−5 and UTC−4 requires both labels. At the April 2024
+Lord Howe rollback, an `en-US` clock with `h23` and `shortOffset` shows
+`01:59 GMT+11 – 01:30 GMT+10:30`. Reversing the range swaps the labels.
+
+Compare fractional seconds at the selected precision. At two digits,
+120 ms to 129 ms within a second shares `12`. A range from 129 ms to
+130 ms has separate `12` and `13` parts.
 
 A change in UTC offset alone does not distinguish endpoints. When the clock repeats an hour and the selected local fields match, the range shows the first endpoint, including its offset if requested. All parts are `shared`. For a [trip across the repeated hour](../datetimeformat/example_test.go), format each instant separately with `ShortOffsetTimeZoneName` and compute elapsed time with `end.Sub(start)`.
 

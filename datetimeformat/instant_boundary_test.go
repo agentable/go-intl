@@ -69,12 +69,34 @@ func TestInstantBoundaryYear(t *testing.T) {
 				t.Errorf("Unix %d: Format = %q, parts = %q, want %q", instant.Unix(), got, parts, want)
 			}
 		}
-		// These years differ by 2^32, so an int32 comparison would collapse them.
+		// Opposite eras remain distinguishable even when displaying only two digits.
 		parts := f.FormatRangeToParts(bc, ad)
 		assertRangePartsHaveEndpoints(t, parts)
 		if got := f.FormatRange(bc, ad); got != joinRangePartValues(parts) || !strings.Contains(got, tc.ancient) || !strings.Contains(got, tc.at) {
 			t.Errorf("FormatRange = %q, parts = %#v", got, parts)
 		}
+	}
+}
+
+func TestSameEraYearRange(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		style       NumericStyle
+		end         time.Time
+		first, last string
+	}{
+		// The years differ by 2^32. Unix seconds fit on 32-bit systems too.
+		{NumericFieldStyle, time.Unix(135_536_078_568_643_200, 0), "2026", "4294969322"},
+		{TwoDigitFieldStyle, start.AddDate(100, 0, 0), "26", "26"},
+	} {
+		f, err := New("en-US", Options{TimeZone: "UTC", Era: "short", Year: tc.style})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertRangePartsShared(t, f.FormatRangeToParts(start, start.AddDate(0, 0, 1)))
+		assertRangeField(t, f.FormatRangeToParts(start, tc.end), PartYear, tc.first, tc.last)
+		assertRangeField(t, f.FormatRangeToParts(tc.end, start), PartYear, tc.last, tc.first)
 	}
 }
 

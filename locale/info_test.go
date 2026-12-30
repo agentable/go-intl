@@ -64,6 +64,28 @@ func TestGetWeekInfo(t *testing.T) {
 	}
 }
 
+func TestNumericRegionPreferences(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		tag, control   string
+		first, weekend time.Weekday
+		hours          []string
+	}{
+		{"ar-EG-u-rg-826zzzz", "ar-EG-u-rg-gbzzzz", time.Monday, time.Saturday, []string{"h23", "h12"}},
+		{"ar-EG-u-rg-000zzzz", "ar-EG", time.Saturday, time.Friday, []string{"h12", "h23"}},
+		{"ar-u-sd-840ca", "ar-u-sd-usca", time.Sunday, time.Saturday, []string{"h12", "h23"}},
+		{"ar-EG-u-sd-840ca", "ar-EG", time.Saturday, time.Friday, []string{"h12", "h23"}},
+	} {
+		for _, tag := range []string{tc.tag, tc.control} {
+			loc := parseLocaleForTest(tag)
+			week := loc.WeekInfo()
+			if week.FirstDay != tc.first || !slices.Equal(week.Weekend, []time.Weekday{tc.weekend, (tc.weekend + 1) % 7}) || !slices.Equal(loc.HourCycles(), tc.hours) {
+				t.Errorf("%s: week = %+v, hours = %v", tag, week, loc.HourCycles())
+			}
+		}
+	}
+}
+
 func TestLocaleInfoRegionPreference(t *testing.T) {
 	t.Parallel()
 

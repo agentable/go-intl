@@ -161,6 +161,9 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		if len(input.Currencies.Currencies[tag]) == 0 {
 			return fmt.Errorf("number locale %q has no currency data in %s", tag, source.Root)
 		}
+		if err := input.Numbers[tag].ValidateCoverage(); err != nil {
+			return fmt.Errorf("number locale %q in %s: %w", tag, source.Root, err)
+		}
 		if err := input.Units[tag].ValidateCoverage(); err != nil {
 			return fmt.Errorf("number locale %q in %s: %w", tag, source.Root, err)
 		}

@@ -94,8 +94,11 @@ func TestRuntimeNumberingSystemPayloadsAreAdvertised(t *testing.T) {
 	for _, numberingSystem := range SupportedNumberingSystems() {
 		supported[numberingSystem] = true
 	}
-	for _, data := range numberDataByLocale() {
-		for numberingSystem := range data.symbols {
+	for loc, data := range numberDataByLocale() {
+		for numberingSystem, symbols := range data.symbols {
+			if symbols.Plus == "" || symbols.Minus == "" {
+				t.Errorf("incomplete signs for %v / %s", loc, numberingSystem)
+			}
 			if !supported[numberingSystem] {
 				t.Fatalf("runtime number symbols for %q are not advertised by SupportedNumberingSystems", numberingSystem)
 			}

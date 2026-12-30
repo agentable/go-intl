@@ -153,60 +153,31 @@ func conformanceNumberInput(t testing.TB, raw jsontext.Value) pubdecimal.Value {
 
 func conformanceNumberOptions(t testing.TB, fixture conformance.Fixture) Options {
 	t.Helper()
-
-	fixture.CheckDigitOptions(t)
-	var options struct {
-		Style                    jsontext.Value      `json:"style"`
-		Currency                 string              `json:"currency"`
-		CurrencyDisplay          CurrencyDisplay     `json:"currencyDisplay"`
-		CurrencySign             CurrencySign        `json:"currencySign"`
-		Unit                     string              `json:"unit"`
-		UnitDisplay              UnitDisplay         `json:"unitDisplay"`
-		MinimumIntegerDigits     int                 `json:"minimumIntegerDigits"`
-		MinimumFractionDigits    *int                `json:"minimumFractionDigits"`
-		MaximumFractionDigits    *int                `json:"maximumFractionDigits"`
-		MinimumSignificantDigits int                 `json:"minimumSignificantDigits"`
-		MaximumSignificantDigits int                 `json:"maximumSignificantDigits"`
-		RoundingIncrement        int                 `json:"roundingIncrement"`
-		RoundingPriority         RoundingPriority    `json:"roundingPriority"`
-		RoundingMode             RoundingMode        `json:"roundingMode"`
-		TrailingZeroDisplay      TrailingZeroDisplay `json:"trailingZeroDisplay"`
-		Notation                 Notation            `json:"notation"`
-		CompactDisplay           CompactDisplay      `json:"compactDisplay"`
-		UseGrouping              jsontext.Value      `json:"useGrouping"`
-		SignDisplay              SignDisplay         `json:"signDisplay"`
-		LocaleMatcher            intl.LocaleMatcher  `json:"localeMatcher"`
-		NumberingSystem          string              `json:"numberingSystem"`
-	}
-	if err := json.Unmarshal(fixture.Options, &options); err != nil {
-		t.Fatal(err)
-	}
-	var style Style
-	if options.Style != nil {
-		style = Style(testcontract.StringOption(t, fixture.ID, "style", options.Style))
-	}
+	fields := fixture.OptionFields(t)
+	str := testcontract.StringOptions(t, fixture.ID, fields)
+	digits := fixture.DigitOptions(t, fields)
 	return Options{
-		Style:                    style,
-		Currency:                 options.Currency,
-		CurrencyDisplay:          options.CurrencyDisplay,
-		CurrencySign:             options.CurrencySign,
-		Unit:                     options.Unit,
-		UnitDisplay:              options.UnitDisplay,
-		MinimumIntegerDigits:     options.MinimumIntegerDigits,
-		MinimumFractionDigits:    options.MinimumFractionDigits,
-		MaximumFractionDigits:    options.MaximumFractionDigits,
-		MinimumSignificantDigits: options.MinimumSignificantDigits,
-		MaximumSignificantDigits: options.MaximumSignificantDigits,
-		RoundingIncrement:        options.RoundingIncrement,
-		RoundingPriority:         options.RoundingPriority,
-		RoundingMode:             options.RoundingMode,
-		TrailingZeroDisplay:      options.TrailingZeroDisplay,
-		Notation:                 options.Notation,
-		CompactDisplay:           options.CompactDisplay,
-		UseGrouping:              conformanceUseGroupingOption(t, options.UseGrouping),
-		SignDisplay:              options.SignDisplay,
-		LocaleMatcher:            options.LocaleMatcher,
-		NumberingSystem:          options.NumberingSystem,
+		Style:                    Style(str("style")),
+		Currency:                 str("currency"),
+		CurrencyDisplay:          CurrencyDisplay(str("currencyDisplay")),
+		CurrencySign:             CurrencySign(str("currencySign")),
+		Unit:                     str("unit"),
+		UnitDisplay:              UnitDisplay(str("unitDisplay")),
+		MinimumIntegerDigits:     digits.MinimumIntegerDigits,
+		MinimumFractionDigits:    digits.MinimumFractionDigits,
+		MaximumFractionDigits:    digits.MaximumFractionDigits,
+		MinimumSignificantDigits: digits.MinimumSignificantDigits,
+		MaximumSignificantDigits: digits.MaximumSignificantDigits,
+		RoundingIncrement:        digits.RoundingIncrement,
+		RoundingPriority:         RoundingPriority(str("roundingPriority")),
+		RoundingMode:             RoundingMode(str("roundingMode")),
+		TrailingZeroDisplay:      TrailingZeroDisplay(str("trailingZeroDisplay")),
+		Notation:                 Notation(str("notation")),
+		CompactDisplay:           CompactDisplay(str("compactDisplay")),
+		UseGrouping:              conformanceUseGroupingOption(t, fields["useGrouping"]),
+		SignDisplay:              SignDisplay(str("signDisplay")),
+		LocaleMatcher:            intl.LocaleMatcher(str("localeMatcher")),
+		NumberingSystem:          str("numberingSystem"),
 	}
 }
 

@@ -143,10 +143,10 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("locale", "rg week-info override", mondayWeekInfo("en-US-u-rg-gbzzzz")),
 		requiredNodeTopic("locale", "sd week-info region", mondayWeekInfo("und-u-sd-gbeng")),
 		requiredNodeTopic("locale", "fw week-info override", mondayWeekInfo("en-US-u-fw-mon")),
-		requiredNodeTopic("locale", "constructor error/refusal", nodeWitnessHasError(nodeSourceLocaleErrors)),
+		requiredNodeTopic("locale", "constructor error/refusal", constructorErrorWitness(nodeSourceLocaleErrors)),
 		requiredNodeTopic("numberformat", "smoke format", nodeWitnessHasExpected(nodeSourceNumberFormat)),
 		requiredNodeTopic("numberformat", "resolved-options branches", nodeWitnessHasResolved(nodeSourceNumberFormatResolvedOptions)),
-		requiredNodeTopic("numberformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceNumberFormatErrors)),
+		requiredNodeTopic("numberformat", "constructor error/refusal", constructorErrorWitness(nodeSourceNumberFormatErrors)),
 		requiredNodeTopic("numberformat", "unit casing rejection", nodeWitnessFixtureMatcher(nodeSourceNumberFormatErrors, unitCasingRejection)),
 		requiredNodeTopic("numberformat", "negative zero edge", numberEdge(negativeZeroSign)),
 		requiredNodeTopic("numberformat", "rounding increment edge", numberEdge(roundingIncrement)),
@@ -157,28 +157,28 @@ func nodeWitnessCoverageMatrix() []nodeWitnessCoverageTopic {
 		requiredNodeTopic("numberformat", "Czech plural-range currency name", numberRangeEdge(czechPluralRange("currency"))),
 		requiredNodeTopic("numberformat", "negative percent range affixes", numberRangeEdge(negativePercentRange)),
 		requiredNodeTopic("datetimeformat", "smoke format", nodeWitnessHasExpected(nodeSourceDateTimeFormat)),
-		requiredNodeTopic("datetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceDateTimeFormatErrors)),
+		requiredNodeTopic("datetimeformat", "constructor error/refusal", constructorErrorWitness(nodeSourceDateTimeFormatErrors)),
 		requiredNodeTopic("datetimeformat", "calendar option rejection", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatErrors, invalidCalendar)),
 		requiredNodeTopic("datetimeformat", "offset timezone edge", offsetTimeZoneExpected("offsetTimeZone", "+05:30")),
 		requiredNodeTopic("datetimeformat", "offset timezone boundary", offsetTimeZoneExpected("offsetTimeZoneBoundary", "+23:59")),
-		requiredNodeTopic("datetimeformat", "day-period time-zone-name spacing", dateTimeEdgeExpected("day-period-time-zone-name-spacing")),
+		requiredNodeTopic("datetimeformat", "day-period time-zone-name spacing", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatEdge, dayPeriodZoneSpacing)),
 		requiredNodeTopic("datetimeformat", "hour12/hourCycle precedence", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatEdge, hourCyclePrecedence)),
-		requiredNodeTopic("datetimeformat", "dateStyle/timeStyle range parts", nodeWitnessHasExpectedRangePartsResolvedForID(nodeSourceDateTimeFormatEdge, "date-time-style-range-parts")),
+		requiredNodeTopic("datetimeformat", "dateStyle/timeStyle range parts", nodeWitnessFixtureMatcher(nodeSourceDateTimeFormatEdge, dateTimeStyleRange)),
 		requiredNodeTopic("datetimeformat", "range parts", nodeWitnessHasRangePartsResolved(nodeSourceDateTimeFormatDeepContract)),
 		requiredNodeTopic("datetimeformat", "time-zone name parts", nodeWitnessHasPartsResolvedForFeature(nodeSourceDateTimeFormatDeepContract, nodeFeatureTimeZoneName)),
 		requiredNodeTopic("pluralrules", "smoke select", nodeWitnessHasExpectedForFeature(nodeSourcePluralRules, nodeFeatureSelect)),
-		requiredNodeTopic("pluralrules", "constructor error/refusal", nodeWitnessHasError(nodeSourcePluralRulesErrors)),
+		requiredNodeTopic("pluralrules", "constructor error/refusal", constructorErrorWitness(nodeSourcePluralRulesErrors)),
 		requiredNodeTopic("listformat", "smoke format", nodeWitnessHasExpected(nodeSourceListFormat)),
-		requiredNodeTopic("listformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceListFormatErrors)),
+		requiredNodeTopic("listformat", "constructor error/refusal", constructorErrorWitness(nodeSourceListFormatErrors)),
 		requiredNodeTopic("listformat", "contextual spanish conjunction", contextualConjunction(nodeSourceListFormatSpanish, "es", "iglesia", " e ")),
 		requiredNodeTopic("listformat", "contextual hebrew conjunction", contextualConjunction(nodeSourceListFormatHebrew, "he", "B", " ו-")),
 		requiredNodeTopic("relativetimeformat", "numeric auto literal", nodeWitnessFixtureMatcher(nodeSourceRelativeTimeFormat, relativeAutoLiteral)),
-		requiredNodeTopic("relativetimeformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceRelativeTimeFormatErrors)),
+		requiredNodeTopic("relativetimeformat", "constructor error/refusal", constructorErrorWitness(nodeSourceRelativeTimeFormatErrors)),
 		requiredNodeTopic("durationformat", "smoke format", nodeWitnessHasExpected(nodeSourceDurationFormat)),
-		requiredNodeTopic("durationformat", "constructor error/refusal", nodeWitnessHasError(nodeSourceDurationFormatErrors)),
+		requiredNodeTopic("durationformat", "constructor error/refusal", constructorErrorWitness(nodeSourceDurationFormatErrors)),
 		requiredNodeTopic("durationformat", "digital parts and resolved options", nodeWitnessHasPartsResolved(nodeSourceDurationFormatDigital)),
 		requiredNodeTopic("displaynames", "smoke display name lookup", nodeWitnessHasDisplayNameLookup(nodeSourceDisplayNames)),
-		requiredNodeTopic("displaynames", "constructor error/refusal", nodeWitnessHasError(nodeSourceDisplayNamesErrors)),
+		requiredNodeTopic("displaynames", "constructor error/refusal", constructorErrorWitness(nodeSourceDisplayNamesErrors)),
 	}
 }
 
@@ -221,12 +221,6 @@ func nodeWitnessFixtureMatcherForFeature(suffix nodeWitnessSourceSuffix, feature
 	}
 }
 
-func nodeWitnessFixtureMatcherForID(suffix nodeWitnessSourceSuffix, idPart string, match nodeWitnessFixturePredicate) func(Fixture) bool {
-	return func(f Fixture) bool {
-		return nodeWitnessSourceMatches(f.Source, suffix) && strings.Contains(f.ID, idPart) && match(f)
-	}
-}
-
 func nodeWitnessHasExpected(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasExpected)
 }
@@ -235,13 +229,19 @@ func nodeWitnessHasExpectedForFeature(suffix nodeWitnessSourceSuffix, feature no
 	return nodeWitnessFixtureMatcherForFeature(suffix, feature, nodeWitnessFixtureHasExpected)
 }
 
-func nodeWitnessHasError(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
-	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasError)
+func constructorErrorWitness(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
+	code := "invalid_option"
+	if suffix == nodeSourceLocaleErrors {
+		code = "invalid_value"
+	}
+	return nodeWitnessFixtureMatcher(suffix, func(f Fixture) bool {
+		return !f.IsSupportedLocalesOf() && f.ErrorCode == code
+	})
 }
 
 func invalidCalendar(f Fixture) bool {
 	var options map[string]string
-	if f.ErrorCode != "invalid_option" || json.Unmarshal(f.Options, &options) != nil || len(options) != 1 {
+	if f.IsSupportedLocalesOf() || f.ErrorCode != "invalid_option" || json.Unmarshal(f.Options, &options) != nil || len(options) != 1 {
 		return false
 	}
 	calendar := options["calendar"]
@@ -254,10 +254,6 @@ func nodeWitnessHasDisplayNameLookup(suffix nodeWitnessSourceSuffix) func(Fixtur
 
 func nodeWitnessHasResolved(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
 	return nodeWitnessFixtureMatcher(suffix, nodeWitnessFixtureHasResolved)
-}
-
-func nodeWitnessHasExpectedRangePartsResolvedForID(suffix nodeWitnessSourceSuffix, idPart string) func(Fixture) bool {
-	return nodeWitnessFixtureMatcherForID(suffix, idPart, nodeWitnessFixtureHasExpectedRangePartsResolved)
 }
 
 func nodeWitnessHasPartsResolved(suffix nodeWitnessSourceSuffix) func(Fixture) bool {
@@ -371,15 +367,53 @@ func negativePercentRange(f Fixture, start, end float64) bool {
 }
 
 func unitCasingRejection(f Fixture) bool {
-	var options struct {
-		Style string `json:"style"`
-		Unit  string `json:"unit"`
-	}
-	if f.ErrorCode != "invalid_option" || json.Unmarshal(f.Options, &options) != nil || options.Style != "unit" {
+	var options map[string]string
+	if f.IsSupportedLocalesOf() || f.ErrorCode != "invalid_option" || json.Unmarshal(f.Options, &options) != nil || len(options) != 2 || options["style"] != "unit" {
 		return false
 	}
-	lower := strings.ToLower(options.Unit)
-	return options.Unit != lower && unitid.IsWellFormedUnitIdentifier(lower)
+	unit := options["unit"]
+	lower := strings.ToLower(unit)
+	return unit != lower && unitid.IsWellFormedUnitIdentifier(lower)
+}
+
+func dayPeriodZoneSpacing(f Fixture) bool {
+	if !nodeWitnessFixtureHasExpectedPartsResolved(f) || f.ErrorCode != "" {
+		return false
+	}
+	parts := f.ExpectedParts
+	for i := 1; i+1 < len(parts); i++ {
+		p := parts[i]
+		if p.Type == "literal" && p.Value != "" && strings.TrimSpace(p.Value) == "" &&
+			parts[i-1].Type == "dayPeriod" && parts[i-1].Value != "" && parts[i+1].Type == "timeZoneName" && parts[i+1].Value != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func dateTimeStyleRange(f Fixture) bool {
+	var options, resolved struct {
+		Date string `json:"dateStyle"`
+		Time string `json:"timeStyle"`
+	}
+	if f.ErrorCode != "" || f.ExpectedRange == nil || json.Unmarshal(f.Options, &options) != nil ||
+		options.Date == "" || options.Time == "" || json.Unmarshal(f.ExpectedResolved, &resolved) != nil || resolved != options {
+		return false
+	}
+	var start, end, date bool
+	for _, p := range f.ExpectedRangeParts {
+		if p.Value == "" {
+			continue
+		}
+		switch p.Type {
+		case "year", "month", "day":
+			date = date || p.Source == "shared"
+		case "hour", "minute", "second":
+			start = start || p.Source == "startRange"
+			end = end || p.Source == "endRange"
+		}
+	}
+	return date && start && end
 }
 
 func hourCyclePrecedence(f Fixture) bool {
@@ -460,20 +494,8 @@ func relativeAutoLiteral(f Fixture) bool {
 		json.Unmarshal(f.Input, &input) == nil && input.Unit == "day" && input.Value == -1
 }
 
-func dateTimeEdgeExpected(idPart string) func(Fixture) bool {
-	return nodeWitnessHasExpectedPartsResolved(nodeSourceDateTimeFormatEdge, idPart)
-}
-
-func nodeWitnessHasExpectedPartsResolved(suffix nodeWitnessSourceSuffix, idPart string) func(Fixture) bool {
-	return nodeWitnessFixtureMatcherForID(suffix, idPart, nodeWitnessFixtureHasExpectedPartsResolved)
-}
-
 func nodeWitnessFixtureHasExpected(f Fixture) bool {
 	return f.Expected != nil
-}
-
-func nodeWitnessFixtureHasError(f Fixture) bool {
-	return f.ErrorCode != ""
 }
 
 func nodeWitnessFixtureHasPartsResolved(f Fixture) bool {
@@ -492,10 +514,6 @@ func nodeWitnessFixtureHasRangePartsResolved(f Fixture) bool {
 
 func nodeWitnessFixtureHasExpectedRangeParts(f Fixture) bool {
 	return f.ExpectedRange != nil && len(f.ExpectedRangeParts) > 0
-}
-
-func nodeWitnessFixtureHasExpectedRangePartsResolved(f Fixture) bool {
-	return nodeWitnessFixtureHasExpectedRangeParts(f) && nodeWitnessFixtureHasResolved(f)
 }
 
 func nodeWitnessFixtureHasResolved(f Fixture) bool {

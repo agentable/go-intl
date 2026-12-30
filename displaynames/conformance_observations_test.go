@@ -17,6 +17,10 @@ func TestDisplayNamesConformanceObservations(t *testing.T) {
 		fixture conformance.Fixture
 		failure string
 	}{
+		{"null style", conformance.Fixture{Options: jsontext.Value(`{"type":"language","style":null}`), Expected: new("English")}, "options.style"},
+		{"empty fallback", conformance.Fixture{Options: jsontext.Value(`{"type":"language","fallback":""}`), Expected: new("English")}, "options.fallback"},
+		{"static ignores style", conformance.Fixture{Options: jsontext.Value(`{"type":"language","style":123}`), Feature: "supportedLocalesOf", Input: jsontext.Value(`["en"]`), ExpectedLocales: []string{"en"}}, ""},
+
 		{"empty parts", conformance.Fixture{ExpectedParts: []conformance.Part{}}, "unsupported displaynames observation"},
 		{"range", conformance.Fixture{ExpectedRange: new("English")}, "unsupported displaynames observation"},
 		{"range parts", conformance.Fixture{ExpectedRangeParts: []conformance.RangePart{}}, "unsupported displaynames observation"},

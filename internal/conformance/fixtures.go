@@ -68,26 +68,49 @@ func (f Fixture) OptionFields(t testing.TB) map[string]jsontext.Value {
 	return fields
 }
 
-// CheckDigitOptions rejects inputs that NumberFormat and PluralRules would
-// silently treat as omitted. Nonzero integers go to the constructor for validation.
-func (f Fixture) CheckDigitOptions(t testing.TB) {
-	t.Helper()
+// DigitOptions holds the integer options shared by NumberFormat and PluralRules.
+type DigitOptions struct {
+	MinimumIntegerDigits     int
+	MinimumFractionDigits    *int
+	MaximumFractionDigits    *int
+	MinimumSignificantDigits int
+	MaximumSignificantDigits int
+	RoundingIncrement        int
+}
 
-	fields := f.OptionFields(t)
-	for _, key := range []string{"minimumFractionDigits", "maximumFractionDigits"} {
-		if fields[key].Kind() == jsontext.KindNull {
-			t.Fatalf("fixture %s: options.%s must use an explicit integer instead of null", f.ID, key)
-		}
-	}
-	for _, key := range []string{"minimumIntegerDigits", "minimumSignificantDigits", "maximumSignificantDigits", "roundingIncrement"} {
+// DigitOptions rejects explicit values the constructors would treat as omitted.
+func (f Fixture) DigitOptions(t testing.TB, fields map[string]jsontext.Value) DigitOptions {
+	t.Helper()
+	integer := func(key string) *int {
+		t.Helper()
 		raw, ok := fields[key]
 		if !ok {
-			continue
+			return nil
 		}
 		var n int
-		if json.Unmarshal(raw, &n) != nil || n == 0 {
-			t.Fatalf("fixture %s: options.%s must be a nonzero integer, got %s", f.ID, key, raw)
+		if raw.Kind() != jsontext.KindNumber || json.Unmarshal(raw, &n) != nil {
+			t.Fatalf("fixture %s: options.%s must be an integer, got %s", f.ID, key, raw)
 		}
+		return &n
+	}
+	nonzero := func(key string) int {
+		t.Helper()
+		n := integer(key)
+		if n == nil {
+			return 0
+		}
+		if *n == 0 {
+			t.Fatalf("fixture %s: options.%s must be a nonzero integer", f.ID, key)
+		}
+		return *n
+	}
+	return DigitOptions{
+		MinimumIntegerDigits:     nonzero("minimumIntegerDigits"),
+		MinimumFractionDigits:    integer("minimumFractionDigits"),
+		MaximumFractionDigits:    integer("maximumFractionDigits"),
+		MinimumSignificantDigits: nonzero("minimumSignificantDigits"),
+		MaximumSignificantDigits: nonzero("maximumSignificantDigits"),
+		RoundingIncrement:        nonzero("roundingIncrement"),
 	}
 }
 

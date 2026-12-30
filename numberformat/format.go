@@ -48,7 +48,11 @@ func (f *NumberFormat) Format(v pubdecimal.Value) string {
 
 // FormatToParts formats an exact numeric value into ECMA-402 parts.
 func (f *NumberFormat) FormatToParts(v pubdecimal.Value) []Part {
-	return formatDecimalToPartsAppend(nil, decimal.Input(v).Decimal(), &f.formatState)
+	parts := formatDecimalToPartsAppend(nil, decimal.Input(v).Decimal(), &f.formatState)
+	if f.formatState.unit != nil {
+		return joinUnitSpacing(parts)
+	}
+	return parts
 }
 
 func (f *NumberFormat) appendInt(dst []byte, v int64) []byte {

@@ -2,6 +2,7 @@ package numberformat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -485,6 +486,23 @@ func compileCompoundUnitPattern(pattern string) simpleUnitPattern {
 
 func isAffixLiteral(r rune) bool {
 	return unicode.IsSpace(r) || isBidiSignMark(r)
+}
+
+// A compact number and its unit can each contribute to one separator.
+// In ranges, combine literals only after assigning them to the same source.
+func joinUnitSpacing(parts []Part) []Part {
+	for i := 1; i < len(parts); i++ {
+		if parts[i-1].Type != PartLiteral || parts[i].Type != PartLiteral {
+			continue
+		}
+		beforeUnit := i+1 < len(parts) && parts[i+1].Type == PartUnit
+		afterUnit := i >= 2 && parts[i-2].Type == PartUnit
+		if (beforeUnit || afterUnit) && strings.TrimFunc(parts[i-1].Value, isAffixLiteral) == "" && strings.TrimFunc(parts[i].Value, isAffixLiteral) == "" {
+			parts[i-1].Value += parts[i].Value
+			return slices.Delete(parts, i, i+1)
+		}
+	}
+	return parts
 }
 
 func appendCompoundUnitPrefix(parts []Part, text string) []Part {
